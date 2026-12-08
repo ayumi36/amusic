@@ -16,6 +16,7 @@ data class Song(
     val durationMs: Long,
     val uri: Uri,
     val dateAdded: Long,
+    val art: String = "",
 )
 
 object MusicRepo {
