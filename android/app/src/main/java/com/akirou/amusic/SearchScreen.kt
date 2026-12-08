@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -131,12 +132,20 @@ private fun PluginSongRow(plugin: MusicPlugin, result: PluginResult, loading: Bo
             Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(colors.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.MusicNote, null, tint = colors.onPrimaryContainer)
+            val art by produceState<android.graphics.Bitmap?>(null, result.art) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadUrlBitmap(result.art) }
+            }
+            art?.let {
+                androidx.compose.foundation.Image(
+                    it.asImageBitmap(), null, Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                )
+            } ?: Icon(Icons.Rounded.MusicNote, null, tint = colors.onPrimaryContainer)
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(result.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOf(result.subtitle, plugin.name).filter { it.isNotBlank() }.joinToString(" • "),
+                listOf(result.subtitle, result.durationSec.takeIf { it > 0 }?.let { "%d:%02d".format(it / 60, it % 60) }.orEmpty(), plugin.name).filter { it.isNotBlank() }.joinToString(" • "),
                 fontSize = 12.sp,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
