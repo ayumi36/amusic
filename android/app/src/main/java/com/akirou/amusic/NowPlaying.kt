@@ -69,16 +69,16 @@ fun NowPlayingScreen(vm: AppVm) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height(v * 67f))
             Box(Modifier.fillMaxWidth().height(v * 64f)) {
-                At(72f, 80f) { Tap(Icons.Rounded.ArrowBackIosNew, 30f) { vm.showPlayer = false } }
+                At(62f, 80f) { Tap(Icons.Rounded.ArrowBackIosNew, 30f) { vm.showPlayer = false } }
                 Text("Now Playing", Modifier.align(Alignment.Center), color = white, fontSize = font(31f), fontWeight = FontWeight.SemiBold)
-                At(548f, 80f) {
+                At(559f, 80f) {
                     Tap(Icons.Rounded.MoreVert, 42f) { menu = true }
                     PlayerMenu(vm, song, menu) { menu = false }
                 }
             }
             Spacer(Modifier.height(v * 45f))
             Box(Modifier.fillMaxWidth().height(v * 497f), contentAlignment = Alignment.Center) {
-                val box = Modifier.width(u * 472f).fillMaxHeight()
+                val box = Modifier.width(u * 521f).fillMaxHeight()
                 when (panel) {
                     "queue" -> Box(box) { QueueList(vm) }
                     "lyrics" -> Box(box) { LyricsPanel(song) }
@@ -87,7 +87,7 @@ fun NowPlayingScreen(vm: AppVm) {
             }
             Spacer(Modifier.height(v * 53f))
             Row(
-                Modifier.fillMaxWidth().height(v * 94f).padding(start = u * 67f, end = u * 47f),
+                Modifier.fillMaxWidth().height(v * 94f).padding(start = u * 50f, end = u * 33f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -108,16 +108,16 @@ fun NowPlayingScreen(vm: AppVm) {
                     drag?.let { vm.seekTo((it * dur).toLong()) }
                     drag = null
                 },
-                modifier = Modifier.height(v * 40f).padding(horizontal = u * 67f),
+                modifier = Modifier.fillMaxWidth().height(v * 40f).padding(horizontal = u * 43f),
                 thumb = { Box(Modifier.size(u * 14f).clip(CircleShape).background(white)) },
                 track = {
-                    Box(Modifier.fillMaxWidth().height(u * 5f).background(white.copy(alpha = 0.22f))) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = u * 7f).height(u * 5f).background(white.copy(alpha = 0.22f))) {
                         Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(white))
                     }
                 },
             )
             Row(
-                Modifier.fillMaxWidth().height(v * 28f).padding(horizontal = u * 67f),
+                Modifier.fillMaxWidth().height(v * 28f).padding(horizontal = u * 50f),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(fmt((progress * dur).toLong()), color = dim, fontSize = font(19f))
@@ -125,9 +125,9 @@ fun NowPlayingScreen(vm: AppVm) {
             }
             Spacer(Modifier.height(v * 26f))
             Box(Modifier.fillMaxWidth().height(v * 100f)) {
-                At(90f, 80f) { Tap(Icons.Rounded.Shuffle, 52f, if (vm.shuffle) white else dim) { vm.toggleShuffle() } }
-                At(189f, 80f) { Tap(Icons.Rounded.SkipPrevious, 68f) { vm.prev() } }
-                At(312f, 100f) {
+                At(76f, 80f) { Tap(Icons.Rounded.Shuffle, 52f, if (vm.shuffle) white else dim) { vm.toggleShuffle() } }
+                At(181f, 80f) { Tap(Icons.Rounded.SkipPrevious, 68f) { vm.prev() } }
+                At(311f, 100f) {
                     Box(
                         Modifier.size(u * 98f).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable { vm.toggle() },
                         contentAlignment = Alignment.Center,
@@ -135,18 +135,18 @@ fun NowPlayingScreen(vm: AppVm) {
                         Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(u * 62f), tint = white)
                     }
                 }
-                At(434f, 80f) { Tap(Icons.Rounded.SkipNext, 68f) { vm.next() } }
-                At(532f, 80f) {
+                At(441f, 80f) { Tap(Icons.Rounded.SkipNext, 68f) { vm.next() } }
+                At(545f, 80f) {
                     val icon = if (vm.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat
                     Tap(icon, 52f, if (vm.repeat != Player.REPEAT_MODE_OFF) white else dim) { vm.cycleRepeat() }
                 }
             }
             Spacer(Modifier.height(v * 103f))
             Box(Modifier.fillMaxWidth().height(v * 100f)) {
-                Action(92f, Icons.Outlined.Article, "Lyrics") { panel = if (panel == "lyrics") "" else "lyrics" }
-                Action(236f, Icons.Rounded.QueueMusic, "Queue") { panel = if (panel == "queue") "" else "queue" }
-                Action(383f, Icons.Outlined.DownloadForOffline, "Download") { downloadSong(ctx, song) }
-                Action(530f, Icons.Rounded.MoreHoriz, "More") { menu = true }
+                Action(85f, Icons.Outlined.Article, "Lyrics") { panel = if (panel == "lyrics") "" else "lyrics" }
+                Action(233f, Icons.Rounded.QueueMusic, "Queue") { panel = if (panel == "queue") "" else "queue" }
+                Action(385f, Icons.Outlined.DownloadForOffline, "Download") { downloadSong(ctx, song) }
+                Action(536f, Icons.Rounded.MoreHoriz, "More") { menu = true }
             }
         }
     }
