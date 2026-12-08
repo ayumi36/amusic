@@ -228,6 +228,7 @@ fun HomeScreen(vm: AppVm, goSongs: () -> Unit) {
                 ) { vm.playFavourites() }
             }
         }
+        item { SpotifySection(vm) }
         item {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp),
