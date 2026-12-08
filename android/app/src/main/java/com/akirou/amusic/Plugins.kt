@@ -97,10 +97,9 @@ private object RadioBrowser : AudioPlugin {
 
     override suspend fun search(query: String): List<PluginResult> {
         val a = JSONArray(httpGet("https://de1.api.radio-browser.info/json/stations/search?name=${Uri.encode(query)}&limit=20&hidebroken=true&is_https=true&order=clickcount&reverse=true"))
-        return (0 until a.length()).map {
-            val s = a.getJSONObject(it)
-            PluginResult(s.text("name").trim(), s.text("country"), s.text("url_resolved"))
-        }
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { it.optInt("hls") == 0 }
+            .map { PluginResult(it.text("name").trim(), it.text("country"), it.text("url_resolved")) }
     }
 
     override suspend fun tracks(result: PluginResult) =
