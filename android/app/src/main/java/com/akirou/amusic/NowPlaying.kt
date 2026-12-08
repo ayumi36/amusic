@@ -1,6 +1,16 @@
 package com.akirou.amusic
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +32,40 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+
+/** Seek bar: track and thumb share one canvas so the thumb always sits on the end of the fill.
+ *  While touched, the track gets thicker and the thumb grows (animated). */
+@Composable
+private fun SeekBar(progress: Float, u: Dp, onChange: (Float) -> Unit, onFinish: () -> Unit, modifier: Modifier = Modifier) {
+    var pressed by remember { mutableStateOf(false) }
+    val trackH by animateDpAsState(if (pressed) u * 11f else u * 5f, tween(160), label = "seekTrack")
+    val thumbR by animateDpAsState(if (pressed) u * 16f else u * 8f, tween(160), label = "seekThumb")
+    val onChangeNow by rememberUpdatedState(onChange)
+    val onFinishNow by rememberUpdatedState(onFinish)
+    Canvas(
+        modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                pressed = true
+                onChangeNow((down.position.x / size.width).coerceIn(0f, 1f))
+                drag(down.id) { c ->
+                    onChangeNow((c.position.x / size.width).coerceIn(0f, 1f))
+                    c.consume()
+                }
+                pressed = false
+                onFinishNow()
+            }
+        },
+    ) {
+        val h = trackH.toPx()
+        val cy = size.height / 2f
+        val r = CornerRadius(h / 2f, h / 2f)
+        drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, cy - h / 2f), Size(size.width, h), r)
+        val x = size.width * progress.coerceIn(0f, 1f)
+        drawRoundRect(Color.White, Offset(0f, cy - h / 2f), Size(x, h), r)
+        drawCircle(Color.White, thumbR.toPx(), Offset(x, cy))
+    }
+}
 
 /** Layout measured from the reference mockup (a 621 x 1390 frame). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,24 +141,19 @@ fun NowPlayingScreen(vm: AppVm) {
                 val fav = song.id in vm.favs
                 Tap(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, 46f) { vm.toggleFav(song.id) }
             }
-            Spacer(Modifier.height(v * 28f))
+            Spacer(Modifier.height(v * 24f))
             val dur = song.durationMs.coerceAtLeast(1L)
             var drag by remember { mutableStateOf<Float?>(null) }
             val progress = drag ?: (vm.positionMs.toFloat() / dur).coerceIn(0f, 1f)
-            Slider(
-                value = progress,
-                onValueChange = { drag = it },
-                onValueChangeFinished = {
+            SeekBar(
+                progress = progress,
+                u = u,
+                onChange = { drag = it },
+                onFinish = {
                     drag?.let { vm.seekTo((it * dur).toLong()) }
                     drag = null
                 },
-                modifier = Modifier.fillMaxWidth().height(v * 40f).padding(horizontal = u * 43f),
-                thumb = { Box(Modifier.size(u * 14f).clip(CircleShape).background(white)) },
-                track = {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = u * 7f).height(u * 5f).background(white.copy(alpha = 0.22f))) {
-                        Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(white))
-                    }
-                },
+                modifier = Modifier.fillMaxWidth().height(v * 48f).padding(horizontal = u * 50f),
             )
             Row(
                 Modifier.fillMaxWidth().height(v * 28f).padding(horizontal = u * 50f),
@@ -123,7 +162,7 @@ fun NowPlayingScreen(vm: AppVm) {
                 Text(fmt((progress * dur).toLong()), color = dim, fontSize = font(19f))
                 Text(fmt(song.durationMs), color = dim, fontSize = font(19f))
             }
-            Spacer(Modifier.height(v * 26f))
+            Spacer(Modifier.height(v * 22f))
             Box(Modifier.fillMaxWidth().height(v * 100f)) {
                 At(76f, 80f) { Tap(Icons.Rounded.Shuffle, 52f, if (vm.shuffle) white else dim) { vm.toggleShuffle() } }
                 At(181f, 80f) { Tap(Icons.Rounded.SkipPrevious, 68f) { vm.prev() } }
