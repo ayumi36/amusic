@@ -124,92 +124,6 @@ private fun openExternal(context: Context, url: String) {
     }
 }
 
-private object InternetArchive : MusicPlugin {
-    override val id = "archive"
-    override val name = "Internet Archive"
-    override val description = "Netlabel releases and live concert recordings from archive.org"
-    override val category = "Audio"
-
-    override suspend fun search(query: String): List<PluginResult> {
-        val clean = query.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
-        if (clean.isEmpty()) return emptyList()
-        val q = Uri.encode("($clean) AND collection:(netlabels OR etree)")
-        val json = httpGet("https://archive.org/advancedsearch.php?q=$q&fl[]=identifier&fl[]=title&fl[]=creator&rows=20&output=json")
-        val docs = JSONObject(json).getJSONObject("response").getJSONArray("docs")
-        return (0 until docs.length()).map {
-            val document = docs.getJSONObject(it)
-            PluginResult(document.text("title"), document.text("creator"), document.text("identifier"))
-        }
-    }
-
-    override suspend fun tracks(result: PluginResult): List<Song> {
-        val base = "https://archive.org"
-        val files = JSONObject(httpGet("$base/metadata/${result.key}")).getJSONArray("files")
-        return (0 until files.length()).map { files.getJSONObject(it) }
-            .filter { it.text("name").endsWith(".mp3", true) }
-            .map {
-                val file = it.text("name")
-                onlineSong(
-                    "$base/download/${result.key}/${Uri.encode(file, "/")}",
-                    it.text("title").ifBlank { file },
-                    result.subtitle,
-                    result.title,
-                )
-            }
-    }
-}
-
-private object RadioBrowser : MusicPlugin {
-    override val id = "radio"
-    override val name = "Radio Browser"
-    override val description = "Live internet radio stations from radio-browser.info"
-    override val category = "Audio"
-
-    override suspend fun search(query: String): List<PluginResult> {
-        val json = JSONArray(
-            httpGet("https://de1.api.radio-browser.info/json/stations/search?name=${Uri.encode(query)}&limit=20&hidebroken=true&is_https=true&order=clickcount&reverse=true")
-        )
-        return (0 until json.length()).map { json.getJSONObject(it) }
-            .filter { it.optInt("hls") == 0 }
-            .map { PluginResult(it.text("name").trim(), it.text("country"), it.text("url_resolved")) }
-    }
-
-    override suspend fun tracks(result: PluginResult) =
-        listOf(onlineSong(result.key, result.title, result.subtitle, "Radio"))
-}
-
-/**
- * Deezer's public catalogue exposes 30-second preview URLs. AMusic plays only that preview;
- * it does not attempt to unlock or fetch full tracks.
- */
-private object DeezerPreview : MusicPlugin {
-    override val id = "deezer"
-    override val name = "Montanha Plugin Deezer"
-    override val description = "Search the Deezer catalogue and play official 30-second previews."
-    override val category = "Metadata + preview"
-
-    override suspend fun search(query: String): List<PluginResult> {
-        if (query.isBlank()) return emptyList()
-        val root = JSONObject(httpGet("https://api.deezer.com/search?q=${Uri.encode(query)}&limit=25"))
-        val data = root.optJSONArray("data") ?: return emptyList()
-        return (0 until data.length()).mapNotNull { index ->
-            val track = data.optJSONObject(index) ?: return@mapNotNull null
-            val preview = track.optString("preview").takeIf { it.startsWith("https://") } ?: return@mapNotNull null
-            val artist = track.optJSONObject("artist")?.optString("name").orEmpty()
-            val album = track.optJSONObject("album")?.optString("title").orEmpty()
-            PluginResult(
-                title = track.optString("title").ifBlank { "Unknown track" },
-                subtitle = artist,
-                key = preview,
-                album = album,
-            )
-        }
-    }
-
-    override suspend fun tracks(result: PluginResult): List<Song> =
-        listOf(onlineSong(result.key, result.title, result.subtitle, result.album, 30_000L))
-}
-
 /**
  * The Spotube YouTube Music plugin is a ZIPLINE metadata plugin. This native adapter makes
  * independent catalogue-search requests and opens the selected result in YouTube Music.
@@ -348,31 +262,10 @@ private object SpotifyMetadata : MusicPlugin {
     }
 }
 
-/**
- * The Lossless Sources card in Spotube installs a .smplug bundle which depends on Spotube's
- * ZIPLINE host APIs and permission sandbox. It cannot be loaded by AMusic's native interface.
- * Keep it visible, but do not pretend that toggling it installs or runs that package.
- */
-private object LosslessSourcesInfo : MusicPlugin {
-    override val id = "lossless-sources"
-    override val name = "Lossless Sources"
-    override val description = "Spotube's Monochrome / hifi-api source router (FLAC)."
-    override val category = "Audio source"
-    override val repositoryUrl = "https://github.com/kipavy/spotube-plugin-lossless-sources"
-    override val setupHint = "Requires Spotube's .smplug ZIPLINE runtime; not yet compatible with AMusic."
-    override val canInstall = false
-    override suspend fun search(query: String) = emptyList<PluginResult>()
-    override suspend fun tracks(result: PluginResult) = emptyList<Song>()
-}
-
 object Plugins {
     val all: List<MusicPlugin> = listOf(
         SpotifyMetadata,
-        LosslessSourcesInfo,
         YouTubeMusicMetadata,
-        DeezerPreview,
-        InternetArchive,
-        RadioBrowser,
     )
 
     fun installed(ctx: Context): Set<String> =
