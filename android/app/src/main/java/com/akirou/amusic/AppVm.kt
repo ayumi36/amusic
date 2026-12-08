@@ -1,0 +1,181 @@
+package com.akirou.amusic
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+import kotlin.random.Random
+
+class AppVm(private val app: Application) : AndroidViewModel(app) {
+    var songs by mutableStateOf<List<Song>>(emptyList())
+        private set
+    var loaded by mutableStateOf(false)
+        private set
+    var current by mutableStateOf<Song?>(null)
+        private set
+    var queue by mutableStateOf<List<Song>>(emptyList())
+        private set
+    var isPlaying by mutableStateOf(false)
+        private set
+    var shuffle by mutableStateOf(false)
+        private set
+    var repeat by mutableStateOf(Player.REPEAT_MODE_OFF)
+        private set
+    var positionMs by mutableLongStateOf(0L)
+        private set
+    var favs by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    var showPlayer by mutableStateOf(false)
+
+    private var controller: MediaController? = null
+    private var byId: Map<Long, Song> = emptyMap()
+    private val prefs = app.getSharedPreferences("amusic", Context.MODE_PRIVATE)
+
+    init {
+        favs = prefs.getStringSet("fav", emptySet())
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.toSet()
+            ?: emptySet()
+
+        viewModelScope.launch {
+            runCatching {
+                val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+                val c = MediaController.Builder(app, token).buildAsync().await()
+                c.addListener(object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        sync()
+                    }
+                })
+                controller = c
+                sync()
+            }
+        }
+
+        viewModelScope.launch {
+            while (true) {
+                delay(400)
+                val c = controller
+                if (c != null && c.isPlaying) positionMs = c.currentPosition
+            }
+        }
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            val list = MusicRepo.scan(app)
+            songs = list
+            byId = list.associateBy { it.id }
+            loaded = true
+            sync()
+        }
+    }
+
+    private fun sync() {
+        val c = controller ?: return
+        isPlaying = c.isPlaying
+        shuffle = c.shuffleModeEnabled
+        repeat = c.repeatMode
+        positionMs = c.currentPosition
+        current = c.currentMediaItem?.mediaId?.toLongOrNull()?.let { id -> byId[id] }
+        queue = (0 until c.mediaItemCount).mapNotNull { i ->
+            c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { id -> byId[id] }
+        }
+    }
+
+    private fun Song.toItem(): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(id.toString())
+            .setUri(uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist(artist)
+                    .setAlbumTitle(album)
+                    .setArtworkUri(MusicRepo.albumArtUri(albumId))
+                    .build()
+            )
+            .build()
+
+    fun play(list: List<Song>, index: Int) {
+        val c = controller ?: return
+        if (list.isEmpty()) return
+        c.setMediaItems(list.map { it.toItem() }, index.coerceIn(0, list.size - 1), 0L)
+        c.prepare()
+        c.play()
+    }
+
+    fun shuffleAll() {
+        val c = controller ?: return
+        if (songs.isEmpty()) return
+        c.shuffleModeEnabled = true
+        play(songs, Random.nextInt(songs.size))
+    }
+
+    fun playFavourites() {
+        val list = songs.filter { it.id in favs }
+        if (list.isNotEmpty()) play(list, 0)
+    }
+
+    fun playQueueIndex(i: Int) {
+        val c = controller ?: return
+        c.seekTo(i, 0L)
+        c.play()
+    }
+
+    fun toggle() {
+        val c = controller ?: return
+        if (c.isPlaying) c.pause() else c.play()
+    }
+
+    fun next() {
+        controller?.seekToNext()
+    }
+
+    fun prev() {
+        controller?.seekToPrevious()
+    }
+
+    fun seekTo(ms: Long) {
+        controller?.seekTo(ms)
+        positionMs = ms
+    }
+
+    fun toggleShuffle() {
+        val c = controller ?: return
+        c.shuffleModeEnabled = !c.shuffleModeEnabled
+    }
+
+    fun cycleRepeat() {
+        val c = controller ?: return
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    fun toggleFav(id: Long) {
+        val n = if (id in favs) favs - id else favs + id
+        favs = n
+        prefs.edit().putStringSet("fav", n.map { it.toString() }.toSet()).apply()
+    }
+
+    override fun onCleared() {
+        controller?.release()
+        controller = null
+        super.onCleared()
+    }
+}
