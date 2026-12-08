@@ -31,12 +31,12 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import org.json.JSONArray
 
-/** Background gradient made from the cover's most colourful pixels. */
-@Composable
-fun coverBrush(song: Song): Brush {
-    val ctx = LocalContext.current
-    val hue by produceState(floatArrayOf(230f, 0.5f), song.id) {
-        value = withContext(Dispatchers.IO) {
+private val hueCache = java.util.concurrent.ConcurrentHashMap<Long, FloatArray>()
+
+/** Dominant hue/saturation of the cover (cached, so the player background never has to re-colour). */
+suspend fun coverHue(ctx: Context, song: Song): FloatArray {
+    hueCache[song.id]?.let { return it }
+    val result = withContext(Dispatchers.IO) {
             runCatching {
                 val src = if (song.art.isNotEmpty()) loadUrlBitmap(song.art)!!
                 else ctx.contentResolver.loadThumbnail(song.uri, android.util.Size(96, 96), null)
@@ -58,7 +58,18 @@ fun coverBrush(song: Song): Brush {
                 if (weight[best] < 1f) floatArrayOf(0f, 0f)
                 else floatArrayOf(hues[best] / weight[best], (sats[best] / weight[best]).coerceAtMost(0.75f))
             }.getOrElse { floatArrayOf(song.id.mod(360L).toFloat(), 0.5f) }
-        }
+    }
+    hueCache[song.id] = result
+    return result
+}
+
+/** Background gradient made from the cover's most colourful pixels. */
+@Composable
+fun coverBrush(song: Song): Brush {
+    val ctx = LocalContext.current
+    // Start from the cached colour (no animation) or neutral grey, never a placeholder blue.
+    val hue by produceState(hueCache[song.id] ?: floatArrayOf(0f, 0f), song.id) {
+        value = coverHue(ctx, song)
     }
     val top by animateColorAsState(Color.hsv(hue[0].coerceIn(0f, 360f), hue[1], 0.48f), tween(600), label = "top")
     val bottom by animateColorAsState(Color.hsv(hue[0].coerceIn(0f, 360f), hue[1], 0.14f), tween(600), label = "bottom")
