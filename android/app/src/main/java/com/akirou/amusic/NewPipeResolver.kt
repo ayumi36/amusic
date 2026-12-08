@@ -67,6 +67,25 @@ internal object NewPipeResolver {
         }.distinctBy { it.key }.take(30)
     }
 
+    suspend fun related(videoId: String): List<PluginResult> = withContext(Dispatchers.IO) {
+        initialize()
+        val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+        extractor.fetchPage()
+        extractor.relatedItems?.items.orEmpty().mapNotNull { item ->
+            val s = item as? StreamInfoItem ?: return@mapNotNull null
+            val id = Uri.parse(s.url).getQueryParameter("v") ?: return@mapNotNull null
+            // Song-length videos only.
+            if (s.duration !in 60L..600L) return@mapNotNull null
+            PluginResult(
+                title = s.name,
+                subtitle = s.uploaderName.orEmpty(),
+                key = id,
+                art = s.thumbnails.lastOrNull()?.url.orEmpty(),
+                durationSec = s.duration,
+            )
+        }
+    }
+
     suspend fun resolveAudio(videoId: String, fallbackArtist: String = ""): Song? =
         withContext(Dispatchers.IO) {
             if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return@withContext null
