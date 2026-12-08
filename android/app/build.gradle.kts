@@ -64,4 +64,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.8.1")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
+    // GPL-3.0-or-later streaming-site extractor used by Spotube and other clients.
+    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
 }
