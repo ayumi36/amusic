@@ -191,9 +191,12 @@ object Plugins {
         YouTubeMusicAudio,
     )
 
-    fun installed(ctx: Context): Set<String> =
-        ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE)
-            .getStringSet("plugins", emptySet()).orEmpty().toSet()
+    /** Every installable plugin is on by default until the user changes the saved list. */
+    fun installed(ctx: Context): Set<String> {
+        val prefs = ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE)
+        return if (prefs.contains("plugins")) prefs.getStringSet("plugins", emptySet()).orEmpty().toSet()
+        else all.filter { it.canInstall }.map { it.id }.toSet()
+    }
 
     fun save(ctx: Context, ids: Set<String>) {
         ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE)
