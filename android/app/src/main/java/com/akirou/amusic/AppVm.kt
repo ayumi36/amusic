@@ -105,7 +105,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
                     .setTitle(title)
                     .setArtist(artist)
                     .setAlbumTitle(album)
-                    .setArtworkUri(MusicRepo.albumArtUri(albumId))
+                    .setArtworkUri(if (art.isNotEmpty()) android.net.Uri.parse(art) else MusicRepo.albumArtUri(albumId))
                     .build()
             )
             .build()
