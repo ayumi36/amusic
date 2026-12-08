@@ -91,6 +91,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         repeat = c.repeatMode
         positionMs = c.currentPosition
         current = c.currentMediaItem?.mediaId?.toLongOrNull()?.let { id -> byId[id] }
+        if (c.isPlaying) current?.let { Feed.record(app, it) }
         queue = (0 until c.mediaItemCount).mapNotNull { i ->
             c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { id -> byId[id] }
         }
