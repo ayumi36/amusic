@@ -80,10 +80,10 @@ fun Shell(vm: AppVm) {
             Box(Modifier.weight(1f)) {
                 when (tab) {
                     0 -> HomeScreen(vm) { tab = 3 }
-                    1 -> PlaceholderScreen("Search", Icons.Rounded.Search)
+                    1 -> OnlineSearchScreen(vm)
                     2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
                     3 -> SongsScreen(vm)
-                    else -> PlaceholderScreen("Profile", Icons.Rounded.Person)
+                    else -> PluginManagerScreen()
                 }
             }
             MiniPlayer(vm)
