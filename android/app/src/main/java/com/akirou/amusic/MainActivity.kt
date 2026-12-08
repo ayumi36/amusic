@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
                     AppRoot(vm)
                     if (showSplash) SplashScreen { showSplash = false }
                 }
+            }
+        }
     }
 
     /** Saves any uncaught crash and shows it on the next launch. */
