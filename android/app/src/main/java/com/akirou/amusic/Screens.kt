@@ -26,6 +26,8 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -55,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,30 +78,16 @@ fun Shell(vm: AppVm) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
-                if (tab == 0) HomeScreen(vm) { tab = 1 } else SongsScreen(vm)
+                when (tab) {
+                    0 -> HomeScreen(vm) { tab = 3 }
+                    1 -> PlaceholderScreen("Search", Icons.Rounded.Search)
+                    2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
+                    3 -> SongsScreen(vm)
+                    else -> PlaceholderScreen("Profile", Icons.Rounded.Person)
+                }
             }
             MiniPlayer(vm)
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                val colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                )
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
-                    label = { Text("Home") },
-                    colors = colors,
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = null) },
-                    label = { Text("Songs") },
-                    colors = colors,
-                )
-            }
+            BottomNav(tab) { tab = it }
         }
         AnimatedVisibility(
             visible = playerOpen,
@@ -107,6 +96,56 @@ fun Shell(vm: AppVm) {
         ) {
             NowPlayingScreen(vm)
         }
+    }
+}
+
+/** 5-tab bottom bar: no indicator pill, the active tab only changes colour. */
+@Composable
+fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
+    val items = listOf(
+        "Home" to Icons.Rounded.Home,
+        "Search" to Icons.Rounded.Search,
+        "AI" to Icons.Rounded.AutoAwesome,
+        "Library" to Icons.Rounded.LibraryMusic,
+        "Profile" to Icons.Rounded.Person,
+    )
+    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 12.dp) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(top = 8.dp, bottom = 6.dp),
+        ) {
+            items.forEachIndexed { i, (label, icon) ->
+                val c = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    Modifier.weight(1f).clickable { onSelect(i) }.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(icon, contentDescription = null, tint = c, modifier = Modifier.size(24.dp))
+                    Text(
+                        label,
+                        color = c,
+                        fontSize = 11.sp,
+                        fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlaceholderScreen(title: String, icon: ImageVector) {
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Coming soon", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
