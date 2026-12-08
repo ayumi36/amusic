@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -178,6 +179,8 @@ fun SongRow(song: Song, active: Boolean, onClick: () -> Unit) {
 @Composable
 fun MiniPlayer(vm: AppVm) {
     val s = vm.current ?: return
+    val ctx = LocalContext.current
+    LaunchedEffect(s.id) { coverHue(ctx, s) } // warm the player background colour
     val shape = RoundedCornerShape(20.dp)
     Surface(
         shape = shape,
