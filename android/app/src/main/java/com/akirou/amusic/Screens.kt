@@ -368,16 +368,17 @@ fun SongsScreen(vm: AppVm) {
 // ---------------------------------------------------------------- Now Playing
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun NowPlayingScreen(vm: AppVm) {
     val song = vm.current ?: return
-    var showQueue by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf("") }
     val white = Color.White
     val dim = Color.White.copy(alpha = 0.55f)
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(PlayerGradient))
+            .background(coverBrush(song))
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 24.dp),
@@ -394,25 +395,27 @@ fun NowPlayingScreen(vm: AppVm) {
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.size(48.dp))
+            PlayerOverflow(vm, song)
         }
 
         BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (showQueue) {
+            if (panel == "queue") {
                 QueueList(vm)
+            } else if (panel == "lyrics") {
+                LyricsPanel(song)
             } else {
-                val side = minOf(maxWidth, maxHeight)
-                Artwork(song, Modifier.size(side), 28.dp, 800)
+                val side = minOf(maxWidth - 24.dp, maxHeight)
+                Artwork(song, Modifier.size(side), 18.dp, 800)
             }
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song.title, color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist, color = white.copy(alpha = 0.75f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.artist.removeSuffix(" - Topic"), color = white.copy(alpha = 0.75f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = { vm.toggleFav(song.id) }) {
                 val fav = song.id in vm.favs
@@ -439,6 +442,12 @@ fun NowPlayingScreen(vm: AppVm) {
                 activeTrackColor = white,
                 inactiveTrackColor = white.copy(alpha = 0.25f),
             ),
+            thumb = { Box(Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape).background(white)) },
+            track = {
+                Box(Modifier.fillMaxWidth().height(3.dp).background(white.copy(alpha = 0.25f))) {
+                    Box(Modifier.fillMaxWidth(drag ?: prog).fillMaxHeight().background(white))
+                }
+            },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(fmt(drag?.let { (it * dur).toLong() } ?: vm.positionMs), color = dim, fontSize = 12.sp)
@@ -458,14 +467,14 @@ fun NowPlayingScreen(vm: AppVm) {
                 Icon(Icons.Rounded.SkipPrevious, null, tint = white, modifier = Modifier.size(36.dp))
             }
             Box(
-                Modifier.size(72.dp).clip(CircleShape).background(white).clickable { vm.toggle() },
+                Modifier.size(68.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable { vm.toggle() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = PlayerAccent,
-                    modifier = Modifier.size(40.dp),
+                    tint = white,
+                    modifier = Modifier.size(36.dp),
                 )
             }
             IconButton(onClick = { vm.next() }, modifier = Modifier.size(56.dp)) {
@@ -480,18 +489,7 @@ fun NowPlayingScreen(vm: AppVm) {
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Column(
-                Modifier.clip(RoundedCornerShape(12.dp)).clickable { showQueue = !showQueue }.padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(Icons.Rounded.QueueMusic, null, tint = if (showQueue) white else dim)
-                Text("Queue", color = if (showQueue) white else dim, fontSize = 11.sp)
-            }
-        }
+        PlayerActions(vm, song, panel) { panel = it }
     }
 }
 
