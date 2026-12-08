@@ -121,7 +121,7 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
             modifier = modifier.clip(shape),
         )
     } else {
-        val h = ((song?.id ?: 0L) % 360).toFloat()
+        val h = (song?.id ?: 0L).mod(360L).toFloat()
         Box(
             modifier = modifier
                 .clip(shape)
