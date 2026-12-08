@@ -31,6 +31,8 @@ data class PluginResult(
     val subtitle: String,
     val key: String,
     val album: String = "",
+    val art: String = "",
+    val durationSec: Long = 0,
 )
 
 data class SongPlugin(
@@ -104,9 +106,10 @@ internal fun onlineSong(
     artist: String,
     album: String,
     durationMs: Long = -1L,
+    art: String = "",
 ): Song {
     val id = -(url.hashCode().toLong() and 0xffffffffL) - 1
-    return Song(id, title, artist, album, 0L, durationMs, Uri.parse(url), 0L)
+    return Song(id, title, artist, album, 0L, durationMs, Uri.parse(url), 0L, art)
 }
 
 private fun JSONObject.text(key: String): String =
