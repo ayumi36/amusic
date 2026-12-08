@@ -84,7 +84,13 @@ fun Shell(vm: AppVm) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
                 if (showFavs) FavouritesScreen(vm) { showFavs = false } else when (tab) {
-                    0 -> HomeScreen(vm, { showFavs = true }) { tab = 3 }
+                    0 -> HomeScreen(
+                        vm,
+                        goFavs = { showFavs = true },
+                        goLibrary = { tab = 3 },
+                        goSearch = { tab = 1 },
+                        goProfile = { tab = 4 },
+                    )
                     1 -> OnlineSearchScreen(vm)
                     2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
                     3 -> SongsScreen(vm)
@@ -186,7 +192,8 @@ fun PermissionScreen(onAllow: () -> Unit, onSettings: () -> Unit) {
 // ---------------------------------------------------------------- Home
 
 @Composable
-fun HomeScreen(vm: AppVm, goFavs: () -> Unit, goSongs: () -> Unit) {
+@Suppress("unused")
+private fun LegacyHome(vm: AppVm, goFavs: () -> Unit, goSongs: () -> Unit) {
     val recent = remember(vm.songs) { vm.songs.sortedByDescending { it.dateAdded }.take(12) }
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val greeting = when {
