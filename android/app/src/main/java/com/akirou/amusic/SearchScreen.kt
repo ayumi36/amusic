@@ -57,13 +57,13 @@ fun OnlineSearchScreen(vm: AppVm) {
         scope.launch {
             searching = true
             message = ""
-            var failed = false
+            var failed = ""
             SearchState.results = active.flatMap { p ->
-                runCatching { p.search(q).map { p to it } }.getOrElse { failed = true; emptyList() }
+                runCatching { p.search(q).map { p to it } }.getOrElse { failed = "${p.name}: ${it.javaClass.simpleName} ${it.message.orEmpty().take(150)}"; emptyList() }
             }
             searching = false
             message = when {
-                failed -> "Some sources could not be reached"
+                failed.isNotEmpty() -> failed
                 SearchState.results.isEmpty() -> "No results"
                 else -> ""
             }
