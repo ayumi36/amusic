@@ -42,6 +42,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
 
     private var controller: MediaController? = null
     private var byId: Map<Long, Song> = emptyMap()
+    private var online: Map<Long, Song> = emptyMap()
     private val prefs = app.getSharedPreferences("amusic", Context.MODE_PRIVATE)
 
     init {
@@ -77,7 +78,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val list = MusicRepo.scan(app)
             songs = list
-            byId = list.associateBy { it.id }
+            byId = list.associateBy { it.id } + online
             loaded = true
             sync()
         }
@@ -115,6 +116,12 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         c.setMediaItems(list.map { it.toItem() }, index.coerceIn(0, list.size - 1), 0L)
         c.prepare()
         c.play()
+    }
+
+    fun playOnline(list: List<Song>) {
+        online = online + list.associateBy { it.id }
+        byId = byId + online
+        play(list, 0)
     }
 
     fun shuffleAll() {
