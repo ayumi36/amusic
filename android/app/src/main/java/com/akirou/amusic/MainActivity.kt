@@ -15,6 +15,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +44,8 @@ class MainActivity : ComponentActivity() {
             }
             AmusicTheme(dark) {
                 val vm: AppVm = viewModel()
-                val playerOpen = vm.showPlayer
+                var showSplash by rememberSaveable { mutableStateOf(true) }
+                val playerOpen = vm.showPlayer || showSplash
                 // Light status bar icons on dark backgrounds (player / dark theme), dark icons otherwise.
                 LaunchedEffect(playerOpen, dark) {
                     val style = if (playerOpen || dark) {
@@ -52,9 +55,10 @@ class MainActivity : ComponentActivity() {
                     }
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }
-                AppRoot(vm)
-            }
-        }
+                Box {
+                    AppRoot(vm)
+                    if (showSplash) SplashScreen { showSplash = false }
+                }
     }
 
     /** Saves any uncaught crash and shows it on the next launch. */
