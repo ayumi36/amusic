@@ -63,7 +63,7 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPass by remember { mutableStateOf(false) }
-    val logoRes = remember { ctx.resources.getIdentifier("amusic_logo", "drawable", ctx.packageName) }
+    val logoRes = remember { ctx.resources.getIdentifier("amusic_icon", "drawable", ctx.packageName) }
 
     fun submit() {
         if (loading) return
