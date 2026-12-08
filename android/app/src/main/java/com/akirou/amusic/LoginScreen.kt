@@ -1,7 +1,7 @@
 package com.akirou.amusic
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
@@ -57,7 +58,9 @@ fun LoginScreen(
     onGoogle: () -> Unit = {},
     onTerms: () -> Unit = {},
     onPrivacy: () -> Unit = {},
+    onBack: () -> Unit = {},
 ) {
+    BackHandler(onBack = onBack)
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
     var email by remember { mutableStateOf("") }
@@ -91,6 +94,10 @@ fun LoginScreen(
                 blob(Violet, Offset(0.8f * w, h + 0.12f * w), 0.38f * w, 0.32f)
             },
     ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 8.dp),
+        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }
         Column(
             Modifier
                 .fillMaxSize()
