@@ -72,9 +72,12 @@ import java.util.Calendar
 fun Shell(vm: AppVm) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showFavs by rememberSaveable { mutableStateOf(false) }
+    var showLogin by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val playerOpen = vm.showPlayer && vm.current != null
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
-    BackHandler(enabled = !playerOpen && tab != 0) { tab = 0 }
+    BackHandler(enabled = !playerOpen && !showLogin && showSettings) { showSettings = false }
+    BackHandler(enabled = !playerOpen && !showLogin && !showSettings && tab != 0) { tab = 0 }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -85,11 +88,12 @@ fun Shell(vm: AppVm) {
                     1 -> OnlineSearchScreen(vm)
                     2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
                     3 -> SongsScreen(vm)
-                    else -> PluginManagerScreen()
+                    else -> if (showSettings) SettingsScreen { showSettings = false }
+                    else ProfileScreen(onLogin = { showLogin = true }, onSettings = { showSettings = true })
                 }
             }
             MiniPlayer(vm)
-            BottomNav(tab) { tab = it; showFavs = false }
+            BottomNav(tab) { tab = it; showFavs = false; showSettings = false }
         }
         AnimatedVisibility(
             visible = playerOpen,
@@ -98,6 +102,7 @@ fun Shell(vm: AppVm) {
         ) {
             NowPlayingScreen(vm)
         }
+        if (showLogin) LoginScreen(onBack = { showLogin = false })
     }
 }
 
