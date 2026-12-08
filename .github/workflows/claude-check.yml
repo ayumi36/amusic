@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Prepare signing key
-        run: keytool -genkeypair -keystore android/app/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Amusic,O=AKR,C=US"
+        run: openssl pkcs12 -export -inkey android/signing/key.pem -in android/signing/cert.pem -name androiddebugkey -passout pass:android -out android/app/debug.keystore
       - name: Build APK
         working-directory: android
         run: gradle --no-daemon assembleRelease
