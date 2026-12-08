@@ -71,15 +71,17 @@ import java.util.Calendar
 @Composable
 fun Shell(vm: AppVm) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showFavs by rememberSaveable { mutableStateOf(false) }
     val playerOpen = vm.showPlayer && vm.current != null
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
     BackHandler(enabled = !playerOpen && tab != 0) { tab = 0 }
+    BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
-                when (tab) {
-                    0 -> HomeScreen(vm) { tab = 3 }
+                if (showFavs) FavouritesScreen(vm) { showFavs = false } else when (tab) {
+                    0 -> HomeScreen(vm, { showFavs = true }) { tab = 3 }
                     1 -> OnlineSearchScreen(vm)
                     2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
                     3 -> SongsScreen(vm)
@@ -87,7 +89,7 @@ fun Shell(vm: AppVm) {
                 }
             }
             MiniPlayer(vm)
-            BottomNav(tab) { tab = it }
+            BottomNav(tab) { tab = it; showFavs = false }
         }
         AnimatedVisibility(
             visible = playerOpen,
@@ -179,7 +181,7 @@ fun PermissionScreen(onAllow: () -> Unit, onSettings: () -> Unit) {
 // ---------------------------------------------------------------- Home
 
 @Composable
-fun HomeScreen(vm: AppVm, goSongs: () -> Unit) {
+fun HomeScreen(vm: AppVm, goFavs: () -> Unit, goSongs: () -> Unit) {
     val recent = remember(vm.songs) { vm.songs.sortedByDescending { it.dateAdded }.take(12) }
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val greeting = when {
@@ -223,9 +225,9 @@ fun HomeScreen(vm: AppVm, goSongs: () -> Unit) {
                 ActionCard(
                     icon = { Icon(Icons.Rounded.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
                     title = "Favourites",
-                    subtitle = "${vm.favs.size} songs",
+                    subtitle = "${vm.songs.count { it.id in vm.favs } + vm.favOnline.size} songs",
                     modifier = Modifier.weight(1f),
-                ) { vm.playFavourites() }
+                ) { goFavs() }
             }
         }
         item { FeedSection(vm) }
