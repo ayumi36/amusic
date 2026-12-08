@@ -19,6 +19,9 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
+/** A search result the user hearted. Stored as the stable search result, not a stream URL (those expire). */
+data class FavOnline(val pluginId: String, val result: PluginResult)
+
 class AppVm(private val app: Application) : AndroidViewModel(app) {
     var songs by mutableStateOf<List<Song>>(emptyList())
         private set
@@ -39,6 +42,8 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
     var favs by mutableStateOf<Set<Long>>(emptySet())
         private set
     var showPlayer by mutableStateOf(false)
+    var favOnline by mutableStateOf<List<FavOnline>>(emptyList())
+        private set
 
     private var controller: MediaController? = null
     private var byId: Map<Long, Song> = emptyMap()
@@ -179,6 +184,41 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         val n = if (id in favs) favs - id else favs + id
         favs = n
         prefs.edit().putStringSet("fav", n.map { it.toString() }.toSet()).apply()
+    }
+
+    init {
+        favOnline = runCatching {
+            val arr = org.json.JSONArray(prefs.getString("fav_online", "[]"))
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                FavOnline(
+                    o.getString("plugin"),
+                    PluginResult(o.getString("title"), o.optString("subtitle"), o.getString("key"), o.optString("album"), o.optString("art"), o.optLong("dur")),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun isFavOnline(pluginId: String, key: String): Boolean =
+        favOnline.any { it.pluginId == pluginId && it.result.key == key }
+
+    fun toggleFavOnline(pluginId: String, r: PluginResult) {
+        val next = if (isFavOnline(pluginId, r.key)) {
+            favOnline.filterNot { it.pluginId == pluginId && it.result.key == r.key }
+        } else {
+            favOnline + FavOnline(pluginId, r)
+        }
+        favOnline = next
+        val arr = org.json.JSONArray()
+        next.forEach { f ->
+            arr.put(
+                org.json.JSONObject()
+                    .put("plugin", f.pluginId).put("title", f.result.title).put("subtitle", f.result.subtitle)
+                    .put("key", f.result.key).put("album", f.result.album).put("art", f.result.art)
+                    .put("dur", f.result.durationSec)
+            )
+        }
+        prefs.edit().putString("fav_online", arr.toString()).apply()
     }
 
     override fun onCleared() {
