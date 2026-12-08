@@ -98,7 +98,7 @@ private suspend fun httpPostJson(url: String, body: JSONObject, headers: Map<Str
         }
     }
 
-private fun onlineSong(
+internal fun onlineSong(
     url: String,
     title: String,
     artist: String,
@@ -185,7 +185,7 @@ private object SpotifyMetadata : MusicPlugin {
 object Plugins {
     val all: List<MusicPlugin> = listOf(
         SpotifyMetadata,
-        YouTubeMusicMetadata,
+        YouTubeMusicAudio,
     )
 
     fun installed(ctx: Context): Set<String> =
