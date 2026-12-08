@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        reportCrashes()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -46,6 +47,29 @@ class MainActivity : ComponentActivity() {
                 }
                 AppRoot(vm)
             }
+        }
+    }
+
+    /** Saves any uncaught crash and shows it on the next launch. */
+    private fun reportCrashes() {
+        val file = java.io.File(applicationContext.filesDir, "crash.txt")
+        if (file.exists()) {
+            val text = file.readText().take(4000)
+            file.delete()
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Last crash")
+                .setMessage(text)
+                .setPositiveButton("Copy") { _, _ ->
+                    getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("crash", text))
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { file.writeText(error.stackTraceToString()) }
+            previous?.uncaughtException(thread, error)
         }
     }
 }
