@@ -228,6 +228,7 @@ fun HomeScreen(vm: AppVm, goSongs: () -> Unit) {
                 ) { vm.playFavourites() }
             }
         }
+        item { FeedSection(vm) }
         item { SpotifySection(vm) }
         item {
             Row(
