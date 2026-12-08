@@ -1,0 +1,483 @@
+package com.akirou.amusic
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import java.util.Calendar
+
+// ---------------------------------------------------------------- Shell
+
+@Composable
+fun Shell(vm: AppVm) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val playerOpen = vm.showPlayer && vm.current != null
+    BackHandler(enabled = playerOpen) { vm.showPlayer = false }
+    BackHandler(enabled = !playerOpen && tab != 0) { tab = 0 }
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Box(Modifier.weight(1f)) {
+                if (tab == 0) HomeScreen(vm) { tab = 1 } else SongsScreen(vm)
+            }
+            MiniPlayer(vm)
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                val colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                )
+                NavigationBarItem(
+                    selected = tab == 0,
+                    onClick = { tab = 0 },
+                    icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                    label = { Text("Home") },
+                    colors = colors,
+                )
+                NavigationBarItem(
+                    selected = tab == 1,
+                    onClick = { tab = 1 },
+                    icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = null) },
+                    label = { Text("Songs") },
+                    colors = colors,
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = playerOpen,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+        ) {
+            NowPlayingScreen(vm)
+        }
+    }
+}
+
+@Composable
+fun PermissionScreen(onAllow: () -> Unit, onSettings: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            Icons.Rounded.MusicNote,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(72.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("Amusic needs access to your music", fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Songs are read from your phone, nothing is uploaded anywhere.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onAllow) { Text("Allow access") }
+        TextButton(onClick = onSettings) { Text("Open app settings") }
+    }
+}
+
+// ---------------------------------------------------------------- Home
+
+@Composable
+fun HomeScreen(vm: AppVm, goSongs: () -> Unit) {
+    val recent = remember(vm.songs) { vm.songs.sortedByDescending { it.dateAdded }.take(12) }
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val greeting = when {
+        hour < 12 -> "Good morning"
+        hour < 17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Text(
+                "Amusic",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(start = 20.dp, top = 16.dp),
+            )
+            Text(
+                "$greeting \uD83D\uDC4B",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 20.dp, top = 12.dp),
+            )
+            Text(
+                "What do you want to play today?",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, top = 4.dp),
+            )
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ActionCard(
+                    icon = { Icon(Icons.Rounded.Shuffle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
+                    title = "Shuffle all",
+                    subtitle = "Play your vibes",
+                    modifier = Modifier.weight(1f),
+                ) { vm.shuffleAll() }
+                ActionCard(
+                    icon = { Icon(Icons.Rounded.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
+                    title = "Favourites",
+                    subtitle = "${vm.favs.size} songs",
+                    modifier = Modifier.weight(1f),
+                ) { vm.playFavourites() }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("For you", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "See all",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.clickable { goSongs() },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            if (vm.loaded && recent.isEmpty()) {
+                Text(
+                    "No songs found on this device",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(recent, key = { _, s -> s.id }) { i, s ->
+                    Column(Modifier.width(128.dp).clickable { vm.play(recent, i) }) {
+                        Box {
+                            Artwork(s, Modifier.size(128.dp), 20.dp, 384)
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(8.dp)
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.92f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, null, tint = PlayerAccent, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            s.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionCard(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 3.dp,
+        modifier = modifier.clip(shape).clickable(onClick = onClick),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) { icon() }
+            Spacer(Modifier.height(10.dp))
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Songs
+
+@Composable
+fun SongsScreen(vm: AppVm) {
+    var query by remember { mutableStateOf("") }
+    val list = remember(vm.songs, query) {
+        if (query.isBlank()) vm.songs
+        else vm.songs.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "Songs",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 12.dp),
+        )
+        TextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text("Search songs") },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            shape = RoundedCornerShape(16.dp),
+            colors = TextFieldDefaults.colors(
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        if (vm.loaded && list.isEmpty()) {
+            Text(
+                if (query.isBlank()) "No songs found on this device" else "No matches",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(20.dp),
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
+                SongRow(s, active = vm.current?.id == s.id) { vm.play(list, i) }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Now Playing
+
+@Composable
+fun NowPlayingScreen(vm: AppVm) {
+    val song = vm.current ?: return
+    var showQueue by remember { mutableStateOf(false) }
+    val white = Color.White
+    val dim = Color.White.copy(alpha = 0.55f)
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(PlayerGradient))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.showPlayer = false }) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = white)
+            }
+            Text(
+                "Now Playing",
+                modifier = Modifier.weight(1f),
+                color = white,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.size(48.dp))
+        }
+
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (showQueue) {
+                QueueList(vm)
+            } else {
+                val side = minOf(maxWidth, maxHeight)
+                Artwork(song, Modifier.size(side), 28.dp, 800)
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(song.title, color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.artist, color = white.copy(alpha = 0.75f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { vm.toggleFav(song.id) }) {
+                val fav = song.id in vm.favs
+                Icon(
+                    if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = null,
+                    tint = white,
+                )
+            }
+        }
+
+        val dur = song.durationMs.coerceAtLeast(1L)
+        var drag by remember { mutableStateOf<Float?>(null) }
+        val prog = (vm.positionMs.toFloat() / dur).coerceIn(0f, 1f)
+        Slider(
+            value = drag ?: prog,
+            onValueChange = { drag = it },
+            onValueChangeFinished = {
+                drag?.let { vm.seekTo((it * dur).toLong()) }
+                drag = null
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = white,
+                activeTrackColor = white,
+                inactiveTrackColor = white.copy(alpha = 0.25f),
+            ),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(fmt(drag?.let { (it * dur).toLong() } ?: vm.positionMs), color = dim, fontSize = 12.sp)
+            Text(fmt(song.durationMs), color = dim, fontSize = 12.sp)
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { vm.toggleShuffle() }) {
+                Icon(Icons.Rounded.Shuffle, null, tint = if (vm.shuffle) white else dim)
+            }
+            IconButton(onClick = { vm.prev() }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Rounded.SkipPrevious, null, tint = white, modifier = Modifier.size(36.dp))
+            }
+            Box(
+                Modifier.size(72.dp).clip(CircleShape).background(white).clickable { vm.toggle() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = PlayerAccent,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+            IconButton(onClick = { vm.next() }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Rounded.SkipNext, null, tint = white, modifier = Modifier.size(36.dp))
+            }
+            IconButton(onClick = { vm.cycleRepeat() }) {
+                Icon(
+                    if (vm.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    null,
+                    tint = if (vm.repeat != Player.REPEAT_MODE_OFF) white else dim,
+                )
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Column(
+                Modifier.clip(RoundedCornerShape(12.dp)).clickable { showQueue = !showQueue }.padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(Icons.Rounded.QueueMusic, null, tint = if (showQueue) white else dim)
+                Text("Queue", color = if (showQueue) white else dim, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueList(vm: AppVm) {
+    val idx = vm.queue.indexOfFirst { it.id == vm.current?.id }.coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 1).coerceAtLeast(0))
+    LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+        itemsIndexed(vm.queue, key = { i, _ -> i }) { i, s ->
+            val active = s.id == vm.current?.id
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                    .clickable { vm.playQueueIndex(i) }
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Artwork(s, Modifier.size(44.dp), 10.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(s.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(s.artist, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                }
+                Text(fmt(s.durationMs), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+            }
+        }
+    }
+}
