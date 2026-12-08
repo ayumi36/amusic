@@ -369,7 +369,7 @@ fun SongsScreen(vm: AppVm) {
 
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-fun NowPlayingScreen(vm: AppVm) {
+private fun LegacyNowPlaying(vm: AppVm) {
     val song = vm.current ?: return
     var panel by remember { mutableStateOf("") }
     val white = Color.White
@@ -494,7 +494,7 @@ fun NowPlayingScreen(vm: AppVm) {
 }
 
 @Composable
-private fun QueueList(vm: AppVm) {
+internal fun QueueList(vm: AppVm) {
     val idx = vm.queue.indexOfFirst { it.id == vm.current?.id }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 1).coerceAtLeast(0))
     LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
