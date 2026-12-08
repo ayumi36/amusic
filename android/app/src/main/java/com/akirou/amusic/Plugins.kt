@@ -326,7 +326,8 @@ private object SpotifyMetadata : MusicPlugin {
     override suspend fun search(query: String): List<PluginResult> {
         val input = query.trim()
         val parsed = Uri.parse(input)
-        if (parsed.scheme !in listOf("https", "http") || parsed.host != "open.spotify.com") return emptyList()
+        val scheme = parsed.scheme ?: return emptyList()
+        if ((scheme != "https" && scheme != "http") || parsed.host != "open.spotify.com") return emptyList()
         val type = parsed.pathSegments.firstOrNull() ?: return emptyList()
         if (type !in setOf("track", "album", "playlist")) return emptyList()
         val id = parsed.pathSegments.getOrNull(1)?.takeIf { it.matches(Regex("[A-Za-z0-9]{10,}")) }
