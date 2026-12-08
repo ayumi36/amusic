@@ -61,6 +61,8 @@ internal object NewPipeResolver {
                 title = stream.name,
                 subtitle = stream.uploaderName.orEmpty(),
                 key = videoId,
+                art = stream.thumbnails.lastOrNull()?.url.orEmpty(),
+                durationSec = stream.duration,
             )
         }.distinctBy { it.key }.take(30)
     }
@@ -96,6 +98,7 @@ internal object NewPipeResolver {
                 artist = artist,
                 album = "YouTube Music",
                 durationMs = durationMs,
+                art = extractor.thumbnails.lastOrNull()?.url.orEmpty(),
             )
         }
 }
