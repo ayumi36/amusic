@@ -27,7 +27,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,12 +73,34 @@ private val AmusicColors = lightColorScheme(
     outlineVariant = Color(0xFFE6DDEC),
 )
 
+private val AmusicDarkColors = darkColorScheme(
+    primary = Color(0xFFB7A3F0),
+    onPrimary = Color(0xFF2A1F45),
+    primaryContainer = Color(0xFF3A2E5C),
+    onPrimaryContainer = Color(0xFFEEE7F6),
+    secondary = Color(0xFFCBBEDD),
+    onSecondary = Color(0xFF332A41),
+    secondaryContainer = Color(0xFF3A2E5C),
+    onSecondaryContainer = Color(0xFFEEE7F6),
+    background = Color(0xFF0F0D14),
+    onBackground = Color(0xFFECE8F1),
+    surface = Color(0xFF1A1721),
+    onSurface = Color(0xFFECE8F1),
+    surfaceVariant = Color(0xFF26222F),
+    onSurfaceVariant = Color(0xFFA79EB3),
+    outline = Color(0xFF3F3949),
+    outlineVariant = Color(0xFF2E2937),
+)
+
 val PlayerGradient = listOf(Color(0xFF3B4AA0), Color(0xFF5A4FB0), Color(0xFF3A3480))
 val PlayerAccent = Color(0xFF4B3F91)
 
 @Composable
-fun AmusicTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = AmusicColors, content = content)
+fun AmusicTheme(dark: Boolean = false, content: @Composable () -> Unit) {
+    val scheme = if (dark) AmusicDarkColors else AmusicColors
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+    }
 }
 
 // ---------- Helpers ----------
