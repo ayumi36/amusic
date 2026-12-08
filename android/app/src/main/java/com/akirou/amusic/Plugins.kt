@@ -125,103 +125,23 @@ private fun openExternal(context: Context, url: String) {
 }
 
 /**
- * The Spotube YouTube Music plugin is a ZIPLINE metadata plugin. This native adapter makes
- * independent catalogue-search requests and opens the selected result in YouTube Music.
- * It does not download or extract YouTube audio.
+ * Uses NewPipeExtractor to search YouTube Music and resolve a selected result to an
+ * audio-only stream. AMusic hands the resolved URL to its existing Media3 player.
  */
-private object YouTubeMusicMetadata : MusicPlugin {
+private object YouTubeMusicAudio : MusicPlugin {
     override val id = "youtube-music"
     override val name = "YouTube Music"
-    override val description = "Search YouTube Music tracks and open them in the official player."
-    override val category = "Metadata"
-    override val repositoryUrl = "https://github.com/piper-plumber/spotube-plugin-youtube-music"
-    override val setupHint = "Metadata search only. Playback opens YouTube Music."
+    override val description = "Search YouTube Music and play available audio in AMusic."
+    override val category = "Audio"
+    override val repositoryUrl = "https://github.com/TeamNewPipe/NewPipeExtractor"
+    override val setupHint = "Stream availability and formats depend on the source. NewPipeExtractor is GPL-3.0-or-later."
 
-    override suspend fun search(query: String): List<PluginResult> {
-        if (query.isBlank()) return emptyList()
-        val payload = JSONObject().apply {
-            put("context", JSONObject().put("client", JSONObject()
-                .put("clientName", "WEB_REMIX")
-                .put("clientVersion", "1.20250616.01.00")
-                .put("hl", "en")
-                .put("gl", "US")))
-            put("query", query)
-        }
-        val response = JSONObject(
-            httpPostJson(
-                "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
-                payload,
-                mapOf("Origin" to "https://music.youtube.com", "Referer" to "https://music.youtube.com/"),
-            )
-        )
-        val output = mutableListOf<PluginResult>()
-        collectYouTubeItems(response, output)
-        return output.distinctBy { it.key }.take(25)
-    }
+    override suspend fun search(query: String): List<PluginResult> =
+        NewPipeResolver.searchSongs(query)
 
-    override suspend fun tracks(result: PluginResult): List<Song> = emptyList()
+    override suspend fun tracks(result: PluginResult): List<Song> =
+        listOfNotNull(NewPipeResolver.resolveAudio(result.key, result.subtitle))
 
-    override fun openResult(context: Context, result: PluginResult): Boolean {
-        if (result.key.isBlank()) return false
-        openExternal(context, "https://music.youtube.com/watch?v=${Uri.encode(result.key)}")
-        return true
-    }
-
-    private fun collectYouTubeItems(value: Any?, output: MutableList<PluginResult>) {
-        when (value) {
-            is JSONObject -> {
-                val renderer = value.optJSONObject("musicResponsiveListItemRenderer")
-                if (renderer != null) {
-                    parseYouTubeItem(renderer)?.let(output::add)
-                    return
-                }
-                val keys = value.keys()
-                while (keys.hasNext()) collectYouTubeItems(value.opt(keys.next()), output)
-            }
-            is JSONArray -> for (index in 0 until value.length()) collectYouTubeItems(value.opt(index), output)
-        }
-    }
-
-    private fun parseYouTubeItem(item: JSONObject): PluginResult? {
-        val columns = item.optJSONArray("flexColumns") ?: return null
-        if (columns.length() == 0) return null
-        val title = columnText(columns.optJSONObject(0)).ifBlank { return null }
-        val artist = if (columns.length() > 1) columnText(columns.optJSONObject(1)) else ""
-        val videoId = findVideoId(item).orEmpty()
-        if (videoId.isBlank()) return null
-        return PluginResult(title, artist, videoId)
-    }
-
-    private fun columnText(column: JSONObject?): String {
-        val renderer = column?.optJSONObject("musicResponsiveListItemFlexColumnRenderer") ?: return ""
-        val text = renderer.optJSONObject("text") ?: return ""
-        text.optString("simpleText").takeIf { it.isNotBlank() }?.let { return it }
-        val runs = text.optJSONArray("runs") ?: return ""
-        return (0 until runs.length()).mapNotNull { runs.optJSONObject(it)?.optString("text") }
-            .filter { it.isNotBlank() }
-            .joinToString("")
-    }
-
-    private fun findVideoId(value: Any?): String? = when (value) {
-        is JSONObject -> {
-            value.optJSONObject("watchEndpoint")?.optString("videoId")?.takeIf { it.isNotBlank() }
-                ?: value.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotBlank() }
-                ?: run {
-                    val keys = value.keys()
-                    var found: String? = null
-                    while (keys.hasNext() && found == null) found = findVideoId(value.opt(keys.next()))
-                    found
-                }
-        }
-        is JSONArray -> {
-            var found: String? = null
-            for (index in 0 until value.length()) {
-                if (found == null) found = findVideoId(value.opt(index))
-            }
-            found
-        }
-        else -> null
-    }
 }
 
 /**
