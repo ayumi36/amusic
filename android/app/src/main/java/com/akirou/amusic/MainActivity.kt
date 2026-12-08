@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,17 +29,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         reportCrashes()
+        ThemePref.load(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         setContent {
-            AmusicTheme {
+            val dark = when (ThemePref.mode) {
+                "dark" -> true
+                "system" -> isSystemInDarkTheme()
+                else -> false
+            }
+            AmusicTheme(dark) {
                 val vm: AppVm = viewModel()
                 val playerOpen = vm.showPlayer
-                // Light status bar icons on the dark Now Playing gradient, dark icons elsewhere.
-                LaunchedEffect(playerOpen) {
-                    val style = if (playerOpen) {
+                // Light status bar icons on dark backgrounds (player / dark theme), dark icons otherwise.
+                LaunchedEffect(playerOpen, dark) {
+                    val style = if (playerOpen || dark) {
                         SystemBarStyle.dark(Color.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
