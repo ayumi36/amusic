@@ -88,6 +88,10 @@ private val artCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
 }
 
+internal fun loadUrlBitmap(url: String): Bitmap? = runCatching {
+    java.net.URL(url).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
+}.getOrNull()
+
 /** Album art from the audio file itself (works offline); falls back to a coloured gradient. */
 @Composable
 fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: Int = 256) {
@@ -102,7 +106,8 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
         value = null
         if (song == null) return@produceState
         value = withContext(Dispatchers.IO) {
-            runCatching { ctx.contentResolver.loadThumbnail(song.uri, Size(px, px), null) }.getOrNull()
+            if (song.art.isNotEmpty()) loadUrlBitmap(song.art)
+            else runCatching { ctx.contentResolver.loadThumbnail(song.uri, Size(px, px), null) }.getOrNull()
         }?.also { artCache.put(key, it) }
     }
     val shape = RoundedCornerShape(corner)
