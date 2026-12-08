@@ -90,7 +90,7 @@ fun OnlineSearchScreen(vm: AppVm) {
             shape = RoundedCornerShape(28.dp),
             singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            placeholder = { Text("Songs, radio or a Spotify link") },
+            placeholder = { Text("Search songs or paste a Spotify link") },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { search() }),
         )
