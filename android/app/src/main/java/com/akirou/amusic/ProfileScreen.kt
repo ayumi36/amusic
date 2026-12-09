@@ -9,15 +9,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
@@ -42,7 +39,11 @@ import kotlinx.coroutines.launch
 
 private val SignOutPink = Color(0xFFF06AA8)
 
-/** Profile page: full-width DP hero (fades into the background), Account / Security tabs, Sign out. */
+/**
+ * Profile page (not scrollable): DP hero below a solid status bar, Account / Security tabs,
+ * sign out pinned to the footer. Display name is edited in a bottom sheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
     val ctx = LocalContext.current
@@ -64,9 +65,9 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
     fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // ---- hero
-        Box(Modifier.fillMaxWidth().aspectRatio(0.95f).clickable(enabled = !busy) { pick() }) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        // ---- hero (takes whatever height is left, so the page never needs to scroll)
+        Box(Modifier.fillMaxWidth().weight(1f).clickable(enabled = !busy) { pick() }) {
             if (photo != null) {
                 AsyncImage(
                     model = Auth.dpUrl(photo, 1024),
@@ -88,7 +89,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                 ),
             )
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HeroButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
@@ -151,15 +152,17 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
+        // fixed height so the hero does not jump when switching tabs
+        Box(Modifier.fillMaxWidth().height(152.dp)) {
         if (tab == 0) {
             InfoCard {
                 InfoRow(Icons.Rounded.Person, "Display Name", name) { draft = name; editName = true }
-                HorizontalDivider(Modifier.padding(start = 66.dp), color = colors.outlineVariant)
-                InfoRow(Icons.Rounded.Email, "Email Address", email ?: "-", chevron = false) {}
             }
-            Spacer(Modifier.height(16.dp))
+        } else {
             InfoCard {
+                InfoRow(Icons.Rounded.Lock, "Sign-in method", Auth.signInMethod(), chevron = false) {}
+                HorizontalDivider(Modifier.padding(start = 66.dp), color = colors.outlineVariant)
                 InfoRow(Icons.Rounded.Lock, "Reset Password", null) {
                     val addr = email
                     if (addr.isNullOrBlank() || !Auth.usesPassword()) {
@@ -178,14 +181,11 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                     }
                 }
             }
-        } else {
-            InfoCard {
-                InfoRow(Icons.Rounded.Lock, "Sign-in method", Auth.signInMethod(), chevron = false) {}
-            }
+        }
         }
 
-        // ---- sign out
-        Spacer(Modifier.height(48.dp))
+        // ---- sign out (footer)
+        Spacer(Modifier.height(8.dp))
         Row(
             Modifier
                 .padding(horizontal = 20.dp)
@@ -206,7 +206,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Text("Sign out", color = SignOutPink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
     }
     pending?.let { u ->
         PhotoAdjuster(
@@ -218,39 +218,61 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
     }
 
     if (editName) {
-        AlertDialog(
-            onDismissRequest = { editName = false },
-            title = { Text("Display name") },
-            text = {
-                OutlinedTextField(value = draft, onValueChange = { draft = it }, singleLine = true)
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val n = draft.trim()
-                    editName = false
-                    if (n.isNotEmpty() && n != name) {
-                        scope.launch {
-                            try {
-                                Auth.updateName(n)
-                                AccountPref.set(ctx, Auth.currentName())
-                            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Toast.makeText(ctx, e.message ?: "Could not save name", Toast.LENGTH_LONG).show()
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        fun close(after: () -> Unit = {}) {
+            scope.launch { sheetState.hide() }.invokeOnCompletion { editName = false; after() }
+        }
+        ModalBottomSheet(onDismissRequest = { editName = false }, sheetState = sheetState) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding()) {
+                Text("Display name", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    label = { Text("Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { close() }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Cancel") }
+                    Button(
+                        onClick = {
+                            val n = draft.trim()
+                            close {
+                                if (n.isNotEmpty() && n != name) {
+                                    scope.launch {
+                                        try {
+                                            Auth.updateName(n)
+                                            AccountPref.set(ctx, Auth.currentName())
+                                        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            Toast.makeText(ctx, e.message ?: "Could not save name", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
                             }
-                        }
-                    }
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { editName = false }) { Text("Cancel") } },
-        )
+                        },
+                        enabled = draft.trim().isNotEmpty(),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text("Save") }
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun HeroButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    // glassy: frosted translucent fill + soft light rim
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)).clickable(onClick = onClick),
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))))
+            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.08f))), CircleShape)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, desc, tint = Color.White) }
 }
