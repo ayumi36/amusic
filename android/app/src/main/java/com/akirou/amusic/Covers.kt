@@ -51,8 +51,12 @@ object Covers {
         val b = bucket(px)
         val key = "${song.id}:$b"
         mem.get(key)?.let { return it }
+        // a bigger copy of the same cover is already in memory (e.g. from the full player): reuse it
+        for (bigger in intArrayOf(256, 384, 512, 1024)) {
+            if (bigger > b) mem.get("${song.id}:$bigger")?.let { return it }
+        }
         val bmp = when {
-            song.art.isNotEmpty() -> fromUrl(ctx, song.art, b)
+            song.art.isNotEmpty() -> fromUrl(ctx, song.art, b) ?: if (b < 1024) fromUrl(ctx, song.art, 1024) else null
             song.id >= 0 -> local(ctx, song, b) ?: artUrlFor(ctx, song)?.let { fromUrl(ctx, it, b) }
             else -> null
         }
