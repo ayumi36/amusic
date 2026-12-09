@@ -2,6 +2,7 @@ package com.akirou.amusic
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Favorite
@@ -26,43 +28,91 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+
+private fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "")
 
 /**
- * Full-page artist view: big picture that fades into the background, accent Play button on the left,
- * Shuffle / Like all / Share on the right, then every song by the artist.
+ * Full-page artist view: the artist's picture fading into the background, accent Play button, Follow,
+ * Shuffle / Like all / Share, then every song by the artist: the ones on this phone first,
+ * then the rest of their songs from YouTube Music.
  */
 @Composable
 fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val songs = remember(vm.songs, name) {
+    val deviceSongs = remember(vm.songs, name) {
         vm.songs.filter { it.artist == name }.sortedBy { it.title.lowercase() }
     }
-    val allLiked = songs.isNotEmpty() && songs.all { it.id in vm.favs }
+    val info by produceState<ArtistInfo?>(ArtistRepo.cached(name), name) {
+        value = ArtistRepo.find(ctx, name) ?: value
+    }
+    var found by remember(name) { mutableStateOf<List<PluginResult>>(emptyList()) }
+    var loading by remember(name) { mutableStateOf(true) }
+    var status by remember(name) { mutableStateOf("") }
+    LaunchedEffect(name) {
+        loading = true
+        found = runCatching { ArtistRepo.songs(name) }.getOrDefault(emptyList())
+        loading = false
+        Cloud.event("artist_open", mapOf("artist" to name))
+    }
+    // online songs that are not already on the phone
+    val onlineSongs = remember(found, deviceSongs) {
+        val have = deviceSongs.map { norm(it.title) }.toSet()
+        found.filter { norm(it.title) !in have }
+    }
+    val total = deviceSongs.size + onlineSongs.size
+    val allLiked = deviceSongs.isNotEmpty() && deviceSongs.all { it.id in vm.favs }
+    val followed = Cloud.isFollowing(name)
+    val image = info?.image.orEmpty()
+    val subtitle = listOfNotNull(
+        if (loading && total == 0) "Loading songs..." else "$total songs",
+        info?.audience?.takeIf { it > 0 }?.let { "${fmtCount(it)} followers" },
+    ).joinToString(" \u2022 ")
+
+    fun playAll(shuffled: Boolean) {
+        if (deviceSongs.isNotEmpty()) {
+            vm.play(if (shuffled) deviceSongs.shuffled() else deviceSongs, 0)
+        } else if (onlineSongs.isNotEmpty()) {
+            vm.playOnlineQueue(if (shuffled) onlineSongs.shuffled() else onlineSongs, 0) { status = it }
+        }
+    }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         // hero: picture, fade into the page colour, name on top of the fade
         item {
             Box(Modifier.fillMaxWidth().height(380.dp)) {
-                if (songs.isNotEmpty()) {
-                    Artwork(songs.first(), Modifier.fillMaxSize(), 0.dp, 1024)
-                } else {
-                    Box(Modifier.fillMaxSize().background(colors.primaryContainer))
+                when {
+                    image.isNotBlank() -> AsyncImage(
+                        model = image,
+                        contentDescription = name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    deviceSongs.isNotEmpty() -> Artwork(deviceSongs.first(), Modifier.fillMaxSize(), 0.dp, 1024)
+                    else -> Box(Modifier.fillMaxSize().background(colors.primaryContainer))
                 }
                 Box(
                     Modifier.fillMaxSize().background(
@@ -82,11 +132,11 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                 ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp)) {
                     Text(name, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${songs.size} songs", fontSize = 14.sp, color = colors.onSurfaceVariant)
+                    Text(subtitle, fontSize = 14.sp, color = colors.onSurfaceVariant)
                 }
             }
         }
-        // actions: Play (accent) at the left, the rest at the right
+        // actions: Play (accent) + Follow at the left, the rest at the right
         item {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -97,33 +147,78 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                         .size(60.dp)
                         .clip(CircleShape)
                         .background(Accent)
-                        .clickable(enabled = songs.isNotEmpty()) { vm.play(songs, 0) },
+                        .clickable(enabled = total > 0) { playAll(false) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Charcoal, modifier = Modifier.size(36.dp)) }
+                Spacer(Modifier.width(10.dp))
+                val pill = RoundedCornerShape(50)
+                Box(
+                    Modifier
+                        .height(40.dp)
+                        .clip(pill)
+                        .then(
+                            if (followed) Modifier.border(1.5.dp, colors.onBackground, pill)
+                            else Modifier.background(colors.onBackground)
+                        )
+                        .clickable { Cloud.toggleFollow(info ?: ArtistInfo(name)) }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (followed) "Following" else "Follow",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (followed) colors.onBackground else colors.background,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
-                RoundAction(Icons.Rounded.Shuffle, "Shuffle") {
-                    if (songs.isNotEmpty()) vm.play(songs.shuffled(), 0)
-                }
-                Spacer(Modifier.width(12.dp))
+                RoundAction(Icons.Rounded.Shuffle, "Shuffle") { playAll(true) }
+                Spacer(Modifier.width(10.dp))
                 RoundAction(if (allLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Like all") {
-                    // like every song, or un-like them all when they are all liked already
-                    songs.filter { (it.id in vm.favs) == allLiked }.forEach { vm.toggleFav(it.id) }
+                    // like every song on the phone, or un-like them all when they are all liked already
+                    deviceSongs.filter { (it.id in vm.favs) == allLiked }.forEach { vm.toggleFav(it.id) }
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 RoundAction(Icons.Rounded.Share, "Share") {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "$name - ${songs.size} songs on Amusic")
+                        .putExtra(Intent.EXTRA_TEXT, "$name - $total songs on Amusic")
                     ctx.startActivity(Intent.createChooser(send, "Share artist"))
                 }
             }
         }
-        if (songs.isEmpty()) {
+        if (loading) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) }
+        }
+        if (status.isNotEmpty()) {
+            item { Text(status, fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+        }
+        if (!loading && total == 0) {
             item {
                 Text("No songs found", color = colors.onSurfaceVariant, modifier = Modifier.padding(20.dp))
             }
         }
-        itemsIndexed(songs, key = { _, s -> s.id }) { i, s ->
-            SongRow(s, active = vm.current?.id == s.id) { vm.play(songs, i) }
+        // on this phone
+        itemsIndexed(deviceSongs, key = { _, s -> "d${s.id}" }) { i, s ->
+            SongRow(s, active = vm.current?.id == s.id) { vm.play(deviceSongs, i) }
+        }
+        // the rest of their songs, from YouTube Music
+        if (onlineSongs.isNotEmpty()) {
+            if (deviceSongs.isNotEmpty()) {
+                item {
+                    Text(
+                        "More from ${name}",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+                    )
+                }
+            }
+            itemsIndexed(onlineSongs, key = { _, r -> "o${r.key}" }) { i, r ->
+                SongRow(r.toDisplaySong(name), active = vm.current?.vid == r.key) {
+                    status = ""
+                    vm.playOnlineQueue(onlineSongs, i) { status = it }
+                }
+            }
         }
     }
 }
@@ -132,10 +227,10 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
 private fun RoundAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(46.dp)
+            .size(42.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp)) }
+    ) { Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
 }
