@@ -185,13 +185,7 @@ fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () ->
             .padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // minimal: a music-note icon instead of a cover (also saves a download per row)
-        Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(colors.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.MusicNote, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
-        }
+        Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp, 160)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
