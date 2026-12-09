@@ -17,11 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -179,13 +180,19 @@ fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () ->
     Row(
         Modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .height(76.dp)
             .clickable(onClick = onPlay)
             .padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp, 160)
-        Spacer(Modifier.width(14.dp))
+        // minimal: a music-note icon instead of a cover (also saves a download per row)
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(colors.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.MusicNote, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 r.title,
@@ -298,7 +305,7 @@ fun FeedSection(vm: AppVm, goArtist: ((String) -> Unit)? = null) {
                     state = pager,
                     contentPadding = PaddingValues(end = 28.dp),
                     pageSpacing = 8.dp,
-                    modifier = Modifier.fillMaxWidth().height(256.dp), // 4 rows of 64 dp
+                    modifier = Modifier.fillMaxWidth().height(304.dp), // 4 rows of 76 dp
                 ) { p ->
                     Column(Modifier.fillMaxWidth()) {
                         pages[p].forEach { r ->
@@ -310,23 +317,6 @@ fun FeedSection(vm: AppVm, goArtist: ((String) -> Unit)? = null) {
                                     vm.playOnlineQueue(items, items.indexOf(r).coerceAtLeast(0)) { status = it }
                                 },
                                 onMore = { sheet = r },
-                            )
-                        }
-                    }
-                }
-                if (pages.size > 1) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        repeat(pages.size) { i ->
-                            val on = i == pager.currentPage
-                            Box(
-                                Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .size(if (on) 8.dp else 6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (on) colors.primary else colors.outlineVariant),
                             )
                         }
                     }
