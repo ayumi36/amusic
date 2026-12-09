@@ -1,6 +1,17 @@
 package com.akirou.amusic
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.util.Base64
+import com.google.firebase.auth.UserProfileChangeRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -28,7 +39,80 @@ object Auth {
         u.displayName?.takeIf { it.isNotBlank() } ?: u.email?.takeIf { it.isNotBlank() }
     }
 
+    private const val BACKEND = "https://amusic-backend.onrender.com"
+
     fun signOut() = auth.signOut()
+
+    fun photoUrl(): String? = auth.currentUser?.photoUrl?.toString()
+
+    fun email(): String? = auth.currentUser?.email
+
+    suspend fun sendReset(email: String) {
+        auth.sendPasswordResetEmail(email).await()
+    }
+
+    /**
+     * Square-crops + shrinks the picked image, uploads it through amusic-backend (ImageKit),
+     * updates the Firebase profile + users/{uid}, then deletes the previous upload. Returns the new URL.
+     */
+    suspend fun uploadPhoto(ctx: Context, uri: Uri): String = withContext(Dispatchers.IO) {
+        val user = auth.currentUser ?: throw IllegalStateException("Not signed in")
+        val bytes = compressSquare(ctx, uri)
+        val token = user.getIdToken(false).await().token ?: throw IllegalStateException("No auth token")
+        val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val res = post(
+            "$BACKEND/upload-image", token,
+            JSONObject().put("image", dataUrl).put("fileName", "dp_${System.currentTimeMillis()}.jpg"),
+        )
+        val url = res.getString("url")
+        val fileId = res.getString("fileId")
+        val doc = FirebaseFirestore.getInstance().collection("users").document(user.uid)
+        val oldId = runCatching { doc.get().await().getString("photoFileId") }.getOrNull()
+        user.updateProfile(UserProfileChangeRequest.Builder().setPhotoUri(Uri.parse(url)).build()).await()
+        runCatching { doc.set(mapOf("photo" to url, "photoFileId" to fileId), SetOptions.merge()).await() }
+        if (!oldId.isNullOrBlank() && oldId != fileId) {
+            runCatching { post("$BACKEND/delete-image", token, JSONObject().put("fileId", oldId)) }
+        }
+        url
+    }
+
+    private fun compressSquare(ctx: Context, uri: Uri): ByteArray {
+        val src = ImageDecoder.createSource(ctx.contentResolver, uri)
+        val bmp = ImageDecoder.decodeBitmap(src) { dec, info, _ ->
+            dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val m = maxOf(info.size.width, info.size.height)
+            if (m > 768) {
+                val s = 768f / m
+                dec.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
+            }
+        }
+        val side = minOf(bmp.width, bmp.height)
+        val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+        val out = ByteArrayOutputStream()
+        sq.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        return out.toByteArray()
+    }
+
+    private fun post(url: String, token: String, body: JSONObject): JSONObject {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 60_000 // Render free tier may need a cold start
+            c.readTimeout = 60_000
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("Authorization", "Bearer $token")
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException(runCatching { JSONObject(text).getString("error") }.getOrDefault("Server error $code"))
+            }
+            return JSONObject(text)
+        } finally {
+            c.disconnect()
+        }
+    }
 
     suspend fun emailLogin(email: String, password: String) {
         val u = auth.signInWithEmailAndPassword(email, password).await().user
