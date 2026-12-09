@@ -40,12 +40,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val LoginBg = Color(0xFF151518)
-private val FieldBg = Color(0xFF1E1E22)
-private val FieldBorder = Color(0xFF34343B)
-private val Muted = Color(0xFF9D96AD)
+private val LoginBg = Color(0xFF000000)
+private val FieldBg = Color(0xFF141416)
+private val FieldBorder = Color(0xFF2A2A2F)
+private val Muted = Color(0xFF8E8E98)
 private val Violet = Color(0xFFA67DF3)
-private val Blue = Color(0xFF7A4BD6)
+private val Blue = Color(0xFF8B62E0)
 
 /**
  * Login page (UI only). Auth is wired in through the callbacks.
