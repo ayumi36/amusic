@@ -124,6 +124,7 @@ fun Shell(vm: AppVm) {
         // (the profile page keeps a solid status bar, its photo starts below it)
         Column(Modifier.fillMaxSize().then(if (artistName == null) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.weight(1f)) {
+                Box(Modifier.fillMaxSize()) {
                 when {
                     showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false })
                     showSettings -> SettingsScreen { showSettings = false }
@@ -151,10 +152,12 @@ fun Shell(vm: AppVm) {
                         else -> SongsScreen(vm)
                     }
                 }
+                }
+                // mini player floats over the content: nothing is cut off or painted behind it
+                if (!showProfile) Box(Modifier.align(Alignment.BottomCenter)) { MiniPlayer(vm) }
             }
             // the profile page is full screen: no mini player, no bottom bar
             if (!showProfile) {
-                MiniPlayer(vm)
                 BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
             }
         }
