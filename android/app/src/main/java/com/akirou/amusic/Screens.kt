@@ -79,12 +79,16 @@ fun Shell(vm: AppVm) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
+    var showProfile by rememberSaveable { mutableStateOf(false) }
     var artistName by rememberSaveable { mutableStateOf<String?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var authLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { AccountPref.set(ctx, Auth.currentName()) }
+    LaunchedEffect(Unit) {
+        AccountPref.set(ctx, Auth.currentName())
+        AccountPref.photo = Auth.photoUrl()
+    }
     fun runAuth(block: suspend () -> Unit) {
         scope.launch {
             authLoading = true
@@ -92,6 +96,7 @@ fun Shell(vm: AppVm) {
             try {
                 block()
                 AccountPref.set(ctx, Auth.currentName())
+                AccountPref.photo = Auth.photoUrl()
                 showLogin = false
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
@@ -109,6 +114,7 @@ fun Shell(vm: AppVm) {
     BackHandler(enabled = !playerOpen && !showLogin && artistName != null) { artistName = null }
     BackHandler(enabled = !playerOpen && !showLogin && showHistory) { showHistory = false }
     BackHandler(enabled = !playerOpen && !showLogin && showSettings) { showSettings = false }
+    BackHandler(enabled = !playerOpen && !showLogin && showProfile) { showProfile = false }
     BackHandler(enabled = !playerOpen && !showLogin && showMenu) { showMenu = false }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -116,6 +122,7 @@ fun Shell(vm: AppVm) {
         Column(Modifier.fillMaxSize().then(if (artistName == null) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.weight(1f)) {
                 when {
+                    showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false })
                     showSettings -> SettingsScreen { showSettings = false }
                     showHistory -> HistoryScreen { showHistory = false }
                     showFavs -> FavouritesScreen(vm) { showFavs = false }
@@ -136,7 +143,7 @@ fun Shell(vm: AppVm) {
                 }
             }
             MiniPlayer(vm)
-            BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; artistName = null }
+            BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; showProfile = false; artistName = null }
         }
         AnimatedVisibility(
             visible = playerOpen,
@@ -149,7 +156,7 @@ fun Shell(vm: AppVm) {
             visible = showMenu,
             onClose = { showMenu = false },
             onLogin = { showMenu = false; showLogin = true },
-            onProfile = { showMenu = false; comingSoon(ctx, "Profile") },
+            onProfile = { showMenu = false; showProfile = true },
             onDownloads = { showMenu = false; comingSoon(ctx, "Downloads") },
             onHistory = { showMenu = false; showHistory = true },
             onSwitchAccount = { showMenu = false; showLogin = true },
@@ -168,6 +175,23 @@ fun Shell(vm: AppVm) {
                 else runAuth { Auth.emailSignUp(e, p) }
             },
             onGoogle = { runAuth { Auth.google(ctx) } },
+            onForgot = { e ->
+                if (e.isBlank()) {
+                    authError = "Enter your email above first"
+                } else {
+                    scope.launch {
+                        try {
+                            Auth.sendReset(e)
+                            authError = null
+                            android.widget.Toast.makeText(ctx, "Reset link sent to $e", android.widget.Toast.LENGTH_LONG).show()
+                        } catch (ex: kotlin.coroutines.cancellation.CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            authError = Auth.message(ex)
+                        }
+                    }
+                }
+            },
             onBack = { authError = null; showLogin = false },
         )
     }
