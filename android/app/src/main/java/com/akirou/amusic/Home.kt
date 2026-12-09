@@ -556,7 +556,7 @@ private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-        val sub = info?.audience?.takeIf { it > 0 }?.let { "${fmtCount(it)} followers" }
+        val sub = info?.audienceText
             ?: if (songs.isNotEmpty()) "${songs.size} songs" else "Artist"
         Text(
             sub,
@@ -632,7 +632,7 @@ private fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Text(
-            if (a.audience > 0) "${fmtCount(a.audience)} followers" else "Artist",
+            a.audienceText ?: "Artist",
             fontSize = 12.sp,
             color = colors.onSurfaceVariant,
             maxLines = 1,
