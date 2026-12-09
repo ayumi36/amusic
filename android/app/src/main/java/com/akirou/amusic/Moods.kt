@@ -150,7 +150,7 @@ fun MoodScreen(vm: AppVm, moodId: String, onBack: () -> Unit, goArtist: (String)
         vm.playOnlineQueue(list, i) { status = it }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
         item {
             Box(
                 Modifier
