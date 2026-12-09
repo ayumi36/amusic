@@ -250,84 +250,55 @@ fun HomeScreen(
                 Text("Search songs, artists, albums...", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        // 2 Daily Mix hero: your songs' covers fade into each other (slow zoom) behind the text
+        // 2 Daily Mix hero: random songs of the day (same all day, new tomorrow), slanted cover strips on the right
         item {
             val shape = RoundedCornerShape(28.dp)
-            val mixSongs = remember(recent) { recent.take(6) }
-            var mixIdx by remember { mutableStateOf(0) }
-            LaunchedEffect(mixSongs.size) {
-                while (mixSongs.size > 1) {
-                    kotlinx.coroutines.delay(4000)
-                    mixIdx = (mixIdx + 1) % mixSongs.size
-                }
+            val dayKey = remember { System.currentTimeMillis() / 86_400_000L }
+            val dailyMix = remember(vm.songs, recent, dayKey) {
+                val pool = if (vm.songs.isNotEmpty()) vm.songs else recent
+                pool.shuffled(kotlin.random.Random(dayKey)).take(30)
             }
-            val drift = rememberInfiniteTransition(label = "mixDrift").animateFloat(
-                initialValue = 1.05f,
-                targetValue = 1.25f,
-                animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
-                label = "mixZoom",
-            )
             Box(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .height(170.dp)
+                    .height(190.dp)
                     .clip(shape)
-                    .background(HeroBrush),
+                    .background(Brush.linearGradient(listOf(Color(0xFF2A2433), Color(0xFF4A3F66), Color(0xFF7F6BB0)))),
             ) {
-                if (mixSongs.isNotEmpty()) {
-                    Crossfade(
-                        targetState = mixIdx.coerceIn(0, mixSongs.lastIndex),
-                        animationSpec = tween(1200),
-                        modifier = Modifier.fillMaxSize(),
-                        label = "mixBg",
-                    ) { i ->
+                Box(Modifier.align(Alignment.CenterEnd).width(215.dp).fillMaxHeight()) {
+                    dailyMix.take(3).forEachIndexed { i, s ->
                         Artwork(
-                            mixSongs[i],
-                            Modifier.fillMaxSize().graphicsLayer { scaleX = drift.value; scaleY = drift.value },
+                            s,
+                            Modifier.offset(x = (i * 54).dp).width(129.dp).fillMaxHeight().clip(SlantShape(22.dp)),
                             0.dp,
                             384,
                         )
                     }
-                    // tint so the white text stays readable
+                    // soft fade so the text on the left stays readable
                     Box(
                         Modifier.fillMaxSize().background(
-                            Brush.linearGradient(listOf(Color(0xE61E1A2B), Color(0xB32B1F4D), Color(0x66A67DF3)))
+                            Brush.horizontalGradient(listOf(Color(0x99231B33), Color.Transparent))
                         ),
                     )
                 }
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 40.dp, y = (-40).dp)
-                        .size(170.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.12f)),
-                )
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-24).dp, y = 30.dp)
-                        .size(100.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.10f)),
-                )
-                Column(Modifier.padding(20.dp)) {
-                    Text("Your\nDaily Mix", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
+                Column(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
+                    Text("Your\nDaily Mix", color = Color(0xFFEDE6FF), fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text("A mix of your favorite songs\nand new discoveries.", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
-                }
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(20.dp)
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.92f))
-                        .clickable { if (vm.songs.isEmpty()) playSearch("trending songs") else vm.shuffleAll() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = PlayerAccent, modifier = Modifier.size(28.dp))
+                    Text("A mix of your favorite songs\nand new discoveries.", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.95f))
+                            .clickable { if (dailyMix.isEmpty()) playSearch("trending songs") else vm.play(dailyMix, 0) }
+                            .padding(start = 12.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, tint = Accent, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play Mix", color = PlayerAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -557,6 +528,25 @@ private fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
         }
     }
     Spacer(Modifier.height(12.dp))
+}
+
+/** Parallelogram clip (leans right) for the Daily Mix cover strips. */
+private class SlantShape(private val slant: androidx.compose.ui.unit.Dp) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val s = with(density) { slant.toPx() }
+        val p = androidx.compose.ui.graphics.Path().apply {
+            moveTo(s, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width - s, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(p)
+    }
 }
 
 /** Square artist card: the artist's own picture, name below. */
