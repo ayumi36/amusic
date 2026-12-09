@@ -48,6 +48,8 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
     private var controller: MediaController? = null
     private var byId: Map<Long, Song> = emptyMap()
     private var online: Map<Long, Song> = emptyMap()
+    private var lastLoggedId: Long? = null
+    private var playGen = 0
     private val prefs = app.getSharedPreferences("amusic", Context.MODE_PRIVATE)
 
     init {
@@ -96,7 +98,15 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         repeat = c.repeatMode
         positionMs = c.currentPosition
         current = c.currentMediaItem?.mediaId?.toLongOrNull()?.let { id -> byId[id] }
-        if (c.isPlaying) current?.let { Feed.record(app, it) }
+        if (c.isPlaying) current?.let { s ->
+            Feed.record(app, s)
+            if (s.id != lastLoggedId) {
+                // a new track started: keep it in Recently Played (online too) and log the analytics event
+                lastLoggedId = s.id
+                Recent.record(app, s)
+                Cloud.logPlay(s)
+            }
+        }
         queue = (0 until c.mediaItemCount).mapNotNull { i ->
             c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { id -> byId[id] }
         }
@@ -119,6 +129,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
     fun play(list: List<Song>, index: Int) {
         val c = controller ?: return
         if (list.isEmpty()) return
+        playGen++
         c.setMediaItems(list.map { it.toItem() }, index.coerceIn(0, list.size - 1), 0L)
         c.prepare()
         c.play()
@@ -128,6 +139,34 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         online = online + list.associateBy { it.id }
         byId = byId + online
         play(list, 0)
+    }
+
+    /** Plays one online result now, then resolves the next ones in the background and queues them behind it. */
+    fun playOnlineQueue(items: List<PluginResult>, start: Int, onError: (String) -> Unit = {}) {
+        if (items.isEmpty()) return
+        val i = start.coerceIn(0, items.size - 1)
+        viewModelScope.launch {
+            val first = runCatching { NewPipeResolver.resolveAudio(items[i].key, items[i].subtitle) }.getOrNull()
+            if (first == null) {
+                onError("Could not play ${items[i].title}")
+                return@launch
+            }
+            playOnline(listOf(first))
+            val gen = playGen
+            for (r in items.drop(i + 1).take(25)) {
+                if (gen != playGen) return@launch // the user started something else meanwhile
+                val s = runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull() ?: continue
+                if (gen != playGen) return@launch
+                appendOnline(s)
+            }
+        }
+    }
+
+    private fun appendOnline(song: Song) {
+        val c = controller ?: return
+        online = online + (song.id to song)
+        byId = byId + (song.id to song)
+        c.addMediaItem(song.toItem())
     }
 
     fun shuffleAll() {
