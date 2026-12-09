@@ -46,7 +46,7 @@ object Auth {
     fun photoUrl(): String? = auth.currentUser?.photoUrl?.toString()
 
     /**
-     * One 512px WebP is stored; each view asks ImageKit for the size it needs (px = target size in pixels).
+     * One 800px WebP is stored; each view asks ImageKit for the size it needs (px = target size in pixels).
      * Non-ImageKit URLs (e.g. a Google account photo) are returned unchanged.
      */
     fun dpUrl(url: String?, px: Int): String? {
@@ -56,6 +56,23 @@ object Auth {
     }
 
     fun email(): String? = auth.currentUser?.email
+
+    fun usesPassword(): Boolean = auth.currentUser?.providerData?.any { it.providerId == "password" } == true
+
+    fun signInMethod(): String = when {
+        usesPassword() -> "Email & password"
+        auth.currentUser?.providerData?.any { it.providerId == "google.com" } == true -> "Google"
+        else -> "Unknown"
+    }
+
+    suspend fun updateName(name: String) {
+        val user = auth.currentUser ?: throw IllegalStateException("Not signed in")
+        user.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(name).build()).await()
+        runCatching {
+            FirebaseFirestore.getInstance().collection("users").document(user.uid)
+                .set(mapOf("name" to name), SetOptions.merge())
+        }
+    }
 
     suspend fun sendReset(email: String) {
         auth.sendPasswordResetEmail(email).await()
@@ -91,8 +108,8 @@ object Auth {
         val bmp = ImageDecoder.decodeBitmap(src) { dec, info, _ ->
             dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val m = maxOf(info.size.width, info.size.height)
-            if (m > 512) {
-                val s = 512f / m
+            if (m > 800) {
+                val s = 800f / m
                 dec.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
             }
         }
