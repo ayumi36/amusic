@@ -105,8 +105,10 @@ fun HomeScreen(
     var status by remember { mutableStateOf("") }
 
     // Trending Artists: the most played / followed artists from Firestore, topped up with popular ones
+    var trendingLoaded by remember { mutableStateOf(false) }
     val trending by produceState<List<ArtistInfo>>(emptyList(), AccountPref.name) {
         value = runCatching { ArtistRepo.trending(ctx) }.getOrDefault(emptyList())
+        trendingLoaded = true
     }
     // after login / logout: sync the followed artists with Firestore
     LaunchedEffect(AccountPref.name) { Cloud.pull() }
@@ -392,6 +394,9 @@ fun HomeScreen(
                             TrendingCard(a) { goArtist(a.name) }
                         }
                     }
+                } else if (!trendingLoaded) {
+                    SectionHeader("Trending Artists")
+                    CardRowSkeleton(160.dp)
                 }
             }
         }
@@ -433,6 +438,9 @@ fun HomeScreen(
                             ArtistCard(e.first, e.second) { goArtist(e.first) }
                         }
                     }
+                } else if (!vm.loaded) {
+                    SectionHeader("Your Favorite Artists")
+                    CardRowSkeleton(160.dp)
                 }
             }
         }
@@ -586,7 +594,7 @@ private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-        val sub = if (songs.isNotEmpty()) "${songs.size} ${if (songs.size == 1) "song" else "songs"}" else "Artist"
+        val sub = if (songs.size >= 2) "${songs.size} songs" else "Artist"
         Text(
             sub,
             fontSize = 12.sp,
