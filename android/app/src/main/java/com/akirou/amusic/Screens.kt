@@ -74,32 +74,40 @@ fun Shell(vm: AppVm) {
     var showFavs by rememberSaveable { mutableStateOf(false) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showMenu by rememberSaveable { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val playerOpen = vm.showPlayer && vm.current != null
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
-    BackHandler(enabled = !playerOpen && !showLogin && showSettings) { showSettings = false }
-    BackHandler(enabled = !playerOpen && !showLogin && !showSettings && tab != 0) { tab = 0 }
+    BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && tab != 0) { tab = 0 }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
+    BackHandler(enabled = !playerOpen && !showLogin && showHistory) { showHistory = false }
+    BackHandler(enabled = !playerOpen && !showLogin && showSettings) { showSettings = false }
+    BackHandler(enabled = !playerOpen && !showLogin && showMenu) { showMenu = false }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
-                if (showFavs) FavouritesScreen(vm) { showFavs = false } else when (tab) {
-                    0 -> HomeScreen(
-                        vm,
-                        goFavs = { showFavs = true },
-                        goLibrary = { tab = 3 },
-                        goSearch = { tab = 1 },
-                        goProfile = { tab = 4 },
-                    )
-                    1 -> OnlineSearchScreen(vm)
-                    2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
-                    3 -> SongsScreen(vm)
-                    else -> if (showSettings) SettingsScreen { showSettings = false }
-                    else ProfileScreen(onLogin = { showLogin = true }, onSettings = { showSettings = true })
+                when {
+                    showSettings -> SettingsScreen { showSettings = false }
+                    showHistory -> HistoryScreen { showHistory = false }
+                    showFavs -> FavouritesScreen(vm) { showFavs = false }
+                    else -> when (tab) {
+                        0 -> HomeScreen(
+                            vm,
+                            goFavs = { showFavs = true },
+                            goLibrary = { tab = 3 },
+                            goSearch = { tab = 1 },
+                            goProfile = { showMenu = true },
+                        )
+                        1 -> OnlineSearchScreen(vm)
+                        2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
+                        else -> SongsScreen(vm)
+                    }
                 }
             }
             MiniPlayer(vm)
-            BottomNav(tab) { tab = it; showFavs = false; showSettings = false }
+            BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false }
         }
         AnimatedVisibility(
             visible = playerOpen,
@@ -108,11 +116,22 @@ fun Shell(vm: AppVm) {
         ) {
             NowPlayingScreen(vm)
         }
+        SideMenu(
+            visible = showMenu,
+            onClose = { showMenu = false },
+            onLogin = { showMenu = false; showLogin = true },
+            onProfile = { showMenu = false; comingSoon(ctx, "Profile") },
+            onDownloads = { showMenu = false; comingSoon(ctx, "Downloads") },
+            onHistory = { showMenu = false; showHistory = true },
+            onSwitchAccount = { showMenu = false; showLogin = true },
+            onSettings = { showMenu = false; showSettings = true },
+            onHelp = { showMenu = false; comingSoon(ctx, "Help & Feedback") },
+        )
         if (showLogin) LoginScreen(onBack = { showLogin = false })
     }
 }
 
-/** 5-tab bottom bar: no indicator pill, the active tab only changes colour. */
+/** 4-tab bottom bar: no indicator pill, the active tab only changes colour. */
 @Composable
 fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
     val items = listOf(
@@ -120,7 +139,6 @@ fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
         "Search" to Icons.Rounded.Search,
         "AI" to Icons.Rounded.AutoAwesome,
         "Library" to Icons.Rounded.LibraryMusic,
-        "Profile" to Icons.Rounded.Person,
     )
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 12.dp) {
         Row(
