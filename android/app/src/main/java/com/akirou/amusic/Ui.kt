@@ -52,51 +52,51 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// ---------- Theme: Charcoal Black + A67DF3 only (light = near-white lavender tint + A67DF3) ----------
+// ---------- Theme: AMOLED black + graphite, lavender (A67DF3) only as an accent ----------
 
 val Accent = Color(0xFFA67DF3)
-val Charcoal = Color(0xFF151518)
+val Charcoal = Color(0xFF121214)
 
 private val AmusicColors = lightColorScheme(
     primary = Accent,
     onPrimary = Charcoal,
-    primaryContainer = Color(0xFFF0E8FD),
-    onPrimaryContainer = Color(0xFF4A2F86),
+    primaryContainer = Color(0xFFEEEDF3),
+    onPrimaryContainer = Color(0xFF2A2A30),
     secondary = Accent,
     onSecondary = Charcoal,
-    secondaryContainer = Color(0xFFF0E8FD),
-    onSecondaryContainer = Color(0xFF4A2F86),
-    background = Color(0xFFFBF8FF),
-    onBackground = Charcoal,
-    surface = Color(0xFFFEFCFF),
-    onSurface = Charcoal,
-    surfaceVariant = Color(0xFFF5EFFE),
-    onSurfaceVariant = Color(0xFF6E6683),
-    outline = Color(0xFFDCCDF7),
-    outlineVariant = Color(0xFFE9DEFB),
+    secondaryContainer = Color(0xFFEEEDF3),
+    onSecondaryContainer = Color(0xFF2A2A30),
+    background = Color(0xFFF7F6FA),
+    onBackground = Color(0xFF16161A),
+    surface = Color.White,
+    onSurface = Color(0xFF16161A),
+    surfaceVariant = Color(0xFFEFEEF3),
+    onSurfaceVariant = Color(0xFF6B6B75),
+    outline = Color(0xFFD6D6DC),
+    outlineVariant = Color(0xFFE4E4E8),
 )
 
 private val AmusicDarkColors = darkColorScheme(
     primary = Accent,
     onPrimary = Charcoal,
-    primaryContainer = Color(0xFF2E2540),
-    onPrimaryContainer = Color(0xFFE4D6FC),
+    primaryContainer = Color(0xFF1B1B1F),
+    onPrimaryContainer = Color(0xFFE8E6EC),
     secondary = Accent,
     onSecondary = Charcoal,
-    secondaryContainer = Color(0xFF2E2540),
-    onSecondaryContainer = Color(0xFFE4D6FC),
-    background = Charcoal,
-    onBackground = Color(0xFFF1ECFA),
-    surface = Color(0xFF1E1E22),
-    onSurface = Color(0xFFF1ECFA),
-    surfaceVariant = Color(0xFF28282D),
-    onSurfaceVariant = Color(0xFFA9A2B8),
-    outline = Color(0xFF3A3A41),
-    outlineVariant = Color(0xFF2C2C32),
+    secondaryContainer = Color(0xFF1B1B1F),
+    onSecondaryContainer = Color(0xFFE8E6EC),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF2F2F4),
+    surface = Color(0xFF121214),
+    onSurface = Color(0xFFF2F2F4),
+    surfaceVariant = Color(0xFF1C1C1F),
+    onSurfaceVariant = Color(0xFF9A9AA3),
+    outline = Color(0xFF2E2E33),
+    outlineVariant = Color(0xFF232327),
 )
 
-val PlayerGradient = listOf(Color(0xFF3A2A5E), Color(0xFF5A3FA0), Color(0xFF1E1A2A))
-val PlayerAccent = Color(0xFF6B3FD1)
+val PlayerGradient = listOf(Color(0xFF2A2A31), Color(0xFF16161A), Color(0xFF000000))
+val PlayerAccent = Color(0xFF16161A)
 
 @Composable
 fun AmusicTheme(dark: Boolean = false, content: @Composable () -> Unit) {
@@ -113,31 +113,24 @@ fun fmt(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
-private val artCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-}
-
-internal fun loadUrlBitmap(url: String): Bitmap? = runCatching {
-    java.net.URL(url).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
-}.getOrNull()
 
 /** Album art from the audio file itself (works offline); falls back to a coloured gradient. */
 @Composable
 fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: Int = 256) {
     val ctx = LocalContext.current
-    val key = "${song?.id}:$px"
-    val bmp by produceState<Bitmap?>(artCache.get(key), key) {
-        val cached = artCache.get(key)
+    val key = "${song?.id}:${song?.art}:$px"
+    val bmp by produceState<Bitmap?>(song?.let { Covers.cached(it, px) }, key) {
+        if (song == null) {
+            value = null
+            return@produceState
+        }
+        val cached = Covers.cached(song, px)
         if (cached != null) {
             value = cached
             return@produceState
         }
         value = null
-        if (song == null) return@produceState
-        value = withContext(Dispatchers.IO) {
-            if (song.art.isNotEmpty()) loadUrlBitmap(song.art)
-            else runCatching { ctx.contentResolver.loadThumbnail(song.uri, Size(px, px), null) }.getOrNull()
-        }?.also { artCache.put(key, it) }
+        value = Covers.load(ctx, song, px)
     }
     val shape = RoundedCornerShape(corner)
     val b = bmp
@@ -156,7 +149,7 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
                 .clip(shape)
                 .background(
                     Brush.linearGradient(
-                        listOf(Color(0xFFC4A6F8), Accent)
+                        listOf(Color(0xFF34343B), Color(0xFF1B1B1F))
                     )
                 ),
             contentAlignment = Alignment.Center,
@@ -164,7 +157,7 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
             Icon(
                 Icons.Rounded.MusicNote,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
+                tint = Color.White.copy(alpha = 0.55f),
                 modifier = Modifier.fillMaxSize(0.4f),
             )
         }
@@ -180,7 +173,7 @@ fun SongRow(song: Song, active: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(song, Modifier.size(52.dp), 12.dp)
+        Artwork(song, Modifier.size(52.dp), 12.dp, 160)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -221,7 +214,7 @@ fun MiniPlayer(vm: AppVm) {
             .clickable { vm.showPlayer = true },
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(s, Modifier.size(44.dp), 12.dp)
+            Artwork(s, Modifier.size(44.dp), 12.dp, 160)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
