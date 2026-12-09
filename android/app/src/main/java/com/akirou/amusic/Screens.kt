@@ -119,7 +119,8 @@ fun Shell(vm: AppVm) {
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // the artist page draws its picture under the status bar, so it skips the status-bar padding
-        Column(Modifier.fillMaxSize().then(if (artistName == null && !showProfile) Modifier.statusBarsPadding() else Modifier)) {
+        // (the profile page keeps a solid status bar, its photo starts below it)
+        Column(Modifier.fillMaxSize().then(if (artistName == null) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.weight(1f)) {
                 when {
                     showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false })
@@ -142,8 +143,11 @@ fun Shell(vm: AppVm) {
                     }
                 }
             }
-            MiniPlayer(vm)
-            BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; showProfile = false; artistName = null }
+            // the profile page is full screen: no mini player, no bottom bar
+            if (!showProfile) {
+                MiniPlayer(vm)
+                BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; showProfile = false; artistName = null }
+            }
         }
         AnimatedVisibility(
             visible = playerOpen,
