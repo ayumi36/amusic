@@ -307,7 +307,7 @@ private fun LegacyHome(vm: AppVm, goFavs: () -> Unit, goSongs: () -> Unit) {
         hour < 17 -> "Good afternoon"
         else -> "Good evening"
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
         item {
             Text(
                 "Amusic",
