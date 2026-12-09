@@ -20,8 +20,16 @@ data class ArtistInfo(
 ) {
     val id: String get() = slug(name)
 
-    /** The audience number we show ("27M followers"): YouTube subscribers when known, else our own followers. */
+    /** The audience number: YouTube Music "monthly audience" when known, else our own followers. */
     val audience: Long get() = if (subs > 0) subs else followers
+
+    /** Label that says what the number really is ("159M monthly audience" / "12 followers"), or null. */
+    val audienceText: String?
+        get() = when {
+            subs > 0 -> "${fmtCount(subs)} monthly audience"
+            followers > 0 -> "${fmtCount(followers)} followers"
+            else -> null
+        }
 }
 
 /** One artist found by the YouTube Music artist search. */
