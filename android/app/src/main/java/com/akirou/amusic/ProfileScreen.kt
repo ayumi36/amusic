@@ -48,7 +48,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
-    var busy by remember { mutableStateOf(false) }
+    val busy = AccountPref.uploading
     var tab by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf(false) }
@@ -58,20 +58,6 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
     val email = remember { Auth.email() }
 
     var pending by remember { mutableStateOf<Uri?>(null) }
-    fun upload(bytes: ByteArray) {
-        scope.launch {
-            busy = true
-            try {
-                AccountPref.photo = Auth.uploadPhoto(bytes)
-            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Toast.makeText(ctx, e.message ?: "Upload failed", Toast.LENGTH_LONG).show()
-            } finally {
-                busy = false
-            }
-        }
-    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null && !busy) pending = uri
     }
@@ -101,11 +87,6 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                     Brush.verticalGradient(0.55f to Color.Transparent, 1f to colors.background),
                 ),
             )
-            if (busy) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)
-                }
-            }
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -215,7 +196,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                 .clickable {
                     Auth.signOut()
                     AccountPref.set(ctx, null)
-                    AccountPref.photo = null
+                    AccountPref.savePhoto(ctx, null)
                     onSignedOut()
                 },
             horizontalArrangement = Arrangement.Center,
@@ -231,7 +212,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
         PhotoAdjuster(
             uri = u,
             onCancel = { pending = null },
-            onDone = { bytes -> pending = null; upload(bytes) },
+            onDone = { bytes -> pending = null; AccountPref.changePhoto(ctx, bytes) },
         )
     }
     }
