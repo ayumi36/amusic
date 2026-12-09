@@ -269,7 +269,7 @@ fun OnlineTrackSheet(
 fun FeedSection(vm: AppVm, goArtist: ((String) -> Unit)? = null) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<PluginResult?>(null) }
 
@@ -297,8 +297,8 @@ fun FeedSection(vm: AppVm, goArtist: ((String) -> Unit)? = null) {
                 val pager = rememberPagerState(pageCount = { pages.size })
                 HorizontalPager(
                     state = pager,
-                    contentPadding = PaddingValues(end = 28.dp),
-                    pageSpacing = 8.dp,
+                    contentPadding = PaddingValues(0.dp),
+                    pageSpacing = 0.dp,
                     modifier = Modifier.fillMaxWidth().height(304.dp), // 4 rows of 76 dp
                 ) { p ->
                     Column(Modifier.fillMaxWidth()) {
@@ -316,7 +316,7 @@ fun FeedSection(vm: AppVm, goArtist: ((String) -> Unit)? = null) {
                     }
                 }
             }
-            loading -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp))
+            loading -> TrackRowsSkeleton(4, 76.dp)
             else -> Text(
                 "Play a few songs to build your feed",
                 Modifier.padding(horizontal = 20.dp),
