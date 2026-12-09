@@ -104,7 +104,14 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Box {
                     HeroButton(Icons.Rounded.MoreVert, "More") { menu = true }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenu(
+                        expanded = menu,
+                        onDismissRequest = { menu = false },
+                        shape = RoundedCornerShape(20.dp),
+                        containerColor = colors.surfaceVariant,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 8.dp,
+                    ) {
                         DropdownMenuItem(text = { Text("Change photo") }, onClick = { menu = false; pick() })
                     }
                 }
