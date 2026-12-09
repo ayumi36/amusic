@@ -107,9 +107,10 @@ internal fun onlineSong(
     album: String,
     durationMs: Long = -1L,
     art: String = "",
+    vid: String = "",
 ): Song {
     val id = -(url.hashCode().toLong() and 0xffffffffL) - 1
-    return Song(id, title, artist, album, 0L, durationMs, Uri.parse(url), 0L, art)
+    return Song(id, title, artist, album, 0L, durationMs, Uri.parse(url), 0L, art, vid)
 }
 
 private fun JSONObject.text(key: String): String =
