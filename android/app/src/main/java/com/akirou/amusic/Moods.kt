@@ -20,7 +20,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -40,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +54,7 @@ import androidx.compose.ui.unit.sp
 
 data class Mood(
     val id: String,
-    val emoji: String,
+    val icon: ImageVector,
     val title: String,
     val blurb: String,
     val query: String,
@@ -56,12 +63,12 @@ data class Mood(
 )
 
 val MoodList = listOf(
-    Mood("relax", "\uD83C\uDF3F", "Relax", "Calm and unwind", "relaxing chill songs", Color(0xFF2F7A63), Color(0xFF123A2E)),
-    Mood("study", "\uD83D\uDCDA", "Study", "Focus and flow", "study focus lofi", Color(0xFF3F62B5), Color(0xFF16284F)),
-    Mood("workout", "\uD83C\uDFCB\uFE0F", "Workout", "Pump it up", "workout gym songs", Color(0xFFC24E31), Color(0xFF501C11)),
-    Mood("travel", "\u2708\uFE0F", "Travel", "Road trip mix", "road trip songs", Color(0xFF2F86B5), Color(0xFF113649)),
-    Mood("sad", "\uD83C\uDF27\uFE0F", "Sad", "Feel it out", "sad songs", Color(0xFF5B6896), Color(0xFF1E2439)),
-    Mood("romance", "\uD83C\uDF38", "Romance", "For the heart", "romantic songs", Color(0xFFB04A78), Color(0xFF481830)),
+    Mood("relax", Icons.Rounded.Spa, "Relax", "Calm and unwind", "relaxing chill songs", Color(0xFF2F7A63), Color(0xFF123A2E)),
+    Mood("study", Icons.Rounded.MenuBook, "Study", "Focus and flow", "study focus lofi", Color(0xFF3F62B5), Color(0xFF16284F)),
+    Mood("workout", Icons.Rounded.FitnessCenter, "Workout", "Pump it up", "workout gym songs", Color(0xFFC24E31), Color(0xFF501C11)),
+    Mood("travel", Icons.Rounded.Flight, "Travel", "Road trip mix", "road trip songs", Color(0xFF2F86B5), Color(0xFF113649)),
+    Mood("sad", Icons.Rounded.Cloud, "Sad", "Feel it out", "sad songs", Color(0xFF5B6896), Color(0xFF1E2439)),
+    Mood("romance", Icons.Rounded.Favorite, "Romance", "For the heart", "romantic songs", Color(0xFFB04A78), Color(0xFF481830)),
 )
 
 /** Songs of a mood page: saved on the phone for 24 h so the page opens instantly and stays the same. */
@@ -113,7 +120,7 @@ private fun MoodCard(m: Mood, modifier: Modifier, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(14.dp),
     ) {
-        Text(m.emoji, fontSize = 34.sp, modifier = Modifier.align(Alignment.TopEnd))
+        Icon(m.icon, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.align(Alignment.TopEnd).size(30.dp))
         Column(Modifier.align(Alignment.BottomStart)) {
             Text(m.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(m.blurb, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
@@ -155,7 +162,7 @@ fun MoodScreen(vm: AppVm, moodId: String, onBack: () -> Unit, goArtist: (String)
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White)
                 }
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp)) {
-                    Text(mood.emoji, fontSize = 44.sp)
+                    Icon(mood.icon, null, tint = Color.White, modifier = Modifier.size(40.dp))
                     Spacer(Modifier.height(4.dp))
                     Text(mood.title, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text(mood.blurb, fontSize = 13.sp, color = colors.onSurfaceVariant)
