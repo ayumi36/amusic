@@ -51,6 +51,11 @@ object Auth {
      */
     fun dpUrl(url: String?, px: Int): String? {
         if (url.isNullOrBlank()) return null
+        // Google account photos come as ...=s96-c (96px); ask for the size we need instead
+        if (url.contains("googleusercontent.com")) {
+            val base = url.replace(Regex("=s\\d+(-c)?$"), "")
+            return "$base=s$px-c"
+        }
         if (!url.contains("imagekit.io") || url.contains("?")) return url
         return "$url?tr=w-$px,h-$px,c-at_max,q-80,f-webp"
     }
