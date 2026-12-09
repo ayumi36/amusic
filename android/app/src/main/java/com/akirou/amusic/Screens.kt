@@ -81,6 +81,7 @@ fun Shell(vm: AppVm) {
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var artistName by rememberSaveable { mutableStateOf<String?>(null) }
+    var moodId by rememberSaveable { mutableStateOf<String?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var authLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
@@ -112,6 +113,7 @@ fun Shell(vm: AppVm) {
     BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && artistName == null && tab != 0) { tab = 0 }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
     BackHandler(enabled = !playerOpen && !showLogin && artistName != null) { artistName = null }
+    BackHandler(enabled = !playerOpen && !showLogin && artistName == null && moodId != null) { moodId = null }
     BackHandler(enabled = !playerOpen && !showLogin && showHistory) { showHistory = false }
     BackHandler(enabled = !playerOpen && !showLogin && showSettings) { showSettings = false }
     BackHandler(enabled = !playerOpen && !showLogin && showProfile) { showProfile = false }
@@ -127,6 +129,12 @@ fun Shell(vm: AppVm) {
                     showSettings -> SettingsScreen { showSettings = false }
                     showHistory -> HistoryScreen { showHistory = false }
                     showFavs -> FavouritesScreen(vm) { showFavs = false }
+                    moodId != null && artistName == null -> MoodScreen(
+                        vm,
+                        moodId.orEmpty(),
+                        onBack = { moodId = null },
+                        goArtist = { moodId = null; artistName = it },
+                    )
                     artistName != null -> ArtistScreen(vm, artistName.orEmpty()) { artistName = null }
                     else -> when (tab) {
                         0 -> HomeScreen(
@@ -136,6 +144,7 @@ fun Shell(vm: AppVm) {
                             goSearch = { tab = 1 },
                             goProfile = { showMenu = true },
                             goArtist = { artistName = it },
+                            goMood = { moodId = it },
                         )
                         1 -> OnlineSearchScreen(vm)
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
@@ -146,7 +155,7 @@ fun Shell(vm: AppVm) {
             // the profile page is full screen: no mini player, no bottom bar
             if (!showProfile) {
                 MiniPlayer(vm)
-                BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; showProfile = false; artistName = null }
+                BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
             }
         }
         AnimatedVisibility(
