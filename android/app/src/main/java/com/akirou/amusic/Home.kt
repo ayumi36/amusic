@@ -89,6 +89,7 @@ fun HomeScreen(
     goSearch: () -> Unit,
     goProfile: () -> Unit,
     goArtist: (String) -> Unit,
+    goMood: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -133,10 +134,21 @@ fun HomeScreen(
             .map { it.key to it.value }
         (followed + rest).take(12)
     }
+    // real albums only: folder names ("Download", "Music") and one-off files are not albums
     val albums = remember(vm.songs) {
-        vm.songs.filter { it.album.isNotBlank() }
+        val folderNames = setOf(
+            "download", "downloads", "music", "audio", "sounds", "sound", "documents", "recordings", "voice",
+            "ringtones", "notifications", "alarms", "podcasts", "whatsapp audio", "telegram", "youtube",
+            "youtube music", "unknown", "unknown album", "0",
+        )
+        vm.songs
+            .filter { s ->
+                val a = s.album.trim().lowercase()
+                a.isNotEmpty() && a !in folderNames && !a.startsWith("<unknown")
+            }
             .groupBy { it.albumId }
             .values
+            .filter { it.size >= 2 }
             .sortedByDescending { it.size }
             .take(10)
     }
@@ -364,7 +376,7 @@ fun HomeScreen(
             }
         }
         // 6 based on your listening (existing feed)
-        item { FeedSection(vm) }
+        item { FeedSection(vm, goArtist) }
         // 7 favourite artists
         item {
             Column(Modifier.padding(bottom = 20.dp)) {
@@ -385,32 +397,7 @@ fun HomeScreen(
         item {
             Column(Modifier.padding(bottom = 12.dp)) {
                 SectionHeader("For Your Mood")
-                Moods.chunked(3).forEach { row ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        row.forEach { (label, q) ->
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .height(52.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .clickable { playSearch(q) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    label,
-                                    maxLines = 1,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
-                    }
-                }
+                MoodGrid { goMood(it.id) }
                 if (status.isNotEmpty()) {
                     Text(
                         status,
@@ -556,8 +543,7 @@ private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-        val sub = info?.audienceText
-            ?: if (songs.isNotEmpty()) "${songs.size} songs" else "Artist"
+        val sub = if (songs.isNotEmpty()) "${songs.size} ${if (songs.size == 1) "song" else "songs"}" else "Artist"
         Text(
             sub,
             fontSize = 12.sp,
@@ -632,7 +618,7 @@ private fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Text(
-            a.audienceText ?: "Artist",
+            "Artist",
             fontSize = 12.sp,
             color = colors.onSurfaceVariant,
             maxLines = 1,
