@@ -1,6 +1,7 @@
 package com.akirou.amusic
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -34,8 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -74,8 +78,8 @@ private val Moods = listOf(
 private val Genres = listOf("Pop", "Rock", "Lo-Fi", "Hip-Hop", "EDM", "Jazz", "Indie")
 
 // Fixed LazyColumn positions so the quick chips can scroll to a section.
-private const val IDX_MIXES = 5
-private const val IDX_ARTISTS = 7
+private const val IDX_MIXES = 6
+private const val IDX_ARTISTS = 8
 
 @Composable
 fun HomeScreen(
@@ -91,6 +95,13 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     var status by remember { mutableStateOf("") }
 
+    // Trending Artists: the most played / followed artists from Firestore, topped up with popular ones
+    val trending by produceState<List<ArtistInfo>>(emptyList(), AccountPref.name) {
+        value = runCatching { ArtistRepo.trending(ctx) }.getOrDefault(emptyList())
+    }
+    // after login / logout: sync the followed artists with Firestore
+    LaunchedEffect(AccountPref.name) { Cloud.pull() }
+
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val greeting = when {
         hour < 12 -> "Good morning"
@@ -98,20 +109,29 @@ fun HomeScreen(
         else -> "Good evening"
     }
 
-    val history = remember(vm.current?.id) { Feed.history(ctx) }
-    val played = remember(vm.songs, history) {
-        history.mapNotNull { h -> vm.songs.firstOrNull { "${it.title} ${it.artist}" == h } }.take(10)
+    // Recently Played keeps device songs and online songs (by video id)
+    val saved = remember(vm.current?.id, vm.songs) { Recent.list(ctx) }
+    val played = remember(saved, vm.songs) {
+        saved.mapNotNull { r ->
+            if (r.id >= 0) vm.songs.firstOrNull { it.id == r.id } else r.takeIf { it.vid.isNotEmpty() }
+        }.take(12)
     }
     val added = remember(vm.songs) { vm.songs.sortedByDescending { it.dateAdded }.take(12) }
     val recent = if (played.isNotEmpty()) played else added
     val recentTitle = if (played.isNotEmpty()) "Recently Played" else "Recently Added"
 
-    val artists = remember(vm.songs, vm.favs) {
-        vm.songs.filter { it.artist != "Unknown artist" }
-            .groupBy { it.artist }
-            .entries
+    // followed artists first, then the artists you listen to most on this phone
+    val following = Cloud.following
+    val artists = remember(vm.songs, vm.favs, following) {
+        val device = vm.songs.filter { it.artist != "Unknown artist" }.groupBy { it.artist }
+        val followed = following.values.reversed().map { a ->
+            a.name to (device.entries.firstOrNull { it.key.equals(a.name, ignoreCase = true) }?.value ?: emptyList())
+        }
+        val rest = device.entries
             .sortedByDescending { e -> e.value.count { it.id in vm.favs } * 100 + e.value.size }
-            .take(10)
+            .filter { e -> followed.none { it.first.equals(e.key, ignoreCase = true) } }
+            .map { it.key to it.value }
+        (followed + rest).take(12)
     }
     val albums = remember(vm.songs) {
         vm.songs.filter { it.album.isNotBlank() }
@@ -124,11 +144,30 @@ fun HomeScreen(
     fun playSearch(q: String) {
         scope.launch {
             status = "Finding $q..."
+            Cloud.event("quick_search", mapOf("query" to q))
             status = runCatching {
                 val hit = NewPipeResolver.searchSongs(q).first()
                 vm.playOnline(listOf(NewPipeResolver.resolveAudio(hit.key, hit.subtitle)!!))
                 ""
             }.getOrElse { "Could not play: ${it.message}" }
+        }
+    }
+
+    fun playRecent(i: Int) {
+        val s = recent[i]
+        if (s.id >= 0) {
+            val dev = recent.filter { it.id >= 0 }
+            vm.play(dev, dev.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
+        } else {
+            // online song: the saved stream url has expired, so resolve it again from the video id
+            scope.launch {
+                status = "Loading ${s.title}..."
+                status = runCatching {
+                    val r = NewPipeResolver.resolveAudio(s.vid, s.artist) ?: error("no stream found")
+                    vm.playOnline(listOf(r))
+                    ""
+                }.getOrElse { "Could not play: ${it.message}" }
+            }
         }
     }
 
@@ -270,8 +309,8 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.padding(bottom = 20.dp),
                     ) {
-                        itemsIndexed(recent, key = { _, s -> s.id }) { i, s ->
-                            Column(Modifier.width(112.dp).clickable { vm.play(recent, i) }) {
+                        itemsIndexed(recent, key = { _, s -> "${s.vid}#${s.id}" }) { i, s ->
+                            Column(Modifier.width(112.dp).clickable { playRecent(i) }) {
                                 Box {
                                     Artwork(s, Modifier.size(112.dp), 18.dp, 384)
                                     PlayBadge(Modifier.align(Alignment.BottomStart).padding(8.dp))
@@ -280,6 +319,22 @@ fun HomeScreen(
                                 Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 Text(s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                    }
+                }
+            }
+        }
+        // 4b trending artists (below Recently Played)
+        item {
+            Column(Modifier.padding(bottom = 20.dp)) {
+                if (trending.isNotEmpty()) {
+                    SectionHeader("Trending Artists")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(trending, key = { _, a -> a.id }) { _, a ->
+                            TrendingCard(a) { goArtist(a.name) }
                         }
                     }
                 }
@@ -319,8 +374,8 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        itemsIndexed(artists, key = { _, e -> e.key }) { _, e ->
-                            ArtistCard(e.key, e.value) { goArtist(e.key) }
+                        itemsIndexed(artists, key = { _, e -> e.first }) { _, e ->
+                            ArtistCard(e.first, e.second) { goArtist(e.first) }
                         }
                     }
                 }
@@ -466,33 +521,142 @@ private fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
     Spacer(Modifier.height(12.dp))
 }
 
+/** Square artist card: the artist's own picture, name below. */
 @Composable
 private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .width(136.dp)
-            .height(172.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable(onClick = onClick),
-    ) {
-        Artwork(songs.first(), Modifier.fillMaxSize(), 0.dp, 384)
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))
-            ),
+    val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val info by produceState<ArtistInfo?>(ArtistRepo.cached(name), name) {
+        value = ArtistRepo.find(ctx, name) ?: value
+    }
+    val image = info?.image.orEmpty()
+    Column(Modifier.width(160.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)) {
+        Box(Modifier.size(160.dp).clip(RoundedCornerShape(24.dp)).background(colors.primaryContainer)) {
+            when {
+                image.isNotBlank() -> AsyncImage(
+                    model = image,
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                songs.isNotEmpty() -> Artwork(songs.first(), Modifier.fillMaxSize(), 0.dp, 384)
+                else -> Icon(
+                    Icons.Rounded.Person, null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center).size(56.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            name,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
-        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            Text(
-                name,
-                color = Color.White,
-                fontSize = 15.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+        val sub = info?.audience?.takeIf { it > 0 }?.let { "${fmtCount(it)} followers" }
+            ?: if (songs.isNotEmpty()) "${songs.size} songs" else "Artist"
+        Text(
+            sub,
+            fontSize = 12.sp,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
+
+/** Trending artist: picture, heart, name, follower count and a Follow button. */
+@Composable
+private fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val followed = a.id in Cloud.following
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        Modifier
+            .width(172.dp)
+            .clip(shape)
+            .background(colors.primaryContainer)
+            .border(1.dp, colors.outlineVariant, shape)
+            .clickable(onClick = onOpen)
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(18.dp))) {
+            if (a.image.isNotBlank()) {
+                AsyncImage(
+                    model = a.image,
+                    contentDescription = a.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(Modifier.fillMaxSize().background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(44.dp))
+                }
+            }
+            // the picture melts into the card
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(0.6f to Color.Transparent, 1f to colors.primaryContainer),
+                ),
             )
-            Text("${songs.size} songs", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                    .clickable { Cloud.toggleFollow(a) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (followed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    if (followed) "Unfollow" else "Follow",
+                    tint = if (followed) Color(0xFFF06AA8) else Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            a.name,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            if (a.audience > 0) "${fmtCount(a.audience)} followers" else "Artist",
+            fontSize = 12.sp,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(10.dp))
+        val pill = RoundedCornerShape(50)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(pill)
+                .then(
+                    if (followed) Modifier.border(1.5.dp, colors.onBackground, pill)
+                    else Modifier.background(colors.onBackground)
+                )
+                .clickable { Cloud.toggleFollow(a) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (followed) "Following" else "Follow",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (followed) colors.onBackground else colors.background,
+            )
         }
     }
 }
