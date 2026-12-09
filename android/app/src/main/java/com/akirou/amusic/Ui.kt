@@ -156,7 +156,7 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
                 .clip(shape)
                 .background(
                     Brush.linearGradient(
-                        listOf(Color.hsv(h, 0.35f, 0.95f), Color.hsv((h + 40f) % 360f, 0.5f, 0.8f))
+                        listOf(Color(0xFFC4A6F8), Accent)
                     )
                 ),
             contentAlignment = Alignment.Center,
