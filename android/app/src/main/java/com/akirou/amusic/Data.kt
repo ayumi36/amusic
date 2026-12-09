@@ -17,6 +17,8 @@ data class Song(
     val uri: Uri,
     val dateAdded: Long,
     val art: String = "",
+    /** YouTube video id for online songs (stream urls expire, the id lets us re-resolve them). */
+    val vid: String = "",
 )
 
 object MusicRepo {
