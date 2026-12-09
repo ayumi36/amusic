@@ -56,6 +56,7 @@ fun LoginScreen(
     loading: Boolean = false,
     error: String? = null,
     onLogin: (email: String, password: String) -> Unit = { _, _ -> },
+    onSignUp: (email: String, password: String) -> Unit = { _, _ -> },
     onGoogle: () -> Unit = {},
     onTerms: () -> Unit = {},
     onPrivacy: () -> Unit = {},
@@ -67,12 +68,13 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPass by remember { mutableStateOf(false) }
+    var signUp by remember { mutableStateOf(false) }
     val logoRes = remember { ctx.resources.getIdentifier("amusic_icon", "drawable", ctx.packageName) }
 
     fun submit() {
         if (loading) return
         focus.clearFocus()
-        onLogin(email.trim(), password)
+        if (signUp) onSignUp(email.trim(), password) else onLogin(email.trim(), password)
     }
 
     Box(
@@ -119,7 +121,7 @@ fun LoginScreen(
             Text("Amusic", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
 
             Spacer(Modifier.height(48.dp))
-            Text("Welcome Back!", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(if (signUp) "Create Account" else "Welcome Back!", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
 
             Spacer(Modifier.height(28.dp))
             LoginField(
@@ -161,7 +163,7 @@ fun LoginScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 if (loading) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.5.dp)
-                else Text("Login", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                else Text(if (signUp) "Sign Up" else "Login", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Spacer(Modifier.height(24.dp))
@@ -189,6 +191,15 @@ fun LoginScreen(
                 Spacer(Modifier.width(12.dp))
                 Text("Continue with Google", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
+
+            Spacer(Modifier.height(20.dp))
+            Text(
+                if (signUp) "Already have an account? Login" else "New here? Create account",
+                color = Violet,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable(enabled = !loading) { signUp = !signUp },
+            )
         }
 
         Column(
