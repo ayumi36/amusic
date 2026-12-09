@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
         reportCrashes()
         ThemePref.load(applicationContext)
         AccountPref.load(applicationContext)
+        Cloud.init(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
