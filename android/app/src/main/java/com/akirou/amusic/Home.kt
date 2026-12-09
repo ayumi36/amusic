@@ -52,11 +52,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private val HeroBrush = Brush.linearGradient(listOf(Color(0xFF8E73D9), Color(0xFFB59CF2), Color(0xFFD3C2FA)))
+private val HeroBrush = Brush.linearGradient(listOf(Color(0xFF8A57E6), Color(0xFFA67DF3), Color(0xFFCDB4FA)))
 private val MixBrushes = listOf(
-    Brush.linearGradient(listOf(Color(0xFF7C62C9), Color(0xFFA48DDB))),
-    Brush.linearGradient(listOf(Color(0xFF5E7CE0), Color(0xFF9BB0F5))),
-    Brush.linearGradient(listOf(Color(0xFFC77DB8), Color(0xFFEBB1DD))),
+    Brush.linearGradient(listOf(Color(0xFF7A4BD6), Color(0xFFA67DF3))),
+    Brush.linearGradient(listOf(Color(0xFF2A2236), Color(0xFFA67DF3))),
+    Brush.linearGradient(listOf(Color(0xFFA67DF3), Color(0xFFD4BFFB))),
 )
 
 private val Moods = listOf(
@@ -310,7 +310,7 @@ fun HomeScreen(
                                     Modifier
                                         .size(68.dp)
                                         .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(Color.hsv(h, 0.35f, 0.95f), Color.hsv((h + 40f) % 360f, 0.5f, 0.8f)))),
+                                        .background(Brush.linearGradient(listOf(Color(0xFFC4A6F8), Color(0xFFA67DF3)))),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(e.key.first().uppercase(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
