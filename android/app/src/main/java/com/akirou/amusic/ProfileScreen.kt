@@ -1,5 +1,6 @@
 package com.akirou.amusic
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -56,30 +57,33 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
     val name = AccountPref.name ?: ""
     val email = remember { Auth.email() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null && !busy) {
-            scope.launch {
-                busy = true
-                try {
-                    AccountPref.photo = Auth.uploadPhoto(ctx, uri)
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Toast.makeText(ctx, e.message ?: "Upload failed", Toast.LENGTH_LONG).show()
-                } finally {
-                    busy = false
-                }
+    var pending by remember { mutableStateOf<Uri?>(null) }
+    fun upload(bytes: ByteArray) {
+        scope.launch {
+            busy = true
+            try {
+                AccountPref.photo = Auth.uploadPhoto(bytes)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(ctx, e.message ?: "Upload failed", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
             }
         }
     }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null && !busy) pending = uri
+    }
     fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // ---- hero
         Box(Modifier.fillMaxWidth().aspectRatio(0.95f).clickable(enabled = !busy) { pick() }) {
             if (photo != null) {
                 AsyncImage(
-                    model = Auth.dpUrl(photo, 900),
+                    model = Auth.dpUrl(photo, 1024),
                     contentDescription = "Profile picture",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -222,6 +226,14 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
             Text("Sign out", color = SignOutPink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(24.dp))
+    }
+    pending?.let { u ->
+        PhotoAdjuster(
+            uri = u,
+            onCancel = { pending = null },
+            onDone = { bytes -> pending = null; upload(bytes) },
+        )
+    }
     }
 
     if (editName) {
