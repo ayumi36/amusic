@@ -117,7 +117,7 @@ fun SideMenu(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = if (name == null) onLogin else onProfile)
+                    .clickable(interactionSource = none, indication = null, onClick = if (name == null) onLogin else onProfile)
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
