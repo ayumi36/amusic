@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-private val SplashBg = Color(0xFF070A14)
-private val SplashViolet = Color(0xFF9B6BFF)
-private val SplashBlue = Color(0xFF2D8CFF)
+private val SplashBg = Color(0xFF151518)
+private val SplashViolet = Color(0xFFA67DF3)
+private val SplashBlue = Color(0xFF7A4BD6)
 
 /**
  * Opening animation: the logo blooms open (grows with a small turn), takes one slow breath,
