@@ -38,8 +38,7 @@ suspend fun coverHue(ctx: Context, song: Song): FloatArray {
     hueCache[song.id]?.let { return it }
     val result = withContext(Dispatchers.IO) {
             runCatching {
-                val src = if (song.art.isNotEmpty()) loadUrlBitmap(song.art)!!
-                else ctx.contentResolver.loadThumbnail(song.uri, android.util.Size(96, 96), null)
+                val src = Covers.load(ctx, song, 160)!!
                 val small = Bitmap.createScaledBitmap(src.copy(Bitmap.Config.ARGB_8888, false), 24, 24, true)
                 // Group pixels into 12 hue buckets and take the strongest one.
                 val weight = FloatArray(12)
@@ -78,16 +77,9 @@ fun coverBrush(song: Song): Brush {
 
 @Composable
 fun LyricsPanel(song: Song) {
+    val ctx = LocalContext.current
     val text by produceState("Loading lyrics...", song.id) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val q = song.title.substringBefore(" (") + " " + song.artist.removeSuffix(" - Topic")
-                val url = java.net.URL("https://lrclib.net/api/search?q=" + android.net.Uri.encode(q))
-                val list = JSONArray(url.openStream().bufferedReader().use { it.readText() })
-                (0 until list.length()).map { list.getJSONObject(it) }
-                    .firstOrNull { !it.isNull("plainLyrics") }?.getString("plainLyrics") ?: "No lyrics found"
-            }.getOrElse { "Could not load lyrics" }
-        }
+        value = withContext(Dispatchers.IO) { Covers.lyrics(ctx, song) }
     }
     Text(text, Modifier.fillMaxSize().verticalScroll(rememberScrollState()), color = Color.White,
         fontSize = 16.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
