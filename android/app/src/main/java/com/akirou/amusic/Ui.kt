@@ -52,48 +52,51 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// ---------- Theme (same lavender palette as AKR) ----------
+// ---------- Theme: Charcoal Black + A67DF3 only (light = near-white lavender tint + A67DF3) ----------
+
+val Accent = Color(0xFFA67DF3)
+val Charcoal = Color(0xFF151518)
 
 private val AmusicColors = lightColorScheme(
-    primary = Color(0xFFA48DDB),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEEE7F6),
-    onPrimaryContainer = Color(0xFF59486A),
-    secondary = Color(0xFF5F5071),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFEEE7F6),
-    onSecondaryContainer = Color(0xFF59486A),
-    background = Color(0xFFF7F4FA),
-    onBackground = Color(0xFF241F29),
-    surface = Color.White,
-    onSurface = Color(0xFF241F29),
-    surfaceVariant = Color(0xFFF5F1F8),
-    onSurfaceVariant = Color(0xFF81788B),
-    outline = Color(0xFFDDD2E7),
-    outlineVariant = Color(0xFFE6DDEC),
+    primary = Accent,
+    onPrimary = Charcoal,
+    primaryContainer = Color(0xFFF0E8FD),
+    onPrimaryContainer = Color(0xFF4A2F86),
+    secondary = Accent,
+    onSecondary = Charcoal,
+    secondaryContainer = Color(0xFFF0E8FD),
+    onSecondaryContainer = Color(0xFF4A2F86),
+    background = Color(0xFFFBF8FF),
+    onBackground = Charcoal,
+    surface = Color(0xFFFEFCFF),
+    onSurface = Charcoal,
+    surfaceVariant = Color(0xFFF5EFFE),
+    onSurfaceVariant = Color(0xFF6E6683),
+    outline = Color(0xFFDCCDF7),
+    outlineVariant = Color(0xFFE9DEFB),
 )
 
 private val AmusicDarkColors = darkColorScheme(
-    primary = Color(0xFFB7A3F0),
-    onPrimary = Color(0xFF2A1F45),
-    primaryContainer = Color(0xFF3A2E5C),
-    onPrimaryContainer = Color(0xFFEEE7F6),
-    secondary = Color(0xFFCBBEDD),
-    onSecondary = Color(0xFF332A41),
-    secondaryContainer = Color(0xFF3A2E5C),
-    onSecondaryContainer = Color(0xFFEEE7F6),
-    background = Color(0xFF0F0D14),
-    onBackground = Color(0xFFECE8F1),
-    surface = Color(0xFF1A1721),
-    onSurface = Color(0xFFECE8F1),
-    surfaceVariant = Color(0xFF26222F),
-    onSurfaceVariant = Color(0xFFA79EB3),
-    outline = Color(0xFF3F3949),
-    outlineVariant = Color(0xFF2E2937),
+    primary = Accent,
+    onPrimary = Charcoal,
+    primaryContainer = Color(0xFF2E2540),
+    onPrimaryContainer = Color(0xFFE4D6FC),
+    secondary = Accent,
+    onSecondary = Charcoal,
+    secondaryContainer = Color(0xFF2E2540),
+    onSecondaryContainer = Color(0xFFE4D6FC),
+    background = Charcoal,
+    onBackground = Color(0xFFF1ECFA),
+    surface = Color(0xFF1E1E22),
+    onSurface = Color(0xFFF1ECFA),
+    surfaceVariant = Color(0xFF28282D),
+    onSurfaceVariant = Color(0xFFA9A2B8),
+    outline = Color(0xFF3A3A41),
+    outlineVariant = Color(0xFF2C2C32),
 )
 
-val PlayerGradient = listOf(Color(0xFF3B4AA0), Color(0xFF5A4FB0), Color(0xFF3A3480))
-val PlayerAccent = Color(0xFF4B3F91)
+val PlayerGradient = listOf(Color(0xFF3A2A5E), Color(0xFF5A3FA0), Color(0xFF1E1A2A))
+val PlayerAccent = Color(0xFF6B3FD1)
 
 @Composable
 fun AmusicTheme(dark: Boolean = false, content: @Composable () -> Unit) {
