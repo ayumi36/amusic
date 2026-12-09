@@ -46,6 +46,9 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +81,27 @@ fun Shell(vm: AppVm) {
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var artistName by rememberSaveable { mutableStateOf<String?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    var authLoading by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { AccountPref.set(ctx, Auth.currentName()) }
+    fun runAuth(block: suspend () -> Unit) {
+        scope.launch {
+            authLoading = true
+            authError = null
+            try {
+                block()
+                AccountPref.set(ctx, Auth.currentName())
+                showLogin = false
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                authError = Auth.message(e)
+            } finally {
+                authLoading = false
+            }
+        }
+    }
     val playerOpen = vm.showPlayer && vm.current != null
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
     BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && artistName == null && tab != 0) { tab = 0 }
@@ -132,7 +156,20 @@ fun Shell(vm: AppVm) {
             onSettings = { showMenu = false; showSettings = true },
             onHelp = { showMenu = false; comingSoon(ctx, "Help & Feedback") },
         )
-        if (showLogin) LoginScreen(onBack = { showLogin = false })
+        if (showLogin) LoginScreen(
+            loading = authLoading,
+            error = authError,
+            onLogin = { e, p ->
+                if (e.isBlank() || p.isBlank()) authError = "Enter email and password"
+                else runAuth { Auth.emailLogin(e, p) }
+            },
+            onSignUp = { e, p ->
+                if (e.isBlank() || p.isBlank()) authError = "Enter email and password"
+                else runAuth { Auth.emailSignUp(e, p) }
+            },
+            onGoogle = { runAuth { Auth.google(ctx) } },
+            onBack = { authError = null; showLogin = false },
+        )
     }
 }
 
