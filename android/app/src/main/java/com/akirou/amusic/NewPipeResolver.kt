@@ -3,8 +3,10 @@ package com.akirou.amusic
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
@@ -86,6 +88,81 @@ internal object NewPipeResolver {
         }
     }
 
+    /** YouTube Music artist search: name, picture and subscriber count (used for artist photos, trending, follow). */
+    suspend fun searchArtists(query: String): List<ArtistHit> = withContext(Dispatchers.IO) {
+        val term = query.trim()
+        if (term.isEmpty()) return@withContext emptyList()
+
+        initialize()
+        val extractor = ServiceList.YouTube.getSearchExtractor(
+            term,
+            listOf(YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS),
+            "",
+        )
+        extractor.fetchPage()
+
+        extractor.initialPage.items.mapNotNull { item ->
+            val ch = item as? ChannelInfoItem ?: return@mapNotNull null
+            ArtistHit(
+                name = ch.name.orEmpty(),
+                url = ch.url.orEmpty(),
+                image = ch.thumbnails.lastOrNull()?.url.orEmpty(),
+                subs = ch.subscriberCount,
+            )
+        }
+    }
+
+    private fun normName(s: String): String =
+        s.lowercase().removeSuffix(" - topic").replace(Regex("[^\\p{L}\\p{N}]+"), "")
+
+    /**
+     * Every song we can find online for an artist (first three result pages of the song search),
+     * keeping only the ones uploaded by that artist. Stream urls are resolved later, when a song is played.
+     */
+    suspend fun artistSongs(name: String): List<PluginResult> = withContext(Dispatchers.IO) {
+        val term = name.trim()
+        if (term.isEmpty()) return@withContext emptyList()
+
+        initialize()
+        val extractor = ServiceList.YouTube.getSearchExtractor(
+            term,
+            listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
+            "",
+        )
+        extractor.fetchPage()
+
+        val items = ArrayList<InfoItem>(extractor.initialPage.items)
+        var next = extractor.initialPage.nextPage
+        var pages = 0
+        while (next != null && pages < 2) {
+            val page = extractor.getPage(next)
+            items.addAll(page.items)
+            next = page.nextPage
+            pages++
+        }
+
+        val want = normName(term)
+        items.mapNotNull { item ->
+            val stream = item as? StreamInfoItem ?: return@mapNotNull null
+            val uploader = stream.uploaderName.orEmpty()
+            val u = normName(uploader)
+            if (want.isEmpty() || u.isEmpty() || !(u.contains(want) || want.contains(u))) return@mapNotNull null
+            val itemUri = Uri.parse(stream.url)
+            val videoId = (
+                itemUri.getQueryParameter("v")
+                    ?: itemUri.lastPathSegment
+                )?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+                ?: return@mapNotNull null
+            PluginResult(
+                title = stream.name,
+                subtitle = uploader,
+                key = videoId,
+                art = stream.thumbnails.lastOrNull()?.url.orEmpty(),
+                durationSec = stream.duration,
+            )
+        }.distinctBy { it.key }
+    }
+
     suspend fun resolveAudio(videoId: String, fallbackArtist: String = ""): Song? =
         withContext(Dispatchers.IO) {
             if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return@withContext null
@@ -118,6 +195,7 @@ internal object NewPipeResolver {
                 album = "YouTube Music",
                 durationMs = durationMs,
                 art = extractor.thumbnails.lastOrNull()?.url.orEmpty(),
+                vid = videoId,
             )
         }
 }
