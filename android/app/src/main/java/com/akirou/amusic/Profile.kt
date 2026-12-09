@@ -29,6 +29,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +56,9 @@ object ThemePref {
 
 /** Signed-in account name, or null when logged out. Call [set] from the login flow once auth is wired in. */
 object AccountPref {
+    /** Profile picture URL (not persisted; read from Firebase on start / after login). */
+    var photo by mutableStateOf<String?>(null)
+
     var name by mutableStateOf<String?>(null)
         private set
 
@@ -125,7 +130,17 @@ fun SideMenu(
                     Modifier.size(48.dp).clip(CircleShape).background(colors.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                    val photo = AccountPref.photo
+                    if (name != null && photo != null) {
+                        AsyncImage(
+                            model = photo,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
