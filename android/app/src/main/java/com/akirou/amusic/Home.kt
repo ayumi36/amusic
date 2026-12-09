@@ -194,7 +194,7 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
         // 0 header
         item {
             Row(
