@@ -119,7 +119,7 @@ fun Shell(vm: AppVm) {
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // the artist page draws its picture under the status bar, so it skips the status-bar padding
-        Column(Modifier.fillMaxSize().then(if (artistName == null) Modifier.statusBarsPadding() else Modifier)) {
+        Column(Modifier.fillMaxSize().then(if (artistName == null && !showProfile) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.weight(1f)) {
                 when {
                     showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false })
