@@ -1,6 +1,13 @@
 package com.akirou.amusic
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -240,9 +247,23 @@ fun HomeScreen(
                 Text("Search songs, artists, albums...", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        // 2 Daily Mix hero
+        // 2 Daily Mix hero: your songs' covers fade into each other (slow zoom) behind the text
         item {
             val shape = RoundedCornerShape(28.dp)
+            val mixSongs = remember(recent) { recent.take(6) }
+            var mixIdx by remember { mutableStateOf(0) }
+            LaunchedEffect(mixSongs.size) {
+                while (mixSongs.size > 1) {
+                    kotlinx.coroutines.delay(4000)
+                    mixIdx = (mixIdx + 1) % mixSongs.size
+                }
+            }
+            val drift = rememberInfiniteTransition(label = "mixDrift").animateFloat(
+                initialValue = 1.05f,
+                targetValue = 1.25f,
+                animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
+                label = "mixZoom",
+            )
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -251,6 +272,27 @@ fun HomeScreen(
                     .clip(shape)
                     .background(HeroBrush),
             ) {
+                if (mixSongs.isNotEmpty()) {
+                    Crossfade(
+                        targetState = mixIdx.coerceIn(0, mixSongs.lastIndex),
+                        animationSpec = tween(1200),
+                        modifier = Modifier.fillMaxSize(),
+                        label = "mixBg",
+                    ) { i ->
+                        Artwork(
+                            mixSongs[i],
+                            Modifier.fillMaxSize().graphicsLayer { scaleX = drift.value; scaleY = drift.value },
+                            0.dp,
+                            384,
+                        )
+                    }
+                    // tint so the white text stays readable
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.linearGradient(listOf(Color(0xE61E1A2B), Color(0xB32B1F4D), Color(0x66A67DF3)))
+                        ),
+                    )
+                }
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
