@@ -83,6 +83,7 @@ object Cloud {
     /** After login / logout: bring the followed artists in sync with Firestore. */
     suspend fun pull() {
         val u = uid() ?: return
+        pullTaste(u)
         runCatching {
             val docs = db().collection("users").document(u).collection("following").get().await().documents
             val remote = docs.mapNotNull { d ->
@@ -100,6 +101,66 @@ object Cloud {
                     bump(a, followers = 1L, plays = 0L, score = 5L)
                 }
             }
+        }
+    }
+
+    // ---- taste profile: the artists you play, kept on the phone and in users/{uid}.taste (no counts of subscribers)
+
+    private fun tasteMap(): JSONObject =
+        runCatching { JSONObject(prefs()?.getString("taste", "{}") ?: "{}") }.getOrDefault(JSONObject())
+
+    /** Names of the artists you play the most, most played first. */
+    fun tasteTop(n: Int): List<String> {
+        val o = tasteMap()
+        return o.keys().asSequence()
+            .mapNotNull { o.optJSONObject(it) }
+            .sortedByDescending { it.optInt("c") }
+            .mapNotNull { it.optString("n").takeIf { name -> name.isNotBlank() } }
+            .take(n)
+            .toList()
+    }
+
+    /** One more play for this artist: always saved on the phone, also in users/{uid} when signed in. */
+    fun noteArtist(name: String) {
+        val id = slug(name)
+        if (id.isEmpty()) return
+        val o = tasteMap()
+        val e = o.optJSONObject(id) ?: JSONObject().put("n", name).put("c", 0)
+        e.put("c", e.optInt("c") + 1)
+        o.put(id, e)
+        prefs()?.edit()?.putString("taste", o.toString())?.apply()
+        val u = uid() ?: return
+        runCatching {
+            db().collection("users").document(u).set(
+                mapOf(
+                    "taste" to mapOf(
+                        id to mapOf(
+                            "name" to name,
+                            "plays" to FieldValue.increment(1L),
+                            "ts" to FieldValue.serverTimestamp(),
+                        ),
+                    ),
+                ),
+                SetOptions.merge(),
+            )
+        }
+    }
+
+    /** After login: bring the taste profile from users/{uid} onto this phone (the higher count wins). */
+    private suspend fun pullTaste(u: String) {
+        runCatching {
+            val snap = db().collection("users").document(u).get().await()
+            @Suppress("UNCHECKED_CAST")
+            val remote = snap.get("taste") as? Map<String, Map<String, Any?>> ?: return
+            val o = tasteMap()
+            remote.forEach { (id, v) ->
+                val name = v["name"] as? String ?: return@forEach
+                val plays = (v["plays"] as? Number)?.toInt() ?: 0
+                val e = o.optJSONObject(id) ?: JSONObject().put("n", name).put("c", 0)
+                if (plays > e.optInt("c")) e.put("c", plays)
+                o.put(id, e)
+            }
+            prefs()?.edit()?.putString("taste", o.toString())?.apply()
         }
     }
 
@@ -122,6 +183,7 @@ object Cloud {
     fun logPlay(s: Song) {
         val online = s.uri.scheme?.startsWith("http") == true
         val artist = cleanArtist(s.artist)
+        if (artist.isNotBlank() && artist != "Unknown artist") noteArtist(artist)
         event(
             "song_play",
             mapOf(
