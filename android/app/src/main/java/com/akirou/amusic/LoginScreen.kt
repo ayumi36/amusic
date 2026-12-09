@@ -58,6 +58,7 @@ fun LoginScreen(
     onLogin: (email: String, password: String) -> Unit = { _, _ -> },
     onSignUp: (email: String, password: String) -> Unit = { _, _ -> },
     onGoogle: () -> Unit = {},
+    onForgot: (email: String) -> Unit = {},
     onTerms: () -> Unit = {},
     onPrivacy: () -> Unit = {},
     onBack: () -> Unit = {},
@@ -148,6 +149,18 @@ fun LoginScreen(
                 visual = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
                 onDone = { submit() },
             )
+            if (!signUp) {
+                Text(
+                    "Forgot password?",
+                    color = Violet,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(top = 10.dp, end = 8.dp)
+                        .clickable(enabled = !loading) { onForgot(email.trim()) },
+                )
+            }
             if (!error.isNullOrBlank()) {
                 Text(error, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp), textAlign = TextAlign.Center)
             }
