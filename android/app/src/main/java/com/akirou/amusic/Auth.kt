@@ -46,7 +46,7 @@ object Auth {
     fun photoUrl(): String? = auth.currentUser?.photoUrl?.toString()
 
     /**
-     * One 800px WebP is stored; each view asks ImageKit for the size it needs (px = target size in pixels).
+     * One 1024px WebP is stored; each view asks ImageKit for the size it needs (px = target size in pixels).
      * Non-ImageKit URLs (e.g. a Google account photo) are returned unchanged.
      */
     fun dpUrl(url: String?, px: Int): String? {
@@ -84,12 +84,11 @@ object Auth {
     }
 
     /**
-     * Square-crops + shrinks the picked image, uploads it through amusic-backend (ImageKit),
-     * updates the Firebase profile + users/{uid}, then deletes the previous upload. Returns the new URL.
+     * Uploads the adjusted WebP (from [cropToWebp]) through amusic-backend (ImageKit),
+     * saves the URL on the Firebase profile + users/{uid} in Firestore, then deletes the previous upload. Returns the new URL.
      */
-    suspend fun uploadPhoto(ctx: Context, uri: Uri): String = withContext(Dispatchers.IO) {
+    suspend fun uploadPhoto(bytes: ByteArray): String = withContext(Dispatchers.IO) {
         val user = auth.currentUser ?: throw IllegalStateException("Not signed in")
-        val bytes = compressSquare(ctx, uri)
         val token = user.getIdToken(false).await().token ?: throw IllegalStateException("No auth token")
         val dataUrl = "data:image/webp;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
         val res = post(
@@ -108,22 +107,30 @@ object Auth {
         url
     }
 
-    private fun compressSquare(ctx: Context, uri: Uri): ByteArray {
+    /** Decodes a picked image (EXIF-rotated), downscaled so its longest side is at most [maxSide]. */
+    fun loadBitmap(ctx: Context, uri: Uri, maxSide: Int = 2048): Bitmap {
         val src = ImageDecoder.createSource(ctx.contentResolver, uri)
-        val bmp = ImageDecoder.decodeBitmap(src) { dec, info, _ ->
+        return ImageDecoder.decodeBitmap(src) { dec, info, _ ->
             dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val m = maxOf(info.size.width, info.size.height)
-            if (m > 800) {
-                val s = 800f / m
+            if (m > maxSide) {
+                val s = maxSide.toFloat() / m
                 dec.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
             }
         }
-        val side = minOf(bmp.width, bmp.height)
-        val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+    }
+
+    /** Crops the square (cx, cy, size in bitmap pixels), scales it to at most 1024x1024 and encodes lossy WebP. */
+    fun cropToWebp(bmp: Bitmap, cx: Int, cy: Int, size: Int): ByteArray {
+        val s = size.coerceIn(1, minOf(bmp.width, bmp.height))
+        val x = cx.coerceIn(0, bmp.width - s)
+        val y = cy.coerceIn(0, bmp.height - s)
+        var sq = Bitmap.createBitmap(bmp, x, y, s, s)
+        if (s > 1024) sq = Bitmap.createScaledBitmap(sq, 1024, 1024, true)
         val out = ByteArrayOutputStream()
         @Suppress("DEPRECATION")
         val fmt = if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-        sq.compress(fmt, 80, out)
+        sq.compress(fmt, 85, out)
         return out.toByteArray()
     }
 
