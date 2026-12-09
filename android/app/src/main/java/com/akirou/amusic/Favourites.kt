@@ -59,8 +59,9 @@ internal fun UrlArt(url: String) {
         Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)).background(colors.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
         val bmp by produceState<Bitmap?>(null, url) {
-            value = if (url.isBlank()) null else withContext(Dispatchers.IO) { loadUrlBitmap(url) }
+            value = if (url.isBlank()) null else Covers.fromUrl(ctx, url, 160)
         }
         bmp?.let {
             Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -124,7 +125,7 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                     title = s.title,
                     subtitle = "Song \u2022 ${s.artist}",
                     onClick = { vm.play(local, i) },
-                    leading = { Artwork(s, Modifier.size(56.dp), 6.dp) },
+                    leading = { Artwork(s, Modifier.size(56.dp), 6.dp, 160) },
                 ) {
                     IconButton(onClick = { vm.toggleFav(s.id) }) {
                         Icon(Icons.Rounded.Favorite, "Remove from Favourites", tint = colors.primary)
