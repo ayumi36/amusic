@@ -108,11 +108,31 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                         expanded = menu,
                         onDismissRequest = { menu = false },
                         shape = RoundedCornerShape(20.dp),
-                        containerColor = colors.surfaceVariant,
+                        containerColor = Color.Transparent,
                         tonalElevation = 0.dp,
-                        shadowElevation = 8.dp,
+                        shadowElevation = 0.dp,
+                        // glass: same frosted fill + light rim as the hero buttons
+                        modifier = Modifier
+                            .background(
+                                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))),
+                                RoundedCornerShape(20.dp),
+                            )
+                            .border(
+                                1.dp,
+                                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.08f))),
+                                RoundedCornerShape(20.dp),
+                            ),
                     ) {
-                        DropdownMenuItem(text = { Text("Change photo") }, onClick = { menu = false; pick() })
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Change photo",
+                                    color = Color.White,
+                                    style = LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 6f)),
+                                )
+                            },
+                            onClick = { menu = false; pick() },
+                        )
                     }
                 }
             }
