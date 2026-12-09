@@ -119,6 +119,10 @@ fun fmt(ms: Long): String {
 fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: Int = 256) {
     val ctx = LocalContext.current
     val key = "${song?.id}:${song?.art}:$px"
+    // true once loading finished (or there is nothing to load): until then a shimmer is shown, not the note icon
+    val settledState = remember(key) {
+        androidx.compose.runtime.mutableStateOf(song == null || Covers.cached(song, px) != null)
+    }
     val bmp by produceState<Bitmap?>(song?.let { Covers.cached(it, px) }, key) {
         if (song == null) {
             value = null
@@ -138,6 +142,7 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
             kotlinx.coroutines.delay(1500L * attempt)
             value = Covers.load(ctx, song, px)
         }
+        settledState.value = true
     }
     val shape = RoundedCornerShape(corner)
     val b = bmp
@@ -149,6 +154,8 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
             contentScale = ContentScale.Crop,
             modifier = modifier.clip(shape),
         )
+    } else if (!settledState.value) {
+        Box(modifier.clip(shape).shimmer())
     } else {
         val h = (song?.id ?: 0L).mod(360L).toFloat()
         Box(
