@@ -52,11 +52,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private val HeroBrush = Brush.linearGradient(listOf(Color(0xFF8A57E6), Color(0xFFA67DF3), Color(0xFFCDB4FA)))
+private val HeroBrush = Brush.linearGradient(listOf(Color(0xFF1E1A2B), Color(0xFF4B3A7C), Color(0xFFA67DF3)))
 private val MixBrushes = listOf(
-    Brush.linearGradient(listOf(Color(0xFF7A4BD6), Color(0xFFA67DF3))),
-    Brush.linearGradient(listOf(Color(0xFF2A2236), Color(0xFFA67DF3))),
-    Brush.linearGradient(listOf(Color(0xFFA67DF3), Color(0xFFD4BFFB))),
+    Brush.linearGradient(listOf(Color(0xFF2E2E36), Color(0xFF17171B))),
+    Brush.linearGradient(listOf(Color(0xFF3A2D5C), Color(0xFF17171B))),
+    Brush.linearGradient(listOf(Color(0xFF26262C), Color(0xFF121214))),
 )
 
 private val Moods = listOf(
@@ -70,8 +70,8 @@ private val Moods = listOf(
 private val Genres = listOf("Pop", "Rock", "Lo-Fi", "Hip-Hop", "EDM", "Jazz", "Indie")
 
 // Fixed LazyColumn positions so the quick chips can scroll to a section.
-private const val IDX_SPOTIFY = 7
-private const val IDX_ARTISTS = 8
+private const val IDX_MIXES = 5
+private const val IDX_ARTISTS = 7
 
 @Composable
 fun HomeScreen(
@@ -222,7 +222,7 @@ fun HomeScreen(
             ) {
                 QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f)) { goFavs() }
                 QuickChip(Icons.Rounded.QueueMusic, "Playlists", Modifier.weight(1f)) {
-                    scope.launch { listState.animateScrollToItem(IDX_SPOTIFY) }
+                    scope.launch { listState.animateScrollToItem(IDX_MIXES) }
                 }
                 QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f)) {
                     scope.launch { listState.animateScrollToItem(IDX_ARTISTS) }
@@ -289,9 +289,7 @@ fun HomeScreen(
         }
         // 6 based on your listening (existing feed)
         item { FeedSection(vm) }
-        // 7 spotify playlists (existing)
-        item { SpotifySection(vm) }
-        // 8 favourite artists
+        // 7 favourite artists
         item {
             Column(Modifier.padding(bottom = 20.dp)) {
                 if (artists.isNotEmpty()) {
@@ -310,10 +308,10 @@ fun HomeScreen(
                                     Modifier
                                         .size(68.dp)
                                         .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(Color(0xFFC4A6F8), Color(0xFFA67DF3)))),
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(e.key.first().uppercase(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                                    Text(e.key.first().uppercase(), color = MaterialTheme.colorScheme.primary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(
