@@ -87,7 +87,7 @@ fun Shell(vm: AppVm) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         AccountPref.set(ctx, Auth.currentName())
-        AccountPref.photo = Auth.photoUrl()
+        AccountPref.savePhoto(ctx, Auth.photoUrl())
     }
     fun runAuth(block: suspend () -> Unit) {
         scope.launch {
@@ -96,7 +96,7 @@ fun Shell(vm: AppVm) {
             try {
                 block()
                 AccountPref.set(ctx, Auth.currentName())
-                AccountPref.photo = Auth.photoUrl()
+                AccountPref.savePhoto(ctx, Auth.photoUrl())
                 showLogin = false
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
