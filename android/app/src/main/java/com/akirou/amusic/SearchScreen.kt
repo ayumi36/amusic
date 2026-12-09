@@ -128,7 +128,8 @@ fun OnlineSearchScreen(vm: AppVm) {
                 }
             }
         }
-        if (searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+        if (searching && shown.isEmpty()) TrackRowsSkeleton(6, 68.dp)
+        else if (searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         val note = if (active.isEmpty()) "Install a plugin from the Profile tab" else message
         if (note.isNotEmpty()) {
             Text(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = colors.onSurfaceVariant)
