@@ -45,6 +45,16 @@ object Auth {
 
     fun photoUrl(): String? = auth.currentUser?.photoUrl?.toString()
 
+    /**
+     * One 512px WebP is stored; each view asks ImageKit for the size it needs (px = target size in pixels).
+     * Non-ImageKit URLs (e.g. a Google account photo) are returned unchanged.
+     */
+    fun dpUrl(url: String?, px: Int): String? {
+        if (url.isNullOrBlank()) return null
+        if (!url.contains("imagekit.io") || url.contains("?")) return url
+        return "$url?tr=w-$px,h-$px,c-at_max,q-80,f-webp"
+    }
+
     fun email(): String? = auth.currentUser?.email
 
     suspend fun sendReset(email: String) {
@@ -59,10 +69,10 @@ object Auth {
         val user = auth.currentUser ?: throw IllegalStateException("Not signed in")
         val bytes = compressSquare(ctx, uri)
         val token = user.getIdToken(false).await().token ?: throw IllegalStateException("No auth token")
-        val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val dataUrl = "data:image/webp;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
         val res = post(
             "$BACKEND/upload-image", token,
-            JSONObject().put("image", dataUrl).put("fileName", "dp_${System.currentTimeMillis()}.jpg"),
+            JSONObject().put("image", dataUrl).put("fileName", "dp_${System.currentTimeMillis()}.webp"),
         )
         val url = res.getString("url")
         val fileId = res.getString("fileId")
@@ -81,15 +91,17 @@ object Auth {
         val bmp = ImageDecoder.decodeBitmap(src) { dec, info, _ ->
             dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val m = maxOf(info.size.width, info.size.height)
-            if (m > 768) {
-                val s = 768f / m
+            if (m > 512) {
+                val s = 512f / m
                 dec.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
             }
         }
         val side = minOf(bmp.width, bmp.height)
         val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
         val out = ByteArrayOutputStream()
-        sq.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        @Suppress("DEPRECATION")
+        val fmt = if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+        sq.compress(fmt, 80, out)
         return out.toByteArray()
     }
 
