@@ -186,7 +186,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
             }
         }
         if (loading) {
-            item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) }
+            item { TrackRowsSkeleton(5, 72.dp) }
         }
         if (status.isNotEmpty()) {
             item { Text(status, fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
