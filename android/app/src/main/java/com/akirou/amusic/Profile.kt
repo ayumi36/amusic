@@ -125,7 +125,7 @@ fun SideMenu(
                     Modifier.size(48.dp).clip(CircleShape).background(colors.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Person, null, tint = colors.primary, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(28.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
@@ -171,7 +171,7 @@ private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(18.dp))
         Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
