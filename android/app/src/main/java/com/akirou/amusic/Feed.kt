@@ -70,7 +70,7 @@ fun FeedSection(vm: AppVm) {
                 headlineContent = { Text(r.title, maxLines = 1) },
                 supportingContent = { Text(r.subtitle, maxLines = 1) },
                 leadingContent = {
-                    Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp)
+                    Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp, 160)
                 },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
                 modifier = Modifier.clickable {
