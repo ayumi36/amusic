@@ -56,7 +56,7 @@ suspend fun coverHue(ctx: Context, song: Song): FloatArray {
                 val best = weight.indices.maxBy { weight[it] }
                 if (weight[best] < 1f) floatArrayOf(0f, 0f)
                 else floatArrayOf(hues[best] / weight[best], (sats[best] / weight[best]).coerceAtMost(0.75f))
-            }.getOrElse { floatArrayOf(song.id.mod(360L).toFloat(), 0.5f) }
+            }.getOrElse { floatArrayOf(0f, 0f) }
     }
     hueCache[song.id] = result
     return result
