@@ -1,6 +1,14 @@
 package com.akirou.amusic
 
 import android.content.Context
+import android.net.Uri
+import coil.imageLoader
+import coil.request.ImageRequest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -62,8 +70,56 @@ object AccountPref {
     var name by mutableStateOf<String?>(null)
         private set
 
+    /** True while a new DP is uploading in the background (the new picture is already shown from the local file). */
+    var uploading by mutableStateOf(false)
+        private set
+
+    // app-level scope: the upload keeps going if the user leaves the Profile page
+    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     fun load(ctx: Context) {
-        name = ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE).getString("account_name", null)
+        val p = ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE)
+        name = p.getString("account_name", null)
+        photo = p.getString("account_photo", null) // cached URL, shown instantly; Coil serves the bytes from its disk cache
+    }
+
+    /** Sets the DP URL and remembers it for the next launch (null clears it). */
+    fun savePhoto(ctx: Context, value: String?) {
+        photo = value
+        val e = ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE).edit()
+        if (value == null) e.remove("account_photo") else e.putString("account_photo", value)
+        e.apply()
+    }
+
+    /**
+     * Shows the adjusted WebP right away from a local file, uploads it through the backend in the background,
+     * pre-loads the ImageKit sizes into Coil's cache, then swaps to the URL. On failure the old DP comes back.
+     */
+    fun changePhoto(ctx: Context, bytes: ByteArray) {
+        if (uploading) return
+        val app = ctx.applicationContext
+        val previous = photo
+        val local = File(app.filesDir, "dp_${System.currentTimeMillis()}.webp")
+        runCatching { local.writeBytes(bytes) }
+        photo = Uri.fromFile(local).toString()
+        uploading = true
+        bg.launch {
+            try {
+                val url = Auth.uploadPhoto(bytes)
+                for (px in intArrayOf(1024, 160)) {
+                    runCatching { app.imageLoader.execute(ImageRequest.Builder(app).data(Auth.dpUrl(url, px)).build()) }
+                }
+                savePhoto(app, url)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                savePhoto(app, previous)
+                Toast.makeText(app, e.message ?: "Upload failed", Toast.LENGTH_LONG).show()
+            } finally {
+                uploading = false
+                app.filesDir.listFiles { f -> f.name.startsWith("dp_") }?.forEach { runCatching { it.delete() } }
+            }
+        }
     }
 
     fun set(ctx: Context, value: String?) {
