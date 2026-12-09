@@ -76,22 +76,26 @@ fun Shell(vm: AppVm) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
+    var artistName by rememberSaveable { mutableStateOf<String?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val playerOpen = vm.showPlayer && vm.current != null
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
-    BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && tab != 0) { tab = 0 }
+    BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && artistName == null && tab != 0) { tab = 0 }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
+    BackHandler(enabled = !playerOpen && !showLogin && artistName != null) { artistName = null }
     BackHandler(enabled = !playerOpen && !showLogin && showHistory) { showHistory = false }
     BackHandler(enabled = !playerOpen && !showLogin && showSettings) { showSettings = false }
     BackHandler(enabled = !playerOpen && !showLogin && showMenu) { showMenu = false }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        // the artist page draws its picture under the status bar, so it skips the status-bar padding
+        Column(Modifier.fillMaxSize().then(if (artistName == null) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.weight(1f)) {
                 when {
                     showSettings -> SettingsScreen { showSettings = false }
                     showHistory -> HistoryScreen { showHistory = false }
                     showFavs -> FavouritesScreen(vm) { showFavs = false }
+                    artistName != null -> ArtistScreen(vm, artistName.orEmpty()) { artistName = null }
                     else -> when (tab) {
                         0 -> HomeScreen(
                             vm,
@@ -99,6 +103,7 @@ fun Shell(vm: AppVm) {
                             goLibrary = { tab = 3 },
                             goSearch = { tab = 1 },
                             goProfile = { showMenu = true },
+                            goArtist = { artistName = it },
                         )
                         1 -> OnlineSearchScreen(vm)
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
@@ -107,7 +112,7 @@ fun Shell(vm: AppVm) {
                 }
             }
             MiniPlayer(vm)
-            BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false }
+            BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; artistName = null }
         }
         AnimatedVisibility(
             visible = playerOpen,
@@ -148,7 +153,7 @@ fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
                 .padding(top = 8.dp, bottom = 6.dp),
         ) {
             items.forEachIndexed { i, (label, icon) ->
-                val c = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                val c = if (i == selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 Column(
                     Modifier
                         .weight(1f)
