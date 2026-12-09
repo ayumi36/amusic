@@ -82,7 +82,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
             ) {
                 if (photo != null) {
                     AsyncImage(
-                        model = photo,
+                        model = Auth.dpUrl(photo, 400),
                         contentDescription = "Profile picture",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
