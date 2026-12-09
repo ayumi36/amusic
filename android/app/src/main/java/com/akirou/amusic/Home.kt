@@ -80,6 +80,7 @@ fun HomeScreen(
     goLibrary: () -> Unit,
     goSearch: () -> Unit,
     goProfile: () -> Unit,
+    goArtist: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -142,7 +143,7 @@ fun HomeScreen(
                         .clickable(onClick = goProfile),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
@@ -296,32 +297,10 @@ fun HomeScreen(
                     SectionHeader("Your Favorite Artists", goLibrary)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(artists, key = { _, e -> e.key }) { _, e ->
-                            val h = e.key.hashCode().mod(360).toFloat()
-                            Column(
-                                Modifier.width(72.dp).clickable { vm.play(e.value, 0) },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(68.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(e.key.first().uppercase(), color = MaterialTheme.colorScheme.primary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    e.key,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
+                            ArtistCard(e.key, e.value) { goArtist(e.key) }
                         }
                     }
                 }
@@ -468,6 +447,37 @@ private fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
 }
 
 @Composable
+private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .width(136.dp)
+            .height(172.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable(onClick = onClick),
+    ) {
+        Artwork(songs.first(), Modifier.fillMaxSize(), 0.dp, 384)
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))
+            ),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            Text(
+                name,
+                color = Color.White,
+                fontSize = 15.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text("${songs.size} songs", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
 private fun PlayBadge(modifier: Modifier = Modifier) {
     Box(
         modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)),
@@ -487,7 +497,7 @@ private fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Mod
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(4.dp))
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
