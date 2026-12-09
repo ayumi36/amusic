@@ -131,6 +131,13 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
         }
         value = null
         value = Covers.load(ctx, song, px)
+        // An online cover can fail while the network is busy (a song just started): try again a few times
+        var attempt = 0
+        while (value == null && song.art.isNotEmpty() && attempt < 4) {
+            attempt++
+            kotlinx.coroutines.delay(1500L * attempt)
+            value = Covers.load(ctx, song, px)
+        }
     }
     val shape = RoundedCornerShape(corner)
     val b = bmp
