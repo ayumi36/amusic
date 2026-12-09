@@ -133,7 +133,7 @@ fun SideMenu(
                     val photo = AccountPref.photo
                     if (name != null && photo != null) {
                         AsyncImage(
-                            model = photo,
+                            model = Auth.dpUrl(photo, 160),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
