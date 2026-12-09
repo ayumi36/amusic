@@ -150,7 +150,13 @@ fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
             items.forEachIndexed { i, (label, icon) ->
                 val c = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 Column(
-                    Modifier.weight(1f).clickable { onSelect(i) }.padding(vertical = 4.dp),
+                    Modifier
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelect(i) }
+                        .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(icon, contentDescription = null, tint = c, modifier = Modifier.size(24.dp))
@@ -261,7 +267,6 @@ private fun LegacyHome(vm: AppVm, goFavs: () -> Unit, goSongs: () -> Unit) {
             }
         }
         item { FeedSection(vm) }
-        item { SpotifySection(vm) }
         item {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -541,7 +546,7 @@ internal fun QueueList(vm: AppVm) {
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Artwork(s, Modifier.size(44.dp), 10.dp)
+                Artwork(s, Modifier.size(44.dp), 10.dp, 160)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
