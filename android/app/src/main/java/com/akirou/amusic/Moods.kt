@@ -187,7 +187,7 @@ fun MoodScreen(vm: AppVm, moodId: String, onBack: () -> Unit, goArtist: (String)
             }
         }
         if (loading && songs.isEmpty()) {
-            item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) }
+            item { TrackRowsSkeleton(7, 72.dp) }
         } else if (songs.isEmpty()) {
             item {
                 Text(
