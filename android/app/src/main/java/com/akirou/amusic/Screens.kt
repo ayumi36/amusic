@@ -219,7 +219,7 @@ fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
         "AI" to Icons.Rounded.AutoAwesome,
         "Library" to Icons.Rounded.LibraryMusic,
     )
-    Surface(color = Color.Transparent) {
+    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 12.dp) {
         Row(
             Modifier
                 .fillMaxWidth()
