@@ -89,7 +89,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
     val image = info?.image.orEmpty()
     val subtitle = listOfNotNull(
         if (loading && total == 0) "Loading songs..." else "$total songs",
-        info?.audience?.takeIf { it > 0 }?.let { "${fmtCount(it)} followers" },
+        info?.audienceText,
     ).joinToString(" \u2022 ")
 
     fun playAll(shuffled: Boolean) {
