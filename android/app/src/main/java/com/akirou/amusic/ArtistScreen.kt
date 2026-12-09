@@ -99,7 +99,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
         // hero: picture, fade into the page colour, name on top of the fade
         item {
             Box(Modifier.fillMaxWidth().height(380.dp)) {
