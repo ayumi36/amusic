@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,28 +23,40 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val SignOutPink = Color(0xFFF06AA8)
 
+// blackish glass: dark translucent fill + thin light rim (shared by the buttons, the menu and the sheet)
+private val GlassFill = Brush.linearGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.25f)))
+private val GlassRim = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.06f)))
+
 /**
- * Profile page (not scrollable): DP hero below a solid status bar, Account / Security tabs,
+ * Profile page (not scrollable): square DP below a solid status bar, Account / Security tabs,
  * sign out pinned to the footer. Display name is edited in a bottom sheet.
+ * The photo is changed only from the "Change photo" menu item.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
     val ctx = LocalContext.current
@@ -66,8 +79,8 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        // ---- hero (takes whatever height is left, so the page never needs to scroll)
-        Box(Modifier.fillMaxWidth().weight(1f).clickable(enabled = !busy) { pick() }) {
+        // ---- hero: square, not clickable (use the Change photo menu)
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             if (photo != null) {
                 AsyncImage(
                     model = Auth.dpUrl(photo, 1024),
@@ -85,7 +98,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
             }
             Box(
                 Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0.55f to Color.Transparent, 1f to colors.background),
+                    Brush.verticalGradient(0.6f to Color.Transparent, 1f to colors.background),
                 ),
             )
             Row(
@@ -107,39 +120,27 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                     DropdownMenu(
                         expanded = menu,
                         onDismissRequest = { menu = false },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
                         containerColor = Color.Transparent,
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
-                        // glass: same frosted fill + light rim as the hero buttons
                         modifier = Modifier
-                            .background(
-                                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))),
-                                RoundedCornerShape(20.dp),
-                            )
-                            .border(
-                                1.dp,
-                                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.08f))),
-                                RoundedCornerShape(20.dp),
-                            ),
+                            .background(GlassFill, RoundedCornerShape(18.dp))
+                            .border(1.dp, GlassRim, RoundedCornerShape(18.dp)),
                     ) {
                         DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "Change photo",
-                                    color = Color.White,
-                                    style = LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 6f)),
-                                )
-                            },
+                            text = { Text("Change photo", color = Color.White, fontSize = 14.sp) },
                             onClick = { menu = false; pick() },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(34.dp), // compact (default is 48dp)
                         )
                     }
                 }
             }
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp, vertical = 12.dp)) {
-                Text(name, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!email.isNullOrBlank()) {
-                    Text(email, fontSize = 16.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(email, fontSize = 15.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -180,7 +181,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
-        // fixed height so the hero does not jump when switching tabs
+        // fixed height so nothing jumps when switching tabs
         Box(Modifier.fillMaxWidth().height(152.dp)) {
         if (tab == 0) {
             InfoCard {
@@ -212,7 +213,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
         }
 
         // ---- sign out (footer)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.weight(1f))
         Row(
             Modifier
                 .padding(horizontal = 20.dp)
@@ -246,26 +247,62 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
 
     if (editName) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        var field by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+        val focus = remember { FocusRequester() }
+        val keyboard = LocalSoftwareKeyboardController.current
         fun close(after: () -> Unit = {}) {
             scope.launch { sheetState.hide() }.invokeOnCompletion { editName = false; after() }
         }
-        ModalBottomSheet(onDismissRequest = { editName = false }, sheetState = sheetState) {
+        // open the keyboard together with the sheet
+        LaunchedEffect(Unit) {
+            delay(150)
+            focus.requestFocus()
+            keyboard?.show()
+        }
+        ModalBottomSheet(
+            onDismissRequest = { editName = false },
+            sheetState = sheetState,
+            shape = sheetShape,
+            containerColor = Color(0xFF0A0A0F).copy(alpha = 0.72f), // blackish glass
+            scrimColor = Color.Black.copy(alpha = 0.25f),
+            tonalElevation = 0.dp,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.35f)) },
+            modifier = Modifier.border(1.dp, GlassRim, sheetShape),
+        ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding()) {
-                Text("Display name", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Display name", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
+                    value = field,
+                    onValueChange = { field = it },
                     singleLine = true,
-                    label = { Text("Name") },
-                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Your name") },
+                    shape = CircleShape, // pill
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = colors.primary,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                        focusedContainerColor = Color.White.copy(alpha = 0.07f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.07f),
+                        cursorColor = colors.primary,
+                        focusedPlaceholderColor = Color.White.copy(alpha = 0.4f),
+                        unfocusedPlaceholderColor = Color.White.copy(alpha = 0.4f),
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(56.dp).focusRequester(focus),
                 )
                 Spacer(Modifier.height(20.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { close() }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Cancel") }
+                    OutlinedButton(
+                        onClick = { close() },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text("Cancel", color = Color.White) }
                     Button(
                         onClick = {
-                            val n = draft.trim()
+                            val n = field.text.trim()
                             close {
                                 if (n.isNotEmpty() && n != name) {
                                     scope.launch {
@@ -281,9 +318,15 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                                 }
                             }
                         },
-                        enabled = draft.trim().isNotEmpty(),
+                        enabled = field.text.trim().isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary, // lavender
+                            contentColor = Color.White,
+                            disabledContainerColor = colors.primary.copy(alpha = 0.35f),
+                            disabledContentColor = Color.White.copy(alpha = 0.6f),
+                        ),
                         modifier = Modifier.weight(1f).height(48.dp),
-                    ) { Text("Save") }
+                    ) { Text("Save", color = Color.White) }
                 }
             }
         }
@@ -292,13 +335,13 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
 
 @Composable
 private fun HeroButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
-    // glassy: frosted translucent fill + soft light rim
+    // blackish glass: dark translucent fill + light rim, so the icon stays readable on any photo
     Box(
         Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))))
-            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.08f))), CircleShape)
+            .background(GlassFill)
+            .border(1.dp, GlassRim, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, desc, tint = Color.White) }
