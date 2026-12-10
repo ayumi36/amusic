@@ -246,7 +246,13 @@ private fun LyricsCardBody(vm: AppVm, song: Song, modifier: Modifier = Modifier)
     val ctx = LocalContext.current
     val k = kUnit()
     var full by remember { mutableStateOf(false) }
-    val state by produceState<Pair<Boolean, Lyrics?>>(false to null, song.id) {
+    // lyrics are loaded when the song starts, so most of the time they are already here (no wait at all)
+    val state by produceState<Pair<Boolean, Lyrics?>>(Covers.cachedLyrics(song)?.let { true to it } ?: (false to null), song.id) {
+        val hit = Covers.cachedLyrics(song)
+        if (hit != null) {
+            value = true to hit
+            return@produceState
+        }
         value = false to null
         value = true to withContext(Dispatchers.IO) { Covers.lyricsFull(ctx, song) }
     }
@@ -272,7 +278,12 @@ private fun LyricsCardBody(vm: AppVm, song: Song, modifier: Modifier = Modifier)
         )
         Spacer(Modifier.height(k * 54f))
         if (lyrics == null) {
-            Text("Loading lyrics...", color = Color.White.copy(alpha = 0.7f), fontSize = refSp(k, 30f))
+            // grey placeholder lines with a sweep, instead of the "Loading lyrics..." text
+            Column(verticalArrangement = Arrangement.spacedBy(k * 30f)) {
+                listOf(0.92f, 0.7f, 0.85f, 0.55f, 0.78f).forEach { w ->
+                    SkeletonBox(Modifier.fillMaxWidth(w).height(k * 34f), 10.dp)
+                }
+            }
         } else {
             LyricsView(
                 lyrics,
