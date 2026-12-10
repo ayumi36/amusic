@@ -196,7 +196,12 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
         }
         if (!loading && total == 0) {
             item {
-                Text("No songs found", color = colors.onSurfaceVariant, modifier = Modifier.padding(20.dp))
+                EmptyState(
+                    EmptyArt.Artist,
+                    "No songs found",
+                    "We could not find any songs for this artist. Check your connection and try again.",
+                    compact = true,
+                )
             }
         }
         // on this phone
