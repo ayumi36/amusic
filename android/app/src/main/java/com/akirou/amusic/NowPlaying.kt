@@ -214,7 +214,7 @@ fun NowPlayingScreen(vm: AppVm) {
     }
 }
 
-private fun shareSong(ctx: android.content.Context, song: Song) {
+internal fun shareSong(ctx: android.content.Context, song: Song) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
         .putExtra(Intent.EXTRA_TEXT, "${song.title} - ${cleanArtist(song.artist)}")
     ctx.startActivity(Intent.createChooser(send, "Share song"))
