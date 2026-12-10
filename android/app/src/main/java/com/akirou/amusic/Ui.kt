@@ -23,7 +23,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -102,7 +102,11 @@ val PlayerAccent = Color(0xFF16161A)
 fun AmusicTheme(dark: Boolean = false, content: @Composable () -> Unit) {
     val scheme = if (dark) AmusicDarkColors else AmusicColors
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+        CompositionLocalProvider(
+            LocalContentColor provides scheme.onBackground,
+            LocalIndication provides PressScale, // no ripple: scale-bounce by default (see Feedback.kt)
+            content = content,
+        )
     }
 }
 
