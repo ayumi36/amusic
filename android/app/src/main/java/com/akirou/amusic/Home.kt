@@ -133,18 +133,13 @@ fun HomeScreen(
     val recent = if (played.isNotEmpty()) played else added
     val recentTitle = if (played.isNotEmpty()) "Recently Played" else "Recently Added"
 
-    // followed artists first, then the artists you listen to most on this phone
+    // Your Favorite Artists = the artists you follow. Artists that only come from songs on the phone are not "favorites".
     val following = Cloud.following
-    val artists = remember(vm.songs, vm.favs, following) {
+    val artists = remember(vm.songs, following) {
         val device = vm.songs.filter { it.artist != "Unknown artist" }.groupBy { it.artist }
-        val followed = following.values.reversed().map { a ->
+        following.values.reversed().map { a ->
             a.name to (device.entries.firstOrNull { it.key.equals(a.name, ignoreCase = true) }?.value ?: emptyList())
-        }
-        val rest = device.entries
-            .sortedByDescending { e -> e.value.count { it.id in vm.favs } * 100 + e.value.size }
-            .filter { e -> followed.none { it.first.equals(e.key, ignoreCase = true) } }
-            .map { it.key to it.value }
-        (followed + rest).take(12)
+        }.take(12)
     }
     // real albums only: folder names ("Download", "Music") and one-off files are not albums
     val albums = remember(vm.songs) {
@@ -345,10 +340,11 @@ fun HomeScreen(
             Column {
                 if (vm.loaded && recent.isEmpty()) {
                     SectionHeader("Recently Added", goLibrary)
-                    Text(
-                        "No songs found on this device",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp),
+                    EmptyState(
+                        EmptyArt.Music,
+                        "No songs on this device",
+                        "Songs you download or copy to your phone will show up here.",
+                        compact = true,
                     )
                 } else if (recent.isNotEmpty()) {
                     SectionHeader(recentTitle, goLibrary)
@@ -410,9 +406,16 @@ fun HomeScreen(
                             ArtistCard(e.first, e.second) { goArtist(e.first) }
                         }
                     }
-                } else if (!vm.loaded) {
+                } else {
                     SectionHeader("Your Favorite Artists")
-                    CardRowSkeleton(160.dp)
+                    EmptyState(
+                        EmptyArt.Artist,
+                        "No favorite artists yet",
+                        "Follow artists and they will show up here.",
+                        compact = true,
+                        actionLabel = "Find artists",
+                        onAction = goSearch,
+                    )
                 }
             }
         }
