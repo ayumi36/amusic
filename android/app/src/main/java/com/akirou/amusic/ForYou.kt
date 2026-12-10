@@ -1,0 +1,301 @@
+package com.akirou.amusic
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/** How many times each song was started (device and online), kept on the phone. Drives "Most Played". */
+object PlayCounts {
+    private const val KEY = "play_counts"
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE)
+    private fun keyOf(s: Song) = if (s.vid.isNotEmpty()) "v:${s.vid}" else "d:${s.id}"
+    private fun read(ctx: Context): JSONObject =
+        runCatching { JSONObject(prefs(ctx).getString(KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
+
+    fun record(ctx: Context, s: Song) {
+        val online = s.uri.scheme?.startsWith("http") == true
+        if (online && s.vid.isEmpty()) return // cannot be replayed later
+        val o = read(ctx)
+        val k = keyOf(s)
+        val e = o.optJSONObject(k) ?: JSONObject()
+        e.put("c", e.optInt("c") + 1)
+            .put("id", s.id).put("title", s.title).put("artist", s.artist).put("album", s.album)
+            .put("albumId", s.albumId).put("dur", s.durationMs).put("art", s.art).put("vid", s.vid)
+        o.put(k, e)
+        if (o.length() > 300) { // keep it small: drop one-off songs first
+            val drop = o.keys().asSequence().toList().filter { it != k && o.getJSONObject(it).optInt("c") <= 1 }
+            drop.take(o.length() - 300).forEach { o.remove(it) }
+        }
+        prefs(ctx).edit().putString(KEY, o.toString()).apply()
+    }
+
+    /** Most played songs (played at least [minCount] times). Device songs come back without a uri: look them up by id. */
+    fun top(ctx: Context, n: Int, minCount: Int = 2): List<Song> {
+        val o = read(ctx)
+        return o.keys().asSequence()
+            .mapNotNull { o.optJSONObject(it) }
+            .filter { it.optInt("c") >= minCount }
+            .sortedByDescending { it.optInt("c") }
+            .take(n)
+            .mapNotNull { e ->
+                runCatching {
+                    Song(
+                        id = e.getLong("id"),
+                        title = e.getString("title"),
+                        artist = e.optString("artist"),
+                        album = e.optString("album"),
+                        albumId = e.optLong("albumId"),
+                        durationMs = e.optLong("dur"),
+                        uri = Uri.EMPTY,
+                        dateAdded = 0L,
+                        art = e.optString("art"),
+                        vid = e.optString("vid"),
+                    )
+                }.getOrNull()
+            }
+            .toList()
+    }
+}
+
+/**
+ * Home rows built from your taste (the artists you play and follow): new releases by them and more of what they sound like.
+ * Cached on the phone and rebuilt only when older than 12 hours, so the rows do not change while you use the app.
+ */
+object ForYou {
+    private const val NEW_KEY = "foryou_new"
+    private const val TASTE_KEY = "foryou_taste"
+    private const val TTL_MS = 12L * 60 * 60 * 1000
+
+    var newReleases by mutableStateOf<List<PluginResult>>(emptyList())
+        private set
+    var taste by mutableStateOf<List<PluginResult>>(emptyList())
+        private set
+    var loading by mutableStateOf(true)
+        private set
+
+    private var cacheRead = false
+    private var running = false
+
+    private fun readCache(ctx: Context) {
+        if (cacheRead) return
+        cacheRead = true
+        newReleases = ResultCache.read(ctx, NEW_KEY)?.second.orEmpty()
+        taste = ResultCache.read(ctx, TASTE_KEY)?.second.orEmpty()
+    }
+
+    private fun mix(lists: List<List<PluginResult>>): List<PluginResult> {
+        val out = ArrayList<PluginResult>()
+        val longest = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until longest) lists.forEach { l -> l.getOrNull(i)?.let { out.add(it) } }
+        return out.distinctBy { it.key }
+    }
+
+    suspend fun refresh(ctx: Context) {
+        readCache(ctx)
+        if (running) return
+        val savedAt = ResultCache.read(ctx, NEW_KEY)?.first ?: 0L
+        val fresh = System.currentTimeMillis() - savedAt < TTL_MS
+        if (newReleases.isNotEmpty() && taste.isNotEmpty() && fresh) {
+            loading = false
+            return
+        }
+        val artists = (Cloud.tasteTop(5) + Cloud.following.values.map { it.name })
+            .map { cleanArtist(it) }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .take(6)
+        if (artists.isEmpty()) {
+            loading = false
+            return
+        }
+        running = true
+        loading = true
+        try {
+            val (news, tastes) = coroutineScope {
+                val n = artists.take(4).map { a ->
+                    async { runCatching { NewPipeResolver.searchSongs("$a new song 2026").take(4) }.getOrDefault(emptyList()) }
+                }
+                val t = artists.map { a ->
+                    async { runCatching { NewPipeResolver.searchSongs("$a best songs").take(5) }.getOrDefault(emptyList()) }
+                }
+                n.awaitAll() to t.awaitAll()
+            }
+            val newList = mix(news).take(16)
+            val tasteList = mix(tastes).filter { r -> newList.none { it.key == r.key } }.take(16)
+            if (newList.isNotEmpty()) {
+                newReleases = newList
+                ResultCache.write(ctx, NEW_KEY, newList)
+            }
+            if (tasteList.isNotEmpty()) {
+                taste = tasteList
+                ResultCache.write(ctx, TASTE_KEY, tasteList)
+            }
+        } finally {
+            running = false
+            loading = false
+        }
+    }
+}
+
+@Composable
+private fun RowHeader(title: String) {
+    Text(title, Modifier.padding(horizontal = 20.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Song card, a bit bigger than the Recently Played one. */
+@Composable
+private fun BigCard(song: Song, title: String, subtitle: String, onClick: () -> Unit) {
+    Column(Modifier.width(140.dp).clickable(onClick = onClick)) {
+        Box {
+            Artwork(song, Modifier.size(140.dp), 20.dp, 384)
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(8.dp).size(32.dp)
+                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            subtitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun OnlineSongsRow(vm: AppVm, title: String, items: List<PluginResult>, loading: Boolean) {
+    var status by remember { mutableStateOf("") }
+    Column(Modifier.padding(bottom = 20.dp)) {
+        if (items.isNotEmpty()) {
+            RowHeader(title)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                itemsIndexed(items, key = { _, r -> r.key }) { i, r ->
+                    BigCard(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), r.title, cleanArtist(r.subtitle)) {
+                        status = ""
+                        vm.playOnlineQueue(items, i) { status = it }
+                    }
+                }
+            }
+            if (status.isNotEmpty()) {
+                Text(
+                    status,
+                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else if (loading) {
+            RowHeader(title)
+            CardRowSkeleton(140.dp)
+        }
+    }
+}
+
+@Composable
+fun NewReleasesRow(vm: AppVm) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { ForYou.refresh(ctx) }
+    OnlineSongsRow(vm, "New Releases For You", ForYou.newReleases, ForYou.loading)
+}
+
+@Composable
+fun TasteRow(vm: AppVm) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { ForYou.refresh(ctx) }
+    OnlineSongsRow(vm, "Picked For Your Taste", ForYou.taste, ForYou.loading)
+}
+
+@Composable
+fun MostPlayedRow(vm: AppVm) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    val top = remember(vm.current?.id, vm.songs) {
+        PlayCounts.top(ctx, 12).mapNotNull { r ->
+            if (r.id >= 0) vm.songs.firstOrNull { it.id == r.id } else r.takeIf { it.vid.isNotEmpty() }
+        }
+    }
+    if (top.isEmpty()) return
+    Column(Modifier.padding(bottom = 20.dp)) {
+        RowHeader("Most Played")
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            itemsIndexed(top, key = { _, s -> "${s.vid}#${s.id}" }) { _, s ->
+                BigCard(s, s.title, s.artist) {
+                    if (s.id >= 0) {
+                        val dev = top.filter { it.id >= 0 }
+                        vm.play(dev, dev.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
+                    } else {
+                        // online song: the saved stream url has expired, so resolve it again from the video id
+                        scope.launch {
+                            status = "Loading ${s.title}..."
+                            status = runCatching {
+                                val r = NewPipeResolver.resolveAudio(s.vid, s.artist) ?: error("no stream found")
+                                vm.playOnline(listOf(r))
+                                ""
+                            }.getOrElse { "Could not play: ${it.message}" }
+                        }
+                    }
+                }
+            }
+        }
+        if (status.isNotEmpty()) {
+            Text(
+                status,
+                Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
