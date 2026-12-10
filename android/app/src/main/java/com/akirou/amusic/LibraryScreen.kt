@@ -214,18 +214,19 @@ fun LibraryScreen(
             }
             if (!showLiked && playlists.isEmpty() && artists.isEmpty()) {
                 item {
-                    Text(
-                        if (q.isNotEmpty()) "Nothing matches \"$query\"" else "Nothing here yet",
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(20.dp),
-                    )
+                    if (q.isNotEmpty()) {
+                        EmptyState(EmptyArt.Search, "Nothing matches", "No results for \"$query\". Try a different name.")
+                    } else {
+                        EmptyState(EmptyArt.Playlist, "Nothing here yet", "Your playlists and followed artists will show up here.")
+                    }
                 }
             } else if (filter == null && q.isEmpty() && playlists.isEmpty() && artists.isEmpty()) {
                 item {
-                    Text(
+                    EmptyState(
+                        EmptyArt.Playlist,
+                        "No playlists yet",
                         "Tap + to make a playlist. Follow artists from their page and they show up here.",
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                        compact = true,
                     )
                 }
             }
@@ -301,10 +302,11 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
         }
         if (status.isNotEmpty()) Text(status, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         if (p.tracks.isEmpty()) {
-            Text(
-                "No songs yet. In Search, tap \u22EE on a song and choose \"Add to playlist\".",
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
+            EmptyState(
+                EmptyArt.Playlist,
+                "No songs yet",
+                "In Search, tap \u22EE on a song and choose \"Add to playlist\".",
+                compact = true,
             )
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
