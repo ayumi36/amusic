@@ -340,10 +340,10 @@ fun FollowingScreen(onBack: () -> Unit, goArtist: (String) -> Unit) {
             Text("Following", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         if (list.isEmpty()) {
-            Text(
-                "You are not following anyone yet. Tap Follow on an artist page.",
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
+            EmptyState(
+                EmptyArt.Artist,
+                "Not following anyone yet",
+                "Tap Follow on an artist page and they will show up here.",
             )
         } else {
             LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
@@ -397,10 +397,10 @@ fun HistoryScreen(onBack: () -> Unit) {
             Text("History", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         if (items.isEmpty()) {
-            Text(
+            EmptyState(
+                EmptyArt.History,
                 "Nothing played yet",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
+                "Songs you listen to will be listed here.",
             )
         } else {
             LazyColumn {
