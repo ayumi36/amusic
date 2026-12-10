@@ -104,6 +104,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
                 // a new track started: keep it in Recently Played (online too) and log the analytics event
                 lastLoggedId = s.id
                 Recent.record(app, s)
+                PlayCounts.record(app, s)
                 Cloud.logPlay(s)
             }
         }
