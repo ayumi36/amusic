@@ -146,7 +146,7 @@ private fun LyricRow(text: String, synced: Boolean, state: Int, k: Dp, onClick: 
     Box(
         Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.dimClickable(onClick = onClick) else Modifier)
             .padding(vertical = k * pad),
     ) {
         Text(
@@ -462,7 +462,7 @@ fun LyricsDialog(vm: AppVm, song: Song, lyrics: Lyrics, onClose: () -> Unit) {
                         .size(k * 163f)
                         .clip(CircleShape)
                         .background(Color.Black)
-                        .clickable { vm.toggle() },
+                        .popClickable { vm.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
