@@ -324,6 +324,7 @@ private fun GenreTile(card: GenreCard, cover: String, modifier: Modifier, onClic
 
 /** "Recent" list (songs played from Search) with a Clear all button. */
 private fun LazyListScope.recentSection(
+    vm: AppVm,
     recents: List<Pair<String, PluginResult>>,
     loadingKey: String?,
     colors: ColorScheme,
@@ -350,6 +351,16 @@ private fun LazyListScope.recentSection(
                 if (loadingKey == plugin.id + r.key) {
                     CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
                 } else {
+                    if (plugin.category != "Metadata") {
+                        val fav = vm.isFavOnline(pid, r.key)
+                        IconButton(onClick = { vm.toggleFavOnline(pid, r) }) {
+                            Icon(
+                                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                if (fav) "Remove from Favourites" else "Add to Favourites",
+                                tint = if (fav) colors.primary else colors.onSurfaceVariant,
+                            )
+                        }
+                    }
                     IconButton(onClick = { onRemove(pid, r.key) }) {
                         Icon(Icons.Rounded.Close, "Remove", tint = colors.onSurfaceVariant)
                     }
@@ -564,7 +575,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                     SuggestionRow(s, Icons.Rounded.TrendingUp, onClick = { searchFor(s) })
                 }
                 recentSection(
-                    recents, loadingKey, colors,
+                    vm, recents, loadingKey, colors,
                     onOpen = { p, r -> open(p, r) },
                     onRemove = { pid, key -> recents = Recents.remove(context, pid, key) },
                     onClear = { Recents.clear(context); recents = emptyList() },
@@ -572,7 +583,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
             } else if (!typing) {
                 // ---- nothing typed yet: recent plays, popular searches, popular artists ----
                 recentSection(
-                    recents, loadingKey, colors,
+                    vm, recents, loadingKey, colors,
                     onOpen = { p, r -> open(p, r) },
                     onRemove = { pid, key -> recents = Recents.remove(context, pid, key) },
                     onClear = { Recents.clear(context); recents = emptyList() },
@@ -662,9 +673,6 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                         if (loadingKey == plugin.id + result.key) {
                             CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
                         } else {
-                            IconButton(onClick = { sheet = plugin to result }) {
-                                Icon(Icons.Rounded.MoreVert, "More", tint = colors.onSurfaceVariant)
-                            }
                             if (!meta) {
                                 IconButton(onClick = { vm.toggleFavOnline(plugin.id, result) }) {
                                     Icon(
@@ -673,6 +681,9 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                                         tint = if (fav) colors.primary else colors.onSurfaceVariant,
                                     )
                                 }
+                            }
+                            IconButton(onClick = { sheet = plugin to result }) {
+                                Icon(Icons.Rounded.MoreVert, "More", tint = colors.onSurfaceVariant)
                             }
                         }
                     }
