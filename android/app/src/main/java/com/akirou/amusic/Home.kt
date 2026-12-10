@@ -201,7 +201,7 @@ fun HomeScreen(
                         .size(46.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable(onClick = goProfile),
+                        .popClickable(onClick = goProfile),
                     contentAlignment = Alignment.Center,
                 ) {
                     val photo = AccountPref.photo
@@ -230,7 +230,7 @@ fun HomeScreen(
                         .size(46.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable { comingSoon(ctx, "Notifications") },
+                        .popClickable { comingSoon(ctx, "Notifications") },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Notifications, "Notifications", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(26.dp))
@@ -246,7 +246,7 @@ fun HomeScreen(
                     .height(44.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer)
-                    .clickable(onClick = goSearch)
+                    .rippleClickable(onClick = goSearch)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -307,7 +307,7 @@ fun HomeScreen(
                         Modifier
                             .clip(RoundedCornerShape(50))
                             .background(Color.White.copy(alpha = 0.95f))
-                            .clickable { if (dailyMix.isEmpty()) playSearch("trending songs") else vm.play(dailyMix, 0) }
+                            .popClickable { if (dailyMix.isEmpty()) playSearch("trending songs") else vm.play(dailyMix, 0) }
                             .padding(start = 12.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -504,7 +504,7 @@ private fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
                 Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onMore),
+                modifier = Modifier.size(28.dp).clip(CircleShape).rippleClickable(onClick = onMore),
             )
         }
     }
@@ -619,7 +619,7 @@ private fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.35f))
                     .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
-                    .clickable { Cloud.toggleFollow(a) },
+                    .popClickable { Cloud.toggleFollow(a) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -685,7 +685,7 @@ private fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Mod
         modifier
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable(onClick = onClick)
+            .rippleClickable(onClick = onClick)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
