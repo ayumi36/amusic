@@ -489,7 +489,7 @@ fun SongsScreen(vm: AppVm, onBack: (() -> Unit)? = null) {
         }
         LazyColumn(Modifier.fillMaxSize()) {
             itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
-                SongRow(s, active = vm.current?.id == s.id) { vm.play(list, i) }
+                SongRow(s, active = vm.current?.id == s.id, vm = vm) { vm.play(list, i) }
             }
         }
     }
