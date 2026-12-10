@@ -164,7 +164,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                         .height(48.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .background(if (sel) colors.primaryContainer else Color.Transparent)
-                        .clickable { tab = i },
+                        .rippleClickable { tab = i },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -342,7 +342,7 @@ private fun HeroButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(GlassFill)
             .border(1.dp, GlassRim, CircleShape)
-            .clickable(onClick = onClick),
+            .popClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, desc, tint = Color.White) }
 }
@@ -365,7 +365,7 @@ private fun InfoCard(content: @Composable ColumnScope.() -> Unit) {
 private fun InfoRow(icon: ImageVector, title: String, sub: String?, chevron: Boolean = true, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().rippleClickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(26.dp))
