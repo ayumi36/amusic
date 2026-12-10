@@ -90,6 +90,8 @@ private val GenreCards = listOf(
     GenreCard("Hip-Hop", "hip hop hits", Color(0xFF6D4C41)),
     GenreCard("Pop", "pop hits", Color(0xFFEC407A)),
     GenreCard("Rock", "rock classics", Color(0xFFC62828)),
+    GenreCard("Workout", "workout music", Color(0xFF2E7D32)),
+    GenreCard("Romance", "romantic songs", Color(0xFFAD1457)),
     GenreCard("Party", "party songs", Color(0xFFFF8F00)),
     GenreCard("Chill", "chill vibes", Color(0xFF00838F)),
 )
@@ -359,7 +361,7 @@ private fun LazyListScope.recentSection(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () -> Unit = {}, goMood: (String) -> Unit = {}) {
+fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () -> Unit = {}) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -602,15 +604,6 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                     }
                 }
                 item { SearchHeader("Browse all") }
-                // the 6 moods: cover changes from time to time, colour follows the cover, tap opens the mood page
-                items(MoodList.chunked(2)) { pair ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        pair.forEach { m -> MoodTile(m, Modifier.weight(1f)) { goMood(m.id) } }
-                    }
-                }
                 items(GenreCards.chunked(2)) { pair ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
