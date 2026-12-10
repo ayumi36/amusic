@@ -66,6 +66,15 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
                     override fun onEvents(player: Player, events: Player.Events) {
                         sync()
                     }
+
+                    // last song of the queue started, or the queue just ended: line up related songs
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        queueRelated()
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_ENDED) queueRelated()
+                    }
                 })
                 controller = c
                 sync()
@@ -154,11 +163,67 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
             }
             playOnline(listOf(first))
             val gen = playGen
-            for (r in items.drop(i + 1).take(25)) {
-                if (gen != playGen) return@launch // the user started something else meanwhile
-                val s = runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull() ?: continue
-                if (gen != playGen) return@launch
-                appendOnline(s)
+            fillingGen = gen
+            try {
+                for (r in items.drop(i + 1).take(25)) {
+                    if (gen != playGen) return@launch // the user started something else meanwhile
+                    val s = runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull() ?: continue
+                    if (gen != playGen) return@launch
+                    appendOnline(s)
+                }
+            } finally {
+                if (fillingGen == gen) fillingGen = -1
+            }
+            queueRelated() // the chosen list is queued: if it is also the end of the queue, add related songs
+        }
+    }
+
+    /** Play generation whose list is still being resolved in the background (-1 = none). */
+    private var fillingGen = -1
+    private var relatedBusy = false
+
+    /**
+     * When nothing is queued after the song that is playing, add songs related to it, so the music
+     * never stops at the end of the list. If the song already ended before they were ready, continue with the first one.
+     * Not used while repeat is on.
+     */
+    private fun queueRelated() {
+        val c = controller ?: return
+        if (relatedBusy || c.mediaItemCount == 0 || c.hasNextMediaItem()) return
+        if (c.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (fillingGen == playGen) return // the chosen list is still being added
+        val seedSong = c.currentMediaItem?.mediaId?.toLongOrNull()?.let { byId[it] } ?: return
+        val gen = playGen
+        relatedBusy = true
+        viewModelScope.launch {
+            try {
+                val seed = seedSong.vid.ifEmpty {
+                    NewPipeResolver.searchSongs(Covers.cleanQuery(seedSong)).firstOrNull()?.key.orEmpty()
+                }
+                if (seed.isEmpty()) return@launch
+                val already = byId.values.map { it.vid }.filter { it.isNotEmpty() }.toSet()
+                val items = NewPipeResolver.related(seed).filter { it.key != seed && it.key !in already }.take(12)
+                var first = true
+                for (r in items) {
+                    if (gen != playGen) return@launch
+                    val s = runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull() ?: continue
+                    if (gen != playGen) return@launch
+                    appendOnline(s)
+                    if (first) {
+                        first = false
+                        val cc = controller
+                        if (cc != null && cc.playbackState == Player.STATE_ENDED && cc.hasNextMediaItem()) {
+                            cc.seekToNextMediaItem()
+                            cc.play()
+                        }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // offline or YouTube said no: just stay quiet, the queue simply ends
+            } finally {
+                relatedBusy = false
             }
         }
     }
