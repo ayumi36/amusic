@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
@@ -222,6 +223,14 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                Text(
+                    "Amusic",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.5.sp,
+                )
+                Spacer(Modifier.weight(1f))
                 Box(
                     Modifier
                         .size(46.dp)
@@ -239,14 +248,15 @@ fun HomeScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-                    .clip(RoundedCornerShape(26.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer)
                     .clickable(onClick = goSearch)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("Search songs, artists, albums...", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -265,24 +275,35 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp)
                     .height(190.dp)
                     .clip(shape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF2A2433), Color(0xFF4A3F66), Color(0xFF7F6BB0)))),
+                    .background(Color(0xFF332A4A)),
             ) {
-                Box(Modifier.align(Alignment.CenterEnd).width(215.dp).fillMaxHeight()) {
+                // cover strips on the right, edge to edge
+                Box(Modifier.align(Alignment.CenterEnd).width(200.dp).fillMaxHeight()) {
                     dailyMix.take(3).forEachIndexed { i, s ->
                         Artwork(
                             s,
-                            Modifier.offset(x = (i * 54).dp).width(129.dp).fillMaxHeight().clip(SlantShape(22.dp)),
+                            Modifier.offset(x = (i * 40).dp).width(120.dp).fillMaxHeight().clip(SlantShape(22.dp)),
                             0.dp,
                             384,
                         )
                     }
-                    // soft fade so the text on the left stays readable
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.horizontalGradient(listOf(Color(0x99231B33), Color.Transparent))
-                        ),
-                    )
                 }
+                // blends the strips into the card colour: solid under the text, clear on the right
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.horizontalGradient(
+                            0f to Color(0xFF332A4A),
+                            0.5f to Color(0xFF332A4A),
+                            0.8f to Color(0x00332A4A),
+                        ),
+                    ),
+                )
+                // a little depth along the bottom edge
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x33000000)),
+                    ),
+                )
                 Column(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
                     Text("Your\nDaily Mix", color = Color(0xFFEDE6FF), fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
                     Spacer(Modifier.height(6.dp))
@@ -316,9 +337,7 @@ fun HomeScreen(
                 QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f)) {
                     scope.launch { listState.animateScrollToItem(IDX_ARTISTS) }
                 }
-                QuickChip(Icons.Rounded.Shuffle, "Shuffle", Modifier.weight(1f)) {
-                    if (vm.songs.isEmpty()) playSearch("trending songs") else vm.shuffleAll()
-                }
+                QuickChip(Icons.Rounded.PhoneAndroid, "Device", Modifier.weight(1f)) { goLibrary() }
             }
         }
         // 4 recently played / added
