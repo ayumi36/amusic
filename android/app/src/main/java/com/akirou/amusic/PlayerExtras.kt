@@ -134,7 +134,7 @@ fun PlayerMenu(vm: AppVm, song: Song, open: Boolean, onClose: () -> Unit) {
 fun PlayerAction(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
     val tint = Color.White.copy(alpha = if (active) 1f else 0.7f)
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.clip(RoundedCornerShape(12.dp)).rippleClickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, label, tint = tint)
