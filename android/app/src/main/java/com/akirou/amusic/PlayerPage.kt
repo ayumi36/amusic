@@ -1,13 +1,10 @@
 package com.akirou.amusic
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,53 +14,36 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 /** One lyric line. [timeMs] is 0 for lyrics without timing. */
@@ -74,14 +54,6 @@ data class Lyrics(val lines: List<LyricLine>, val synced: Boolean)
 
 private val CardDark = Color(0xFF16161A)
 
-/** A soft colour taken from the cover, used for the Lyrics gradient. */
-@Composable
-private fun coverTone(song: Song): Color {
-    val ctx = LocalContext.current
-    val hue by produceState(floatArrayOf(0f, 0f), song.id) { value = coverHue(ctx, song) }
-    return Color.hsv(hue[0].coerceIn(0f, 360f), hue[1].coerceIn(0.25f, 0.75f), 0.85f)
-}
-
 /** The colour at the very top of the player page (it fades into Charcoal further down). */
 @Composable
 fun coverTopColor(song: Song): Color {
@@ -89,165 +61,6 @@ fun coverTopColor(song: Song): Color {
     val hue by produceState(floatArrayOf(0f, 0f), song.id) { value = coverHue(ctx, song) }
     val c by animateColorAsState(Color.hsv(hue[0].coerceIn(0f, 360f), hue[1], 0.48f), tween(600), label = "coverTop")
     return c
-}
-
-// ---------------------------------------------------------------- lyrics
-
-/**
- * One lyric line. Growing/shrinking is a scale on the graphics layer (no re-layout, no re-wrapping),
- * so it stays smooth. The text is laid out at 78% width so the grown line still fits.
- */
-@Composable
-private fun LyricRow(text: String, synced: Boolean, state: Int, big: Boolean, onClick: (() -> Unit)?) {
-    // state: 0 = already sung, 1 = being sung, 2 = still to come
-    val scale by animateFloatAsState(if (synced && state == 1) 1.28f else 1f, tween(450, easing = FastOutSlowInEasing), label = "lyricScale")
-    val alpha by animateFloatAsState(
-        when {
-            !synced -> 0.92f
-            state == 1 -> 1f
-            state == 0 -> 0.35f
-            else -> 0.55f
-        },
-        tween(450, easing = FastOutSlowInEasing),
-        label = "lyricAlpha",
-    )
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 7.dp),
-    ) {
-        Text(
-            text.ifBlank { "\u266A" },
-            Modifier
-                .fillMaxWidth(if (synced) 0.78f else 1f)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    this.alpha = alpha
-                    transformOrigin = TransformOrigin(0f, 0.5f)
-                },
-            color = Color.White,
-            fontSize = if (big) 24.sp else 20.sp,
-            lineHeight = if (big) 31.sp else 26.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-/** Lyrics list. The line being sung grows and brightens, the others stay small and dim; the list glides along by itself. */
-@Composable
-fun LyricsView(
-    lyrics: Lyrics,
-    position: () -> Long,
-    onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    big: Boolean = false,
-    userScroll: Boolean = false,
-) {
-    val lines = lyrics.lines
-    // Only changes when the sung line changes, so the list does not recompose on every position tick.
-    val active by remember(lyrics) {
-        derivedStateOf { if (lyrics.synced) lines.indexOfLast { it.timeMs <= position() + 250 } else -1 }
-    }
-    val state = rememberLazyListState()
-    val topPx = with(LocalDensity.current) { (if (big) 110.dp else 30.dp).roundToPx() }
-    LaunchedEffect(lyrics) {
-        snapshotFlow { active }.collectLatest { a ->
-            if (a < 0) return@collectLatest
-            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == a }
-            if (info != null) {
-                state.animateScrollBy((info.offset - topPx).toFloat(), tween(550, easing = FastOutSlowInEasing))
-            } else {
-                state.animateScrollToItem((a - 1).coerceAtLeast(0))
-            }
-        }
-    }
-    LazyColumn(
-        state = state,
-        userScrollEnabled = userScroll,
-        contentPadding = PaddingValues(bottom = if (big) 420.dp else 160.dp),
-        modifier = modifier,
-    ) {
-        itemsIndexed(lines) { i, line ->
-            LyricRow(
-                line.text,
-                lyrics.synced,
-                when {
-                    i == active -> 1
-                    i < active -> 0
-                    else -> 2
-                },
-                big,
-                if (lyrics.synced) ({ onSeek(line.timeMs) }) else null,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LyricsDialog(vm: AppVm, song: Song, lyrics: Lyrics, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(coverBrush(song))) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(song.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(cleanArtist(song.artist), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
-                }
-                LyricsView(
-                    lyrics,
-                    { vm.positionMs },
-                    { vm.seekTo(it) },
-                    Modifier.weight(1f).fillMaxWidth(),
-                    big = true,
-                    userScroll = true,
-                )
-            }
-        }
-    }
-}
-
-/** The Lyrics card: gradient from the cover colour, animated lyrics and a "Show more" button for the full-screen view. */
-@Composable
-fun LyricsCard(vm: AppVm, song: Song, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    val tone = coverTone(song)
-    var full by remember { mutableStateOf(false) }
-    val state by produceState<Pair<Boolean, Lyrics?>>(false to null, song.id) {
-        value = false to null
-        value = true to withContext(Dispatchers.IO) { Covers.lyricsFull(ctx, song) }
-    }
-    val (loaded, lyrics) = state
-    Column(
-        modifier
-            .padding(horizontal = 24.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(tone.copy(alpha = 0.6f), tone.copy(alpha = 0.14f))))
-            .padding(18.dp),
-    ) {
-        Text("Lyrics", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        when {
-            !loaded -> Text("Loading lyrics...", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
-            lyrics == null -> Text("No lyrics found for this song", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
-            else -> {
-                LyricsView(lyrics, { vm.positionMs }, { vm.seekTo(it) }, Modifier.fillMaxWidth().height(210.dp))
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(50))
-                        .clickable { full = true }
-                        .padding(horizontal = 16.dp, vertical = 7.dp),
-                ) { Text("Show more", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            }
-        }
-    }
-    if (full && lyrics != null) LyricsDialog(vm, song, lyrics) { full = false }
 }
 
 // ---------------------------------------------------------------- artist
