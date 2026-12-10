@@ -136,17 +136,21 @@ object MoodCovers {
 }
 
 private const val ROTATE_MS = 12_000L
-private fun rotationSlot(): Int = (System.currentTimeMillis() / ROTATE_MS).toInt()
+
+/** Each mood card flips this much after the previous one (card 1 at 12.0s, card 2 at 12.2s, card 3 at 12.4s ...). */
+private const val STAGGER_MS = 200L
+private fun rotationSlot(offset: Long = 0L): Int = ((System.currentTimeMillis() - offset) / ROTATE_MS).toInt()
 
 /** The cover shown for [m] right now. It moves to the next picture every few seconds (each mood on its own beat). */
 @Composable
 private fun rotatingMoodCover(m: Mood): String {
     val ctx = LocalContext.current
     LaunchedEffect(m.id) { MoodCovers.ensureAll(ctx) }
-    val slot by produceState(rotationSlot()) {
+    val stagger = MoodList.indexOf(m).coerceAtLeast(0) * STAGGER_MS
+    val slot by produceState(rotationSlot(stagger)) {
         while (true) {
-            delay(ROTATE_MS - System.currentTimeMillis() % ROTATE_MS)
-            value = rotationSlot()
+            delay(ROTATE_MS - (System.currentTimeMillis() - stagger) % ROTATE_MS)
+            value = rotationSlot(stagger)
         }
     }
     val list = MoodCovers.urls[m.id].orEmpty()
