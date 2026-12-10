@@ -16,7 +16,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
@@ -260,12 +261,13 @@ internal fun CompactSearchField(
     value: String,
     onChange: (String) -> Unit,
     placeholder: String = "Search songs or paste a Spotify link",
+    startPadding: Dp = 16.dp,
     onFocusChange: (Boolean) -> Unit = {},
     onSearch: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(44.dp)
+        Modifier.fillMaxWidth().padding(start = startPadding, end = 16.dp).height(44.dp)
             .clip(RoundedCornerShape(22.dp)).background(colors.surfaceVariant).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -391,6 +393,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
         label = "searchHeader",
     )
     val wobble = remember { Animatable(1f) }
+    val fieldStart by animateDpAsState(if (fullscreen) 0.dp else 16.dp, label = "fieldStart")
     LaunchedEffect(fullscreen) {
         wobble.snapTo(0.94f)
         wobble.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
@@ -501,7 +504,6 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Search", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Box(
                     Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).clickable(onClick = openMenu),
                     contentAlignment = Alignment.Center,
@@ -518,20 +520,22 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                         Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
                     }
                 }
+                Text("Search", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(visible = fullscreen) {
                 IconButton(
                     onClick = { focus.clearFocus(); SearchState.query = "" },
-                    modifier = Modifier.padding(start = 4.dp),
-                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                    modifier = Modifier.padding(start = 4.dp).size(40.dp),
+                ) { Icon(Icons.Rounded.ChevronLeft, "Back") }
             }
             Box(Modifier.weight(1f).graphicsLayer { scaleX = wobble.value; scaleY = wobble.value }) {
                 CompactSearchField(
                     SearchState.query,
                     { SearchState.query = it },
                     onFocusChange = { focused = it },
+                    startPadding = fieldStart,
                 ) { focus.clearFocus() }
             }
         }
