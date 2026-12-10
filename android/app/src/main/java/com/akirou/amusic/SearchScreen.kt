@@ -242,7 +242,7 @@ private fun SearchHeader(text: String) {
 private fun SuggestionRow(text: String, icon: ImageVector, onClick: () -> Unit, onFill: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).rippleClickable(onClick = onClick).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = colors.onSurface, modifier = Modifier.padding(end = 18.dp).size(22.dp))
@@ -507,7 +507,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).clickable(onClick = openMenu),
+                    Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).popClickable(onClick = openMenu),
                     contentAlignment = Alignment.Center,
                 ) {
                     val photo = AccountPref.photo
@@ -529,7 +529,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
             AnimatedVisibility(visible = fullscreen) {
                 Box(
                     Modifier.padding(start = 8.dp).size(40.dp).clip(CircleShape).background(colors.surfaceVariant)
-                        .clickable { focus.clearFocus(); SearchState.query = "" },
+                        .popClickable { focus.clearFocus(); SearchState.query = "" },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = colors.onSurface) }
             }
@@ -623,7 +623,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 SearchState.artist?.let { a ->
                     item {
                         Row(
-                            Modifier.fillMaxWidth().clickable { goArtist(cleanArtist(a.name)) }.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp),
+                            Modifier.fillMaxWidth().rippleClickable { goArtist(cleanArtist(a.name)) }.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             SearchCircleArt(a.image, 56.dp)
@@ -692,7 +692,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 leadingContent = {
                     Icon(if (meta) Icons.AutoMirrored.Rounded.OpenInNew else Icons.Rounded.PlayArrow, null)
                 },
-                modifier = Modifier.clickable { sheet = null; open(plugin, result) },
+                modifier = Modifier.rippleClickable { sheet = null; open(plugin, result) },
             )
             if (!meta) {
                 ListItem(
@@ -704,7 +704,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                             tint = if (fav) colors.primary else LocalContentColor.current,
                         )
                     },
-                    modifier = Modifier.clickable { vm.toggleFavOnline(plugin.id, result); sheet = null },
+                    modifier = Modifier.rippleClickable { vm.toggleFavOnline(plugin.id, result); sheet = null },
                 )
             }
             Spacer(Modifier.navigationBarsPadding().height(16.dp))
