@@ -195,22 +195,24 @@ fun SideMenu(
                     .background(Brush.linearGradient(listOf(Color(0xFF3B2F5E), Color(0xFF6B54A8), Color(0xFF9B7FE0))))
                     .clickable(interactionSource = none, indication = null, onClick = if (name == null) onLogin else onProfile),
             ) {
-                // soft decorative circles
-                Box(
-                    Modifier.align(Alignment.TopEnd).offset(x = 44.dp, y = (-44).dp).size(140.dp)
-                        .clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
-                )
-                Box(
-                    Modifier.align(Alignment.BottomEnd).offset(x = 20.dp, y = 40.dp).size(90.dp)
-                        .clip(CircleShape).background(Color.White.copy(alpha = 0.06f)),
-                )
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                // soft decorative circles (in their own matchParentSize box so they never make the card taller)
+                Box(Modifier.matchParentSize()) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 44.dp, y = (-44).dp).requiredSize(140.dp)
+                            .clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+                    )
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).offset(x = 20.dp, y = 40.dp).requiredSize(90.dp)
+                            .clip(CircleShape).background(Color.White.copy(alpha = 0.06f)),
+                    )
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
-                                .size(68.dp)
+                                .size(56.dp)
                                 .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-                                .padding(4.dp)
+                                .padding(3.dp)
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center,
@@ -299,7 +301,9 @@ private fun SideSection(title: String, items: List<SideItem>) {
                 )
             }
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = item.onClick).padding(horizontal = 16.dp, vertical = 15.dp),
+                Modifier.fillMaxWidth()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = PressDim, onClick = item.onClick)
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(item.icon, null, tint = colors.onSurface, modifier = Modifier.size(24.dp))
