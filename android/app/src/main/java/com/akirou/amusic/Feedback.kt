@@ -125,7 +125,7 @@ val PressDim: Indication = PressIndication(Kind.Dim, 0.55f, false)
 val PressPop: Indication = PressIndication(Kind.Pop, 0.82f, true)
 val PressRipple: Indication = ripple()
 
-private fun Modifier.clickableWith(indication: Indication, enabled: Boolean, onClick: () -> Unit): Modifier = composed {
+private fun Modifier.clickableWith(indication: Indication?, enabled: Boolean, onClick: () -> Unit): Modifier = composed {
     clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = indication,
@@ -142,6 +142,9 @@ fun Modifier.dimClickable(enabled: Boolean = true, onClick: () -> Unit): Modifie
 
 /** Round icon / play buttons. */
 fun Modifier.popClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(PressPop, enabled, onClick)
+
+/** Tappable with no press effect at all (the profile picture on Home). */
+fun Modifier.plainClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(null, enabled, onClick)
 
 /** Same as the Material IconButton, but with the "pop" feedback instead of a ripple. */
 @Composable
