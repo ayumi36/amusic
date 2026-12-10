@@ -49,6 +49,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
     private var byId: Map<Long, Song> = emptyMap()
     private var online: Map<Long, Song> = emptyMap()
     private var lastLoggedId: Long? = null
+    private var lastLyricsId: Long? = null
     private var playGen = 0
     private val prefs = app.getSharedPreferences("amusic", Context.MODE_PRIVATE)
 
@@ -107,6 +108,13 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         repeat = c.repeatMode
         positionMs = c.currentPosition
         current = c.currentMediaItem?.mediaId?.toLongOrNull()?.let { id -> byId[id] }
+        current?.let { s ->
+            if (s.id != lastLyricsId) {
+                // a new song started: load its lyrics now (saved on the phone), so they are ready when the card shows
+                lastLyricsId = s.id
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { Covers.lyricsFull(app, s) } }
+            }
+        }
         if (c.isPlaying) current?.let { s ->
             Feed.record(app, s)
             if (s.id != lastLoggedId) {
