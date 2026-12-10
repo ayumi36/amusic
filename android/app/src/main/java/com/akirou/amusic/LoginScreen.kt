@@ -62,6 +62,7 @@ fun LoginScreen(
     onTerms: () -> Unit = {},
     onPrivacy: () -> Unit = {},
     onBack: () -> Unit = {},
+    onSkip: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val ctx = LocalContext.current
@@ -98,10 +99,26 @@ fun LoginScreen(
                 blob(Violet, Offset(0.8f * w, h + 0.12f * w), 0.38f * w, 0.32f)
             },
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 8.dp),
-        ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
+        if (onSkip == null) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 8.dp),
+            ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
+        } else {
+            Text(
+                "Skip for now",
+                color = Muted,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 12.dp, top = 12.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(enabled = !loading) { onSkip() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
         Column(
             Modifier
                 .fillMaxSize()
