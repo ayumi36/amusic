@@ -78,6 +78,7 @@ fun Shell(vm: AppVm) {
     var showFavs by rememberSaveable { mutableStateOf(false) }
     var showDevice by rememberSaveable { mutableStateOf(false) }
     var showFollowing by rememberSaveable { mutableStateOf(false) }
+    var playlistId by rememberSaveable { mutableStateOf<String?>(null) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -117,6 +118,7 @@ fun Shell(vm: AppVm) {
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
     BackHandler(enabled = !playerOpen && showDevice) { showDevice = false }
     BackHandler(enabled = !playerOpen && !showLogin && showFollowing && artistName == null) { showFollowing = false }
+    BackHandler(enabled = !playerOpen && !showLogin && playlistId != null) { playlistId = null }
     BackHandler(enabled = !playerOpen && !showLogin && artistName != null) { artistName = null }
     BackHandler(enabled = !playerOpen && !showLogin && artistName == null && moodId != null) { moodId = null }
     BackHandler(enabled = !playerOpen && !showLogin && showHistory) { showHistory = false }
@@ -144,6 +146,7 @@ fun Shell(vm: AppVm) {
                     )
                     artistName != null -> ArtistScreen(vm, artistName.orEmpty()) { artistName = null }
                     showFollowing -> FollowingScreen(onBack = { showFollowing = false }, goArtist = { artistName = it })
+                    playlistId != null -> PlaylistScreen(vm, playlistId.orEmpty()) { playlistId = null }
                     else -> when (tab) {
                         0 -> HomeScreen(
                             vm,
@@ -156,7 +159,13 @@ fun Shell(vm: AppVm) {
                         )
                         1 -> OnlineSearchScreen(vm, goArtist = { artistName = it })
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
-                        else -> PlaceholderScreen("Library", Icons.Rounded.LibraryMusic)
+                        else -> LibraryScreen(
+                            vm,
+                            openMenu = { showMenu = true },
+                            goLiked = { showFavs = true },
+                            goArtist = { artistName = it },
+                            goPlaylist = { playlistId = it },
+                        )
                     }
                 }
                 }
@@ -165,7 +174,7 @@ fun Shell(vm: AppVm) {
             }
             // the profile page is full screen: no mini player, no bottom bar
             if (!showProfile) {
-                BottomNav(tab) { tab = it; showFavs = false; showDevice = false; showFollowing = false; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
+                BottomNav(tab) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
             }
         }
         AnimatedVisibility(
