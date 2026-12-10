@@ -16,6 +16,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -142,6 +147,7 @@ fun SideMenu(
     onProfile: () -> Unit,
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
+    onFollowing: () -> Unit,
     onSwitchAccount: () -> Unit,
     onSettings: () -> Unit,
     onHelp: () -> Unit,
@@ -174,77 +180,206 @@ fun SideMenu(
                 // swallow taps so they do not reach the scrim underneath
                 .clickable(interactionSource = none, indication = null) {},
         ) {
-            // header
-            Row(
+            // profile card
+            Box(
                 Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
                     .fillMaxWidth()
-                    .clickable(interactionSource = none, indication = null, onClick = if (name == null) onLogin else onProfile)
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF3B2F5E), Color(0xFF6B54A8), Color(0xFF9B7FE0))))
+                    .clickable(interactionSource = none, indication = null, onClick = if (name == null) onLogin else onProfile),
             ) {
+                // soft decorative circles
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(colors.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val photo = AccountPref.photo
-                    if (name != null && photo != null) {
-                        AsyncImage(
-                            model = Auth.dpUrl(photo, 160),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(28.dp))
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    name ?: "No Profile",
-                    modifier = Modifier.weight(1f),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    Modifier.align(Alignment.TopEnd).offset(x = 44.dp, y = (-44).dp).size(140.dp)
+                        .clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
                 )
-                if (name == null) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).offset(x = 20.dp, y = 40.dp).size(90.dp)
+                        .clip(CircleShape).background(Color.White.copy(alpha = 0.06f)),
+                )
+                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(68.dp)
+                                .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                .padding(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val photo = AccountPref.photo
+                            if (name != null && photo != null) {
+                                AsyncImage(
+                                    model = Auth.dpUrl(photo, 160),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Person, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                name ?: "No Profile",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                if (name == null) "Sign in to sync your music" else "${Cloud.following.size} following",
+                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(colors.primary)
-                            .clickable(onClick = onLogin)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .background(if (name == null) Color.White else Color.White.copy(alpha = 0.2f))
+                            .clickable(onClick = if (name == null) onLogin else onProfile)
+                            .padding(horizontal = 20.dp, vertical = 9.dp),
                     ) {
-                        Text("Login", color = colors.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (name == null) "Login" else "View profile",
+                            color = if (name == null) Color(0xFF4B3A7C) else Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
-                } else {
-                    Icon(Icons.Rounded.ChevronRight, "Open profile", tint = colors.onSurfaceVariant)
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
-            MenuRow(Icons.Rounded.Download, "Download", onDownloads)
-            MenuRow(Icons.Rounded.History, "History", onHistory)
-            MenuRow(Icons.Rounded.SwitchAccount, "Switch Acc", onSwitchAccount)
-            MenuRow(Icons.Rounded.Settings, "Settings", onSettings)
-            MenuRow(Icons.AutoMirrored.Rounded.HelpOutline, "Help & Feedback", onHelp)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+                SideSection(
+                    "Your music",
+                    listOf(
+                        SideItem(Icons.Rounded.Download, "Download", null, onDownloads),
+                        SideItem(Icons.Rounded.History, "History", null, onHistory),
+                        SideItem(Icons.Rounded.Group, "Following", Cloud.following.size.takeIf { it > 0 }?.toString(), onFollowing),
+                    ),
+                )
+                SideSection("Account", listOf(SideItem(Icons.Rounded.SwitchAccount, "Switch Acc", null, onSwitchAccount)))
+                SideSection(
+                    "App",
+                    listOf(
+                        SideItem(Icons.Rounded.Settings, "Settings", null, onSettings),
+                        SideItem(Icons.AutoMirrored.Rounded.HelpOutline, "Help & Feedback", null, onHelp),
+                    ),
+                )
+            }
         }
     }
 }
 
+private data class SideItem(val icon: ImageVector, val label: String, val badge: String?, val onClick: () -> Unit)
+
+/** A small caption and a rounded group of rows with thin dividers. */
 @Composable
-private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(
+private fun SideSection(title: String, items: List<SideItem>) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        title.uppercase(),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.sp,
+        color = colors.onSurfaceVariant,
+        modifier = Modifier.padding(start = 28.dp, top = 14.dp, bottom = 6.dp),
+    )
+    Column(
         Modifier
+            .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surfaceVariant.copy(alpha = 0.6f)),
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(18.dp))
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        items.forEachIndexed { i, item ->
+            if (i > 0) {
+                Box(
+                    Modifier.padding(start = 64.dp, end = 16.dp).fillMaxWidth().height(1.dp)
+                        .background(colors.onSurface.copy(alpha = 0.07f)),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = item.onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(colors.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(item.icon, null, tint = colors.primary, modifier = Modifier.size(20.dp)) }
+                Spacer(Modifier.width(14.dp))
+                Text(item.label, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                if (item.badge != null) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(colors.primary.copy(alpha = 0.18f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    ) { Text(item.badge, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.primary) }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+/** Artists the user follows (opened from the sidebar). Tap a row for the artist page, tap "Following" to unfollow. */
+@Composable
+fun FollowingScreen(onBack: () -> Unit, goArtist: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val list = Cloud.following.values.reversed()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Text("Following", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        if (list.isEmpty()) {
+            Text(
+                "You are not following anyone yet. Tap Follow on an artist page.",
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(20.dp),
+            )
+        } else {
+            LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
+                itemsIndexed(list, key = { _, a -> a.id }) { _, a ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { goArtist(a.name) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(56.dp).clip(CircleShape).background(colors.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (a.image.isNotBlank()) {
+                                AsyncImage(
+                                    model = a.image,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Person, null, tint = colors.onPrimaryContainer)
+                            }
+                        }
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(a.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Artist", fontSize = 13.sp, color = colors.onSurfaceVariant)
+                        }
+                        OutlinedButton(
+                            onClick = { Cloud.toggleFollow(a) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(34.dp),
+                        ) { Text("Following", fontSize = 13.sp) }
+                    }
+                }
+            }
+        }
     }
 }
 
