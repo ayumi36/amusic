@@ -1,0 +1,341 @@
+package com.akirou.amusic
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+
+@Composable
+private fun ArtSquare(url: String, size: Dp, shape: Shape = RoundedCornerShape(6.dp)) {
+    val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val bmp by produceState<Bitmap?>(null, url) {
+        value = if (url.isBlank()) null else Covers.fromUrl(ctx, url, 240)
+    }
+    Box(Modifier.size(size).clip(shape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+        bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
+/** Playlist picture: 2x2 mosaic of its covers, a single cover, or a note icon when it is empty. */
+@Composable
+private fun PlaylistCover(p: Playlist, size: Dp) {
+    val colors = MaterialTheme.colorScheme
+    val arts = p.tracks.map { it.art }.filter { it.isNotBlank() }.distinct()
+    when {
+        arts.size >= 4 -> Column(Modifier.size(size).clip(RoundedCornerShape(6.dp))) {
+            Row {
+                ArtSquare(arts[0], size / 2, RectangleShape)
+                ArtSquare(arts[1], size / 2, RectangleShape)
+            }
+            Row {
+                ArtSquare(arts[2], size / 2, RectangleShape)
+                ArtSquare(arts[3], size / 2, RectangleShape)
+            }
+        }
+        arts.isNotEmpty() -> ArtSquare(arts[0], size)
+        else -> Box(
+            Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(colors.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.QueueMusic, null, tint = colors.onSurfaceVariant) }
+    }
+}
+
+@Composable
+private fun LibRow(title: String, subtitle: String, onClick: () -> Unit, leading: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading()
+        Column(Modifier.padding(start = 14.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun LibPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) colors.primary else colors.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+    ) {
+        Text(
+            label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (selected) colors.onPrimary else colors.onSurface,
+        )
+    }
+}
+
+/** The Library tab: Liked Songs, your playlists and the artists you follow, in one list. */
+@Composable
+fun LibraryScreen(
+    vm: AppVm,
+    openMenu: () -> Unit,
+    goLiked: () -> Unit,
+    goArtist: (String) -> Unit,
+    goPlaylist: (String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Playlists.load(ctx)
+    var filter by remember { mutableStateOf<String?>(null) } // "playlists" | "artists" | null = everything
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+
+    val likedCount = vm.songs.count { it.id in vm.favs } + vm.favOnline.size
+    val q = query.trim().lowercase()
+    val showLiked = filter != "artists" && (q.isEmpty() || "liked songs".contains(q))
+    val playlists = if (filter == "artists") emptyList() else Playlists.all.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+    val artists = if (filter == "playlists") emptyList() else Cloud.following.values.reversed().filter { q.isEmpty() || it.name.lowercase().contains(q) }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).clickable(onClick = openMenu),
+                contentAlignment = Alignment.Center,
+            ) {
+                val photo = AccountPref.photo
+                if (AccountPref.name != null && photo != null) {
+                    AsyncImage(
+                        model = Auth.dpUrl(photo, 160),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                }
+            }
+            Text(
+                "Your Library",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+            IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "Search library")
+            }
+            IconButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, "New playlist") }
+        }
+        if (searching) {
+            CompactSearchField(query, { query = it }, "Search your library")
+            Spacer(Modifier.height(4.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LibPill("Playlists", filter == "playlists") { filter = if (filter == "playlists") null else "playlists" }
+            LibPill("Artists", filter == "artists") { filter = if (filter == "artists") null else "artists" }
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)) {
+            if (showLiked) {
+                item(key = "liked") {
+                    LibRow("Liked Songs", "Playlist \u2022 $likedCount ${if (likedCount == 1) "song" else "songs"}", goLiked) {
+                        Box(
+                            Modifier.size(56.dp).clip(RoundedCornerShape(6.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5)))),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
+                    }
+                }
+            }
+            items(playlists, key = { "p:" + it.id }) { p ->
+                LibRow(p.name, "Playlist \u2022 ${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}", { goPlaylist(p.id) }) {
+                    PlaylistCover(p, 56.dp)
+                }
+            }
+            items(artists, key = { "a:" + it.id }) { a ->
+                LibRow(a.name, "Artist", { goArtist(a.name) }) {
+                    Box(
+                        Modifier.size(56.dp).clip(CircleShape).background(colors.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (a.image.isNotBlank()) {
+                            AsyncImage(
+                                model = a.image,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Icon(Icons.Rounded.Person, null, tint = colors.onPrimaryContainer)
+                        }
+                    }
+                }
+            }
+            if (!showLiked && playlists.isEmpty() && artists.isEmpty()) {
+                item {
+                    Text(
+                        if (q.isNotEmpty()) "Nothing matches \"$query\"" else "Nothing here yet",
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(20.dp),
+                    )
+                }
+            } else if (filter == null && q.isEmpty() && playlists.isEmpty() && artists.isEmpty()) {
+                item {
+                    Text(
+                        "Tap + to make a playlist. Follow artists from their page and they show up here.",
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    if (creating) {
+        NamePlaylistDialog("New playlist", "", onDismiss = { creating = false }) { name ->
+            val p = Playlists.create(ctx, name)
+            creating = false
+            goPlaylist(p.id)
+        }
+    }
+}
+
+/** One playlist: Play / Shuffle and its songs. Rename or delete from the menu. */
+@Composable
+fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Playlists.load(ctx)
+    var status by remember { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val p = Playlists.all.firstOrNull { it.id == id }
+    LaunchedEffect(p == null) { if (p == null) onBack() }
+    if (p == null) return
+
+    fun play(shuffled: Boolean, start: Int = 0) {
+        if (p.tracks.isEmpty()) return
+        status = ""
+        if (shuffled) vm.playOnlineQueue(p.tracks.shuffled(), 0) { status = it }
+        else vm.playOnlineQueue(p.tracks, start) { status = it }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Spacer(Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
+                    DropdownMenuItem(text = { Text("Delete playlist") }, onClick = { menu = false; deleting = true })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlaylistCover(p, 96.dp)
+            Column(Modifier.padding(start = 16.dp)) {
+                Text(p.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}",
+                    fontSize = 14.sp,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(56.dp).clip(CircleShape).background(colors.primary).clickable { play(false) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = colors.onPrimary, modifier = Modifier.size(32.dp)) }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(colors.surfaceVariant).clickable { play(true) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Shuffle, "Shuffle", tint = colors.onSurface) }
+        }
+        if (status.isNotEmpty()) Text(status, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        if (p.tracks.isEmpty()) {
+            Text(
+                "No songs yet. In Search, tap \u22EE on a song and choose \"Add to playlist\".",
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(20.dp),
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+            itemsIndexed(p.tracks, key = { _, t -> t.key }) { i, t ->
+                TrackRow(
+                    title = t.title,
+                    subtitle = t.subtitle,
+                    onClick = { play(false, i) },
+                    leading = { UrlArt(t.art) },
+                ) {
+                    IconButton(onClick = { Playlists.removeTrack(ctx, p.id, t.key) }) {
+                        Icon(Icons.Rounded.Close, "Remove", tint = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+
+    if (renaming) {
+        NamePlaylistDialog("Rename playlist", p.name, onDismiss = { renaming = false }) { name ->
+            Playlists.rename(ctx, p.id, name)
+            renaming = false
+        }
+    }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("Delete \"${p.name}\"?") },
+            text = { Text("The songs themselves are not deleted.") },
+            confirmButton = { TextButton(onClick = { deleting = false; Playlists.delete(ctx, p.id) }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        )
+    }
+}
