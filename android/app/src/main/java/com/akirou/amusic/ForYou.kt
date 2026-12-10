@@ -42,6 +42,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 
 /** How many times each song was started (device and online), kept on the phone. Drives "Most Played". */
@@ -102,9 +104,10 @@ object PlayCounts {
  * Cached on the phone and rebuilt only when older than 12 hours, so the rows do not change while you use the app.
  */
 object ForYou {
-    private const val NEW_KEY = "foryou_new"
+    private const val NEW_KEY = "foryou_new2" // v2: only songs that are really recent (old cache had old songs in it)
     private const val TASTE_KEY = "foryou_taste"
     private const val TTL_MS = 12L * 60 * 60 * 1000
+    private const val NEW_WINDOW_MS = 120L * 24 * 60 * 60 * 1000 // "new" = published in the last ~4 months
 
     var newReleases by mutableStateOf<List<PluginResult>>(emptyList())
         private set
@@ -130,12 +133,24 @@ object ForYou {
         return out.distinctBy { it.key }
     }
 
+    /** Keeps only songs YouTube says were published recently; songs without a date are dropped. */
+    private suspend fun onlyRecent(list: List<PluginResult>): List<PluginResult> = coroutineScope {
+        val gate = Semaphore(6)
+        val cutoff = System.currentTimeMillis() - NEW_WINDOW_MS
+        list.map { r ->
+            async {
+                val at = gate.withPermit { NewPipeResolver.publishedAt(r.key) }
+                if (at != null && at >= cutoff) r else null
+            }
+        }.awaitAll().filterNotNull()
+    }
+
     suspend fun refresh(ctx: Context) {
         readCache(ctx)
         if (running) return
         val savedAt = ResultCache.read(ctx, NEW_KEY)?.first ?: 0L
         val fresh = System.currentTimeMillis() - savedAt < TTL_MS
-        if (newReleases.isNotEmpty() && taste.isNotEmpty() && fresh) {
+        if (taste.isNotEmpty() && fresh) {
             loading = false
             return
         }
@@ -153,16 +168,17 @@ object ForYou {
         try {
             val (news, tastes) = coroutineScope {
                 val n = artists.take(4).map { a ->
-                    async { runCatching { NewPipeResolver.searchSongs("$a new song 2026").take(4) }.getOrDefault(emptyList()) }
+                    async { runCatching { NewPipeResolver.searchSongs("$a new song 2026").take(8) }.getOrDefault(emptyList()) }
                 }
                 val t = artists.map { a ->
                     async { runCatching { NewPipeResolver.searchSongs("$a best songs").take(5) }.getOrDefault(emptyList()) }
                 }
                 n.awaitAll() to t.awaitAll()
             }
-            val newList = mix(news).take(16)
+            val gotAnything = news.any { it.isNotEmpty() } || tastes.any { it.isNotEmpty() }
+            val newList = onlyRecent(mix(news).take(30)).take(16)
             val tasteList = mix(tastes).filter { r -> newList.none { it.key == r.key } }.take(16)
-            if (newList.isNotEmpty()) {
+            if (gotAnything) { // offline: keep what we have; online but nothing new: remember the empty result for 12 h
                 newReleases = newList
                 ResultCache.write(ctx, NEW_KEY, newList)
             }
@@ -208,7 +224,13 @@ private fun BigCard(song: Song, title: String, subtitle: String, onClick: () -> 
 }
 
 @Composable
-private fun OnlineSongsRow(vm: AppVm, title: String, items: List<PluginResult>, loading: Boolean) {
+private fun OnlineSongsRow(
+    vm: AppVm,
+    title: String,
+    items: List<PluginResult>,
+    loading: Boolean,
+    empty: (@Composable () -> Unit)? = null,
+) {
     var status by remember { mutableStateOf("") }
     Column(Modifier.padding(bottom = 20.dp)) {
         if (items.isNotEmpty()) {
@@ -235,6 +257,9 @@ private fun OnlineSongsRow(vm: AppVm, title: String, items: List<PluginResult>, 
         } else if (loading) {
             RowHeader(title)
             CardRowSkeleton(140.dp)
+        } else if (empty != null) {
+            RowHeader(title)
+            empty()
         }
     }
 }
@@ -243,7 +268,14 @@ private fun OnlineSongsRow(vm: AppVm, title: String, items: List<PluginResult>, 
 fun NewReleasesRow(vm: AppVm) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { ForYou.refresh(ctx) }
-    OnlineSongsRow(vm, "New Releases For You", ForYou.newReleases, ForYou.loading)
+    OnlineSongsRow(vm, "New Releases For You", ForYou.newReleases, ForYou.loading) {
+        EmptyState(
+            EmptyArt.Sparkle,
+            "No new releases yet",
+            "Play songs or follow artists and their latest releases will show up here.",
+            compact = true,
+        )
+    }
 }
 
 @Composable
