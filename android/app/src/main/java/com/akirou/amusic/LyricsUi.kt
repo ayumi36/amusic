@@ -360,6 +360,15 @@ fun LyricsDialog(vm: AppVm, song: Song, lyrics: Lyrics, onClose: () -> Unit) {
         val argb = bg.toArgb()
         SideEffect {
             (view.parent as? DialogWindowProvider)?.window?.let { w ->
+                // the default dialog window background is an inset drawable: it leaves a gap on every side and lets the player show through
+                w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(argb))
+                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                w.setDimAmount(0f)
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    w.attributes = w.attributes.apply {
+                        layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
                 androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
                 w.statusBarColor = argb
                 w.navigationBarColor = argb
