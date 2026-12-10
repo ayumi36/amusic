@@ -180,7 +180,7 @@ fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () ->
         Modifier
             .fillMaxWidth()
             .height(76.dp)
-            .clickable(onClick = onPlay)
+            .rippleClickable(onClick = onPlay)
             .padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -240,7 +240,7 @@ fun OnlineTrackSheet(
         ListItem(
             headlineContent = { Text("Play") },
             leadingContent = { Icon(Icons.Rounded.PlayArrow, null) },
-            modifier = Modifier.clickable { onDismiss(); onPlay() },
+            modifier = Modifier.rippleClickable { onDismiss(); onPlay() },
         )
         ListItem(
             headlineContent = { Text(if (fav) "Remove from Favourites" else "Add to Favourites") },
@@ -251,13 +251,13 @@ fun OnlineTrackSheet(
                     tint = if (fav) colors.primary else LocalContentColor.current,
                 )
             },
-            modifier = Modifier.clickable { vm.toggleFavOnline(YT_PLUGIN, r); onDismiss() },
+            modifier = Modifier.rippleClickable { vm.toggleFavOnline(YT_PLUGIN, r); onDismiss() },
         )
         if (goArtist != null && artist.isNotBlank()) {
             ListItem(
                 headlineContent = { Text("Go to $artist") },
                 leadingContent = { Icon(Icons.Rounded.Person, null) },
-                modifier = Modifier.clickable { onDismiss(); goArtist(artist) },
+                modifier = Modifier.rippleClickable { onDismiss(); goArtist(artist) },
             )
         }
         Spacer(Modifier.navigationBarsPadding().height(16.dp))
