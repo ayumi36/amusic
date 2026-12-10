@@ -350,7 +350,7 @@ fun MoodScreen(vm: AppVm, moodId: String, onBack: () -> Unit, goArtist: (String)
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.35f))
-                            .clickable(onClick = onBack),
+                            .popClickable(onClick = onBack),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White)
