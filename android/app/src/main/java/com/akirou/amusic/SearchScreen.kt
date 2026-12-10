@@ -365,7 +365,16 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
         message = ""
         var failed = ""
         val artistJob = async {
-            if (q.length >= 3 && !q.startsWith("http")) runCatching { NewPipeResolver.searchArtists(q).firstOrNull() }.getOrNull() else null
+            if (q.length < 3 || q.startsWith("http")) return@async null
+            val hit = try {
+                NewPipeResolver.searchArtists(q).firstOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            // only offer an artist that really has songs (otherwise its page just says "No songs found")
+            if (hit != null && ArtistRepo.songs(cleanArtist(hit.name)).isNotEmpty()) hit else null
         }
         val res = active.flatMap { p ->
             try {
