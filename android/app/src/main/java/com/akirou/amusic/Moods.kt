@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Flight
@@ -159,7 +159,7 @@ fun MoodScreen(vm: AppVm, moodId: String, onBack: () -> Unit, goArtist: (String)
                     .background(Brush.verticalGradient(listOf(mood.top, colors.background))),
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.padding(8.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White)
+                    Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White)
                 }
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp)) {
                     Icon(mood.icon, null, tint = Color.White, modifier = Modifier.size(40.dp))
