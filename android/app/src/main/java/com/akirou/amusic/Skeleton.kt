@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -38,13 +39,16 @@ fun Modifier.shimmer(): Modifier {
         animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
         label = "shimmerX",
     )
-    val base = MaterialTheme.colorScheme.primaryContainer
+    // plain neutral grey (not the purple theme container), light sweep on top
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val base = if (dark) Color(0xFF2B2C30) else Color(0xFFE3E4E8)
+    val sweep = if (dark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.6f)
     return this.drawBehind {
         drawRect(base)
         val w = size.width
         drawRect(
             Brush.horizontalGradient(
-                listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent),
+                listOf(Color.Transparent, sweep, Color.Transparent),
                 startX = (p - 0.3f) * w,
                 endX = (p + 0.3f) * w,
             )
