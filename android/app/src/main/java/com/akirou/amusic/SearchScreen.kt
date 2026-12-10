@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -206,7 +207,13 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
             return@LaunchedEffect
         }
         delay(150)
-        SearchState.suggestions = runCatching { fetchSuggestions(q) }.getOrDefault(emptyList())
+        SearchState.suggestions = try {
+            fetchSuggestions(q)
+        } catch (e: CancellationException) {
+            throw e // a newer keystroke replaced this search: not an error
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     // results load while typing too (small pause so we do not search on every single key)
@@ -230,8 +237,12 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
             if (q.length >= 3 && !q.startsWith("http")) runCatching { NewPipeResolver.searchArtists(q).firstOrNull() }.getOrNull() else null
         }
         val res = active.flatMap { p ->
-            runCatching { p.search(q).map { p to it } }.getOrElse {
-                failed = "${p.name}: ${it.javaClass.simpleName} ${it.message.orEmpty().take(150)}"
+            try {
+                p.search(q).map { p to it }
+            } catch (e: CancellationException) {
+                throw e // a newer keystroke replaced this search: not an error
+            } catch (e: Exception) {
+                failed = "${p.name}: ${e.javaClass.simpleName} ${e.message.orEmpty().take(150)}"
                 emptyList()
             }
         }
