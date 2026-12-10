@@ -77,6 +77,7 @@ fun Shell(vm: AppVm) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showFavs by rememberSaveable { mutableStateOf(false) }
     var showDevice by rememberSaveable { mutableStateOf(false) }
+    var showFollowing by rememberSaveable { mutableStateOf(false) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -115,6 +116,7 @@ fun Shell(vm: AppVm) {
     BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && artistName == null && tab != 0) { tab = 0 }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
     BackHandler(enabled = !playerOpen && showDevice) { showDevice = false }
+    BackHandler(enabled = !playerOpen && !showLogin && showFollowing && artistName == null) { showFollowing = false }
     BackHandler(enabled = !playerOpen && !showLogin && artistName != null) { artistName = null }
     BackHandler(enabled = !playerOpen && !showLogin && artistName == null && moodId != null) { moodId = null }
     BackHandler(enabled = !playerOpen && !showLogin && showHistory) { showHistory = false }
@@ -141,6 +143,7 @@ fun Shell(vm: AppVm) {
                         goArtist = { moodId = null; artistName = it },
                     )
                     artistName != null -> ArtistScreen(vm, artistName.orEmpty()) { artistName = null }
+                    showFollowing -> FollowingScreen(onBack = { showFollowing = false }, goArtist = { artistName = it })
                     else -> when (tab) {
                         0 -> HomeScreen(
                             vm,
@@ -162,7 +165,7 @@ fun Shell(vm: AppVm) {
             }
             // the profile page is full screen: no mini player, no bottom bar
             if (!showProfile) {
-                BottomNav(tab) { tab = it; showFavs = false; showDevice = false; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
+                BottomNav(tab) { tab = it; showFavs = false; showDevice = false; showFollowing = false; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
             }
         }
         AnimatedVisibility(
@@ -179,6 +182,7 @@ fun Shell(vm: AppVm) {
             onProfile = { showMenu = false; showProfile = true },
             onDownloads = { showMenu = false; comingSoon(ctx, "Downloads") },
             onHistory = { showMenu = false; showHistory = true },
+            onFollowing = { showMenu = false; showFollowing = true },
             onSwitchAccount = { showMenu = false; showLogin = true },
             onSettings = { showMenu = false; showSettings = true },
             onHelp = { showMenu = false; comingSoon(ctx, "Help & Feedback") },
