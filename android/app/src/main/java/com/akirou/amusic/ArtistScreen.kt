@@ -206,7 +206,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
         }
         // on this phone
         itemsIndexed(deviceSongs, key = { _, s -> "d${s.id}" }) { i, s ->
-            SongRow(s, active = vm.current?.id == s.id) { vm.play(deviceSongs, i) }
+            SongRow(s, active = vm.current?.id == s.id, vm = vm) { vm.play(deviceSongs, i) }
         }
         // the rest of their songs, from YouTube Music
         if (onlineSongs.isNotEmpty()) {
@@ -221,7 +221,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                 }
             }
             itemsIndexed(onlineSongs, key = { _, r -> "o${r.key}" }) { i, r ->
-                SongRow(r.toDisplaySong(name), active = vm.current?.vid == r.key) {
+                SongRow(r.toDisplaySong(name), active = vm.current?.vid == r.key, vm = vm, online = r) {
                     status = ""
                     vm.playOnlineQueue(onlineSongs, i) { status = it }
                 }
