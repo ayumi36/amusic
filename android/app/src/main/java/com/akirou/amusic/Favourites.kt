@@ -113,10 +113,11 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
             Text(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = colors.onSurfaceVariant)
         }
         if (local.isEmpty() && online.isEmpty()) {
-            Text(
-                "No favourites yet. Tap the heart on a song in Search or Now Playing.",
-                Modifier.padding(20.dp),
-                color = colors.onSurfaceVariant,
+            EmptyState(
+                EmptyArt.Heart,
+                "No favourites yet",
+                "Tap the heart on a song in Search or Now Playing and it will show up here.",
+                modifier = Modifier.padding(top = 24.dp),
             )
         }
         LazyColumn(Modifier.fillMaxSize()) {
