@@ -147,7 +147,7 @@ fun Shell(vm: AppVm) {
                             goArtist = { artistName = it },
                             goMood = { moodId = it },
                         )
-                        1 -> OnlineSearchScreen(vm)
+                        1 -> OnlineSearchScreen(vm, goArtist = { artistName = it })
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
                         else -> SongsScreen(vm)
                     }
