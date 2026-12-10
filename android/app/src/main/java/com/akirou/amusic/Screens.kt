@@ -129,7 +129,7 @@ fun Shell(vm: AppVm) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // the artist page draws its picture under the status bar, so it skips the status-bar padding
         // (the profile page keeps a solid status bar, its photo starts below it)
-        Column(Modifier.fillMaxSize().then(if (artistName == null) Modifier.statusBarsPadding() else Modifier)) {
+        Column(Modifier.fillMaxSize().then(if (artistName == null && moodId == null) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.weight(1f)) {
                 Box(Modifier.fillMaxSize()) {
                 when {
@@ -157,7 +157,7 @@ fun Shell(vm: AppVm) {
                             goArtist = { artistName = it },
                             goMood = { moodId = it },
                         )
-                        1 -> OnlineSearchScreen(vm, goArtist = { artistName = it }, openMenu = { showMenu = true })
+                        1 -> OnlineSearchScreen(vm, goArtist = { artistName = it }, openMenu = { showMenu = true }, goMood = { moodId = it })
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
                         else -> LibraryScreen(
                             vm,
