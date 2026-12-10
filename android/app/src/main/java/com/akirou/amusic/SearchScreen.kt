@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -24,19 +25,25 @@ import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,11 +61,65 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Shown when the search box is empty. */
-private val PopularSearches = listOf(
-    "trending songs", "arijit singh", "lofi beats", "taylor swift",
-    "anime openings", "punjabi hits", "gym workout", "bollywood romantic",
+/** A browse card under the popular artists: tap to search [query]. */
+private data class GenreCard(val title: String, val query: String, val color: Color)
+
+private val GenreCards = listOf(
+    GenreCard("Hindi", "bollywood hits", Color(0xFFD81B60)),
+    GenreCard("Punjabi", "punjabi hits", Color(0xFFEF6C00)),
+    GenreCard("Tamil", "tamil hits", Color(0xFF8E24AA)),
+    GenreCard("Telugu", "telugu hits", Color(0xFF00897B)),
+    GenreCard("K-Pop", "kpop hits", Color(0xFF5E35B1)),
+    GenreCard("Anime", "anime openings", Color(0xFF1E88E5)),
+    GenreCard("Lo-fi", "lofi beats", Color(0xFF3949AB)),
+    GenreCard("Hip-Hop", "hip hop hits", Color(0xFF6D4C41)),
+    GenreCard("Pop", "pop hits", Color(0xFFEC407A)),
+    GenreCard("Rock", "rock classics", Color(0xFFC62828)),
+    GenreCard("Workout", "workout music", Color(0xFF2E7D32)),
+    GenreCard("Romance", "romantic songs", Color(0xFFAD1457)),
+    GenreCard("Party", "party songs", Color(0xFFFF8F00)),
+    GenreCard("Chill", "chill vibes", Color(0xFF00838F)),
 )
+
+/** Cover picture for each browse card (first result of its search). Saved on the device, so it is fetched only once. */
+private object CardCovers {
+    private const val KEY = "search_card_covers"
+    val urls = mutableStateMapOf<String, String>()
+    private var loaded = false
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("amusic", Context.MODE_PRIVATE)
+
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        runCatching {
+            val o = JSONObject(prefs(ctx).getString(KEY, "{}"))
+            o.keys().forEach { urls[it] = o.getString(it) }
+        }
+    }
+
+    private fun save(ctx: Context) {
+        val o = JSONObject()
+        urls.forEach { (k, v) -> o.put(k, v) }
+        prefs(ctx).edit().putString(KEY, o.toString()).apply()
+    }
+
+    suspend fun fill(ctx: Context) {
+        for (card in GenreCards) {
+            if (urls[card.title] != null) continue
+            val art = try {
+                NewPipeResolver.searchSongs(card.query).firstOrNull { it.art.isNotBlank() }?.art
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (art != null) {
+                urls[card.title] = art
+                save(ctx)
+            }
+        }
+    }
+}
 
 /** Kept outside the composable so results survive tab switches. */
 private object SearchState {
@@ -166,15 +227,75 @@ private fun SearchHeader(text: String) {
 private fun SuggestionRow(text: String, icon: ImageVector, onClick: () -> Unit, onFill: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = colors.onSurface, modifier = Modifier.padding(end = 20.dp))
-        Text(text, Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, tint = colors.onSurface, modifier = Modifier.padding(end = 18.dp).size(22.dp))
+        Text(text, Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (onFill != null) {
-            IconButton(onClick = onFill) { Icon(Icons.Rounded.NorthWest, "Use", tint = colors.onSurfaceVariant) }
-        } else {
-            Spacer(Modifier.height(48.dp))
+            IconButton(onClick = onFill, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.NorthWest, "Use", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+/** Slim search pill (the stock TextField is always 56dp tall). */
+@Composable
+private fun CompactSearchField(value: String, onChange: (String) -> Unit, onSearch: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(44.dp)
+            .clip(RoundedCornerShape(22.dp)).background(colors.surfaceVariant).padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text("Search songs or paste a Spotify link", color = colors.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onChange("") }, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Rounded.Close, "Clear", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Browse card: colour gradient, title top-left, a tilted cover tucked into the bottom-right corner. */
+@Composable
+private fun GenreTile(card: GenreCard, cover: String, modifier: Modifier, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, cover) {
+        value = if (cover.isBlank()) null else Covers.fromUrl(ctx, cover, 240)
+    }
+    Box(
+        modifier.height(100.dp).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(card.color, lerp(card.color, Color.Black, 0.45f))))
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            card.title,
+            Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 12.dp),
+            color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+        )
+        Box(
+            Modifier.align(Alignment.BottomEnd).offset(x = 14.dp, y = 12.dp).size(76.dp).rotate(24f)
+                .shadow(10.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.12f)),
+        ) {
+            bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         }
     }
 }
@@ -192,9 +313,13 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
     var message by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<Pair<MusicPlugin, PluginResult>?>(null) }
     var recents by remember { mutableStateOf(Recents.load(context)) }
-    val popularArtists by produceState(emptyList<ArtistInfo>()) {
-        value = runCatching { ArtistRepo.trending(context) }.getOrDefault(emptyList())
+    CardCovers.load(context)
+    // shown instantly from the saved copy; refreshed only when it is old
+    val popularArtists by produceState<List<ArtistInfo>>(ArtistRepo.cachedTrending(context)) {
+        val fresh = runCatching { ArtistRepo.trending(context) }.getOrDefault(emptyList())
+        if (fresh.isNotEmpty()) value = fresh
     }
+    LaunchedEffect(Unit) { CardCovers.fill(context) }
 
     val ids = active.map { it.id }.toSet()
     val shown = SearchState.results.filter { it.first.id in ids }
@@ -277,29 +402,8 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Text("Search", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-        TextField(
-            value = SearchState.query,
-            onValueChange = { SearchState.query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(28.dp),
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            trailingIcon = {
-                if (SearchState.query.isNotEmpty()) {
-                    IconButton(onClick = { SearchState.query = "" }) { Icon(Icons.Rounded.Close, "Clear") }
-                }
-            },
-            placeholder = { Text("Search songs or paste a Spotify link") },
-            colors = TextFieldDefaults.colors(
-                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                focusedContainerColor = colors.surfaceVariant,
-                unfocusedContainerColor = colors.surfaceVariant,
-            ),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        )
+        Text("Search", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp))
+        CompactSearchField(SearchState.query, { SearchState.query = it }) { focus.clearFocus() }
         val note = if (active.isEmpty()) "Install a plugin from the Profile tab" else if (typing) message else ""
         if (note.isNotEmpty()) {
             Text(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = colors.onSurfaceVariant)
@@ -337,10 +441,6 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
                         }
                     }
                 }
-                item { SearchHeader("Popular searches") }
-                items(PopularSearches) { s ->
-                    SuggestionRow(s, Icons.Rounded.TrendingUp, onClick = { searchFor(s) })
-                }
                 if (popularArtists.isNotEmpty()) {
                     item { SearchHeader("Popular artists") }
                     item {
@@ -365,6 +465,18 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
                                 }
                             }
                         }
+                    }
+                }
+                item { SearchHeader("Browse all") }
+                items(GenreCards.chunked(2)) { pair ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        pair.forEach { c ->
+                            GenreTile(c, CardCovers.urls[c.title].orEmpty(), Modifier.weight(1f)) { searchFor(c.query) }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             } else {
