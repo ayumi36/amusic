@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Lock
@@ -105,7 +105,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HeroButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+                HeroButton(Icons.Rounded.ChevronLeft, "Back", onBack)
                 Spacer(Modifier.width(12.dp))
                 Text(
                     "Profile",
