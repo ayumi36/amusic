@@ -242,7 +242,12 @@ private fun SuggestionRow(text: String, icon: ImageVector, onClick: () -> Unit, 
 
 /** Slim search pill (the stock TextField is always 56dp tall). */
 @Composable
-private fun CompactSearchField(value: String, onChange: (String) -> Unit, onSearch: () -> Unit) {
+internal fun CompactSearchField(
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String = "Search songs or paste a Spotify link",
+    onSearch: () -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(44.dp)
@@ -252,7 +257,7 @@ private fun CompactSearchField(value: String, onChange: (String) -> Unit, onSear
         Icon(Icons.Rounded.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
         Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
-                Text("Search songs or paste a Spotify link", color = colors.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(placeholder, color = colors.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             BasicTextField(
                 value = value,
