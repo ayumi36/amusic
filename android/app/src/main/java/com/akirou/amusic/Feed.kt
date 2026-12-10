@@ -317,10 +317,11 @@ fun FeedSection(vm: AppVm, goArtist: ((String) -> Unit)? = null) {
                 }
             }
             loading -> TrackRowsSkeleton(4, 76.dp)
-            else -> Text(
-                "Play a few songs to build your feed",
-                Modifier.padding(horizontal = 20.dp),
-                color = colors.onSurfaceVariant,
+            else -> EmptyState(
+                EmptyArt.Sparkle,
+                "Your feed is empty",
+                "Play a few songs and we will build a feed from what you like.",
+                compact = true,
             )
         }
         if (status.isNotEmpty()) {
