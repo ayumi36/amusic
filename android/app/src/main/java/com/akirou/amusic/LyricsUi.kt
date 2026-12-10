@@ -42,6 +42,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -337,7 +341,20 @@ fun LyricsDialog(vm: AppVm, song: Song, lyrics: Lyrics, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val bg = coverMuted(song, 0.21f)
     var menu by remember { mutableStateOf(false) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        // draw under the system bars and paint them with the page colour (no see-through status bar)
+        val view = LocalView.current
+        val argb = bg.toArgb()
+        SideEffect {
+            (view.parent as? DialogWindowProvider)?.window?.let { w ->
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+                w.statusBarColor = argb
+                w.navigationBarColor = argb
+            }
+        }
         Column(Modifier.fillMaxSize().background(bg).statusBarsPadding().navigationBarsPadding()) {
             // header: chevron, title + artist, 3 dots
             Row(
@@ -374,17 +391,27 @@ fun LyricsDialog(vm: AppVm, song: Song, lyrics: Lyrics, onClose: () -> Unit) {
                 }
             }
 
-            LyricsView(
-                lyrics,
-                { vm.positionMs },
-                { vm.seekTo(it) },
-                k,
-                activeTop = 433f,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = k * 41f),
-                userScroll = true,
-                tappable = true,
-            )
-
+            // the lyrics fade into the page colour above the seek bar instead of running into it
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LyricsView(
+                    lyrics,
+                    { vm.positionMs },
+                    { vm.seekTo(it) },
+                    k,
+                    activeTop = 433f,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = k * 41f),
+                    userScroll = true,
+                    tappable = true,
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(k * 170f)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, bg))),
+                )
+            }
+            Spacer(Modifier.height(k * 12f))
             // seek bar + times
             val dur = song.durationMs.coerceAtLeast(1L)
             var drag by remember { mutableStateOf<Float?>(null) }
