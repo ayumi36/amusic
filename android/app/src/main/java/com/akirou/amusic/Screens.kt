@@ -376,7 +376,7 @@ private fun LegacyHome(vm: AppVm, goFavs: () -> Unit, goSongs: () -> Unit) {
                     "See all",
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 14.sp,
-                    modifier = Modifier.clickable { goSongs() },
+                    modifier = Modifier.dimClickable { goSongs() },
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -597,7 +597,7 @@ private fun LegacyNowPlaying(vm: AppVm) {
                 Icon(Icons.Rounded.SkipPrevious, null, tint = white, modifier = Modifier.size(36.dp))
             }
             Box(
-                Modifier.size(68.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable { vm.toggle() },
+                Modifier.size(68.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).popClickable { vm.toggle() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -635,7 +635,7 @@ internal fun QueueList(vm: AppVm) {
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
-                    .clickable { vm.playQueueIndex(i) }
+                    .rippleClickable { vm.playQueueIndex(i) }
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
