@@ -1,14 +1,15 @@
 package com.akirou.amusic
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -34,18 +38,23 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +63,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 /** One lyric line. [timeMs] is 0 for lyrics without timing. */
@@ -64,7 +74,7 @@ data class Lyrics(val lines: List<LyricLine>, val synced: Boolean)
 
 private val CardDark = Color(0xFF16161A)
 
-/** A soft colour taken from the cover, used for the Lyrics gradient and the section pill. */
+/** A soft colour taken from the cover, used for the Lyrics gradient. */
 @Composable
 private fun coverTone(song: Song): Color {
     val ctx = LocalContext.current
@@ -72,58 +82,105 @@ private fun coverTone(song: Song): Color {
     return Color.hsv(hue[0].coerceIn(0f, 360f), hue[1].coerceIn(0.25f, 0.75f), 0.85f)
 }
 
+/** The colour at the very top of the player page (it fades into Charcoal further down). */
+@Composable
+fun coverTopColor(song: Song): Color {
+    val ctx = LocalContext.current
+    val hue by produceState(floatArrayOf(0f, 0f), song.id) { value = coverHue(ctx, song) }
+    val c by animateColorAsState(Color.hsv(hue[0].coerceIn(0f, 360f), hue[1], 0.48f), tween(600), label = "coverTop")
+    return c
+}
+
 // ---------------------------------------------------------------- lyrics
 
-/** Lyrics list. The line being sung is bigger and bright, the others smaller and dim; it scrolls along by itself. */
+/**
+ * One lyric line. Growing/shrinking is a scale on the graphics layer (no re-layout, no re-wrapping),
+ * so it stays smooth. The text is laid out at 78% width so the grown line still fits.
+ */
+@Composable
+private fun LyricRow(text: String, synced: Boolean, state: Int, big: Boolean, onClick: (() -> Unit)?) {
+    // state: 0 = already sung, 1 = being sung, 2 = still to come
+    val scale by animateFloatAsState(if (synced && state == 1) 1.28f else 1f, tween(450, easing = FastOutSlowInEasing), label = "lyricScale")
+    val alpha by animateFloatAsState(
+        when {
+            !synced -> 0.92f
+            state == 1 -> 1f
+            state == 0 -> 0.35f
+            else -> 0.55f
+        },
+        tween(450, easing = FastOutSlowInEasing),
+        label = "lyricAlpha",
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 7.dp),
+    ) {
+        Text(
+            text.ifBlank { "\u266A" },
+            Modifier
+                .fillMaxWidth(if (synced) 0.78f else 1f)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                },
+            color = Color.White,
+            fontSize = if (big) 24.sp else 20.sp,
+            lineHeight = if (big) 31.sp else 26.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+/** Lyrics list. The line being sung grows and brightens, the others stay small and dim; the list glides along by itself. */
 @Composable
 fun LyricsView(
     lyrics: Lyrics,
-    positionMs: Long,
+    position: () -> Long,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     big: Boolean = false,
     userScroll: Boolean = false,
 ) {
     val lines = lyrics.lines
-    val active = if (lyrics.synced) lines.indexOfLast { it.timeMs <= positionMs + 250 } else -1
+    // Only changes when the sung line changes, so the list does not recompose on every position tick.
+    val active by remember(lyrics) {
+        derivedStateOf { if (lyrics.synced) lines.indexOfLast { it.timeMs <= position() + 250 } else -1 }
+    }
     val state = rememberLazyListState()
-    LaunchedEffect(active) { if (active >= 0) state.animateScrollToItem(active) }
-    BoxWithConstraints(modifier) {
-        LazyColumn(
-            state = state,
-            userScrollEnabled = userScroll,
-            contentPadding = PaddingValues(top = if (lyrics.synced) maxHeight * 0.3f else 0.dp, bottom = maxHeight * 0.5f),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            itemsIndexed(lines) { i, line ->
-                val isActive = i == active
-                val size by animateFloatAsState(
-                    if (isActive) (if (big) 30f else 24f) else (if (big) 20f else 17f),
-                    tween(350),
-                    label = "lyricSize",
-                )
-                val alpha by animateFloatAsState(
-                    when {
-                        !lyrics.synced -> 0.92f
-                        isActive -> 1f
-                        i < active -> 0.35f
-                        else -> 0.55f
-                    },
-                    tween(350),
-                    label = "lyricAlpha",
-                )
-                Text(
-                    line.text.ifBlank { "\u266A" },
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = lyrics.synced) { onSeek(line.timeMs) }
-                        .padding(vertical = 6.dp),
-                    color = Color.White.copy(alpha = alpha),
-                    fontSize = size.sp,
-                    lineHeight = (size * 1.28f).sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                )
+    val topPx = with(LocalDensity.current) { (if (big) 110.dp else 30.dp).roundToPx() }
+    LaunchedEffect(lyrics) {
+        snapshotFlow { active }.collectLatest { a ->
+            if (a < 0) return@collectLatest
+            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == a }
+            if (info != null) {
+                state.animateScrollBy((info.offset - topPx).toFloat(), tween(550, easing = FastOutSlowInEasing))
+            } else {
+                state.animateScrollToItem((a - 1).coerceAtLeast(0))
             }
+        }
+    }
+    LazyColumn(
+        state = state,
+        userScrollEnabled = userScroll,
+        contentPadding = PaddingValues(bottom = if (big) 420.dp else 160.dp),
+        modifier = modifier,
+    ) {
+        itemsIndexed(lines) { i, line ->
+            LyricRow(
+                line.text,
+                lyrics.synced,
+                when {
+                    i == active -> 1
+                    i < active -> 0
+                    else -> 2
+                },
+                big,
+                if (lyrics.synced) ({ onSeek(line.timeMs) }) else null,
+            )
         }
     }
 }
@@ -142,7 +199,7 @@ private fun LyricsDialog(vm: AppVm, song: Song, lyrics: Lyrics, onClose: () -> U
                 }
                 LyricsView(
                     lyrics,
-                    vm.positionMs,
+                    { vm.positionMs },
                     { vm.seekTo(it) },
                     Modifier.weight(1f).fillMaxWidth(),
                     big = true,
@@ -155,7 +212,7 @@ private fun LyricsDialog(vm: AppVm, song: Song, lyrics: Lyrics, onClose: () -> U
 
 /** The Lyrics card: gradient from the cover colour, animated lyrics and a "Show more" button for the full-screen view. */
 @Composable
-fun LyricsCard(vm: AppVm, song: Song) {
+fun LyricsCard(vm: AppVm, song: Song, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val tone = coverTone(song)
     var full by remember { mutableStateOf(false) }
@@ -165,7 +222,7 @@ fun LyricsCard(vm: AppVm, song: Song) {
     }
     val (loaded, lyrics) = state
     Column(
-        Modifier
+        modifier
             .padding(horizontal = 24.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
@@ -173,12 +230,12 @@ fun LyricsCard(vm: AppVm, song: Song) {
             .padding(18.dp),
     ) {
         Text("Lyrics", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         when {
             !loaded -> Text("Loading lyrics...", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
             lyrics == null -> Text("No lyrics found for this song", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
             else -> {
-                LyricsView(lyrics, vm.positionMs, { vm.seekTo(it) }, Modifier.fillMaxWidth().height(230.dp))
+                LyricsView(lyrics, { vm.positionMs }, { vm.seekTo(it) }, Modifier.fillMaxWidth().height(210.dp))
                 Spacer(Modifier.height(10.dp))
                 Box(
                     Modifier
@@ -195,7 +252,7 @@ fun LyricsCard(vm: AppVm, song: Song) {
 
 // ---------------------------------------------------------------- artist
 
-/** The artist's picture fading into the card, name, listeners and a Follow button. */
+/** The artist's picture fading into the card, name, monthly listeners, short description and a Follow button. */
 @Composable
 fun PlayerArtistCard(song: Song) {
     val ctx = LocalContext.current
@@ -204,14 +261,18 @@ fun PlayerArtistCard(song: Song) {
     val info by produceState<ArtistInfo?>(ArtistRepo.cached(name), name) {
         value = ArtistRepo.find(ctx, name) ?: value
     }
+    val bio by produceState(ArtistBio.cached(name).orEmpty(), name) {
+        value = withContext(Dispatchers.IO) { ArtistBio.get(ctx, name) }.ifBlank { value }
+    }
     val followed = Cloud.isFollowing(name)
     val image = info?.image.orEmpty()
+    val listeners = info?.subs ?: 0L
     val pill = RoundedCornerShape(50)
     Box(
         Modifier
             .padding(horizontal = 24.dp)
             .fillMaxWidth()
-            .height(240.dp)
+            .height(300.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(CardDark),
     ) {
@@ -223,34 +284,47 @@ fun PlayerArtistCard(song: Song) {
         // the picture fades into the dark card at the bottom
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0.2f to Color.Transparent, 0.72f to Color(0xE616161A), 1f to CardDark),
+                Brush.verticalGradient(0.1f to Color.Transparent, 0.55f to Color(0xE616161A), 0.75f to CardDark, 1f to CardDark),
             ),
         )
-        Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(12.dp))
-            Box(
-                Modifier
-                    .height(38.dp)
-                    .clip(pill)
-                    .then(
-                        if (followed) Modifier.border(1.5.dp, Color.White, pill)
-                        else Modifier.background(Color.White)
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (listeners > 0L) {
+                        Text("${fmtCount(listeners)} monthly listeners", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    Modifier
+                        .height(38.dp)
+                        .clip(pill)
+                        .then(
+                            if (followed) Modifier.border(1.5.dp, Color.White, pill)
+                            else Modifier.background(Color.White)
+                        )
+                        .clickable { Cloud.toggleFollow(info ?: ArtistInfo(name)) }
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (followed) "Following" else "Follow",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (followed) Color.White else Charcoal,
                     )
-                    .clickable { Cloud.toggleFollow(info ?: ArtistInfo(name)) }
-                    .padding(horizontal = 18.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+                }
+            }
+            if (bio.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    if (followed) "Following" else "Follow",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (followed) Color.White else Charcoal,
+                    bio,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -302,7 +376,7 @@ fun MoreFromArtist(vm: AppVm, song: Song) {
 
 // ---------------------------------------------------------------- similar songs
 
-/** "Songs you might like": songs related to the one that is playing, as rows with a heart and a 3-dots menu. */
+/** "Songs you might like": related songs, 4 rows per page, swipe sideways for the next 4. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SimilarSongs(vm: AppVm, song: Song) {
@@ -313,7 +387,7 @@ fun SimilarSongs(vm: AppVm, song: Song) {
             val seed = song.vid.ifEmpty {
                 NewPipeResolver.searchSongs(Covers.cleanQuery(song)).firstOrNull()?.key.orEmpty()
             }
-            if (seed.isEmpty()) emptyList() else NewPipeResolver.related(seed).filter { it.key != seed }.take(10)
+            if (seed.isEmpty()) emptyList() else NewPipeResolver.related(seed).filter { it.key != seed }.take(12)
         }.getOrDefault(emptyList())
     }
     val list = items
@@ -330,8 +404,34 @@ fun SimilarSongs(vm: AppVm, song: Song) {
         if (list == null) {
             TrackRowsSkeleton(4, 76.dp)
         } else {
-            list.forEachIndexed { i, r ->
-                OnlineTrackRow(vm, r, onPlay = { vm.playOnlineQueue(list, i) }, onMore = { sheet = r })
+            val pages = list.chunked(4)
+            val pager = rememberPagerState { pages.size }
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.fillMaxWidth().height(76.dp * 4),
+                verticalAlignment = Alignment.Top,
+            ) { p ->
+                Column(Modifier.fillMaxWidth()) {
+                    pages[p].forEachIndexed { i, r ->
+                        OnlineTrackRow(vm, r, onPlay = { vm.playOnlineQueue(list, p * 4 + i) }, onMore = { sheet = r })
+                    }
+                }
+            }
+            if (pages.size > 1) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    repeat(pages.size) { d ->
+                        Box(
+                            Modifier
+                                .padding(horizontal = 3.dp)
+                                .size(if (d == pager.currentPage) 8.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = if (d == pager.currentPage) 0.95f else 0.35f)),
+                        )
+                    }
+                }
             }
         }
     }
