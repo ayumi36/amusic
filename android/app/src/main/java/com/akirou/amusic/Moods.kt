@@ -190,10 +190,11 @@ fun MoodScreen(vm: AppVm, moodId: String, onBack: () -> Unit, goArtist: (String)
             item { TrackRowsSkeleton(7, 72.dp) }
         } else if (songs.isEmpty()) {
             item {
-                Text(
-                    "Could not load songs. Check your connection and try again.",
-                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    color = colors.onSurfaceVariant,
+                EmptyState(
+                    EmptyArt.Music,
+                    "Could not load songs",
+                    "Check your connection and try again.",
+                    compact = true,
                 )
             }
         }
