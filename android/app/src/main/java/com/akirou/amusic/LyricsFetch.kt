@@ -44,12 +44,25 @@ private fun fetchSearch(q: String): JSONArray {
     }
 }
 
+/** Lyrics already loaded in this session (so the lyrics card opens with no wait). */
+private val lyricsMem = java.util.concurrent.ConcurrentHashMap<Long, Lyrics>()
+
+/** The lyrics of [song] if they were already loaded, otherwise null. Instant, safe on the main thread. */
+fun Covers.cachedLyrics(song: Song): Lyrics? = lyricsMem[song.id]
+
 /**
- * Lyrics for [song] from LRCLIB, cached on disk. Prefers time-synced (LRC) lyrics, falls back to plain text.
+ * Lyrics for [song] from LRCLIB, cached in memory and on disk. Prefers time-synced (LRC) lyrics, falls back to plain text.
  * Returns null when nothing was found (or the network failed, in which case nothing is cached).
  * Call from a background thread.
  */
 fun Covers.lyricsFull(ctx: Context, song: Song): Lyrics? {
+    lyricsMem[song.id]?.let { return it }
+    val found = lyricsFullFromDisk(ctx, song)
+    if (found != null) lyricsMem[song.id] = found
+    return found
+}
+
+private fun Covers.lyricsFullFromDisk(ctx: Context, song: Song): Lyrics? {
     val dir = File(ctx.cacheDir, "lyrics2").apply { mkdirs() }
     val synced = File(dir, "${song.id}.lrc")
     val plain = File(dir, "${song.id}.txt")
