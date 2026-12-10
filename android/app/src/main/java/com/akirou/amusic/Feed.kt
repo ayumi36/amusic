@@ -25,6 +25,8 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -224,6 +226,7 @@ fun OnlineTrackSheet(
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     goArtist: ((String) -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val fav = vm.isFavOnline(YT_PLUGIN, r.key)
@@ -252,6 +255,127 @@ fun OnlineTrackSheet(
                 )
             },
             modifier = Modifier.rippleClickable { vm.toggleFavOnline(YT_PLUGIN, r); onDismiss() },
+        )
+        if (goArtist != null && artist.isNotBlank()) {
+            ListItem(
+                headlineContent = { Text("Go to $artist") },
+                leadingContent = { Icon(Icons.Rounded.Person, null) },
+                modifier = Modifier.rippleClickable { onDismiss(); goArtist(artist) },
+            )
+        }
+        if (onRemove != null) {
+            ListItem(
+                headlineContent = { Text("Remove from playlist") },
+                leadingContent = { Icon(Icons.Rounded.Delete, null) },
+                modifier = Modifier.rippleClickable { onDismiss(); onRemove() },
+            )
+        }
+        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+    }
+}
+
+/** Heart + 3-dots for an online song row (leave the heart out when the row already has its own). */
+@Composable
+fun OnlineSongActions(
+    vm: AppVm,
+    r: PluginResult,
+    onPlay: () -> Unit,
+    goArtist: ((String) -> Unit)? = null,
+    pluginId: String = YT_PLUGIN,
+    heart: Boolean = true,
+    onRemove: (() -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    var sheet by remember { mutableStateOf(false) }
+    val fav = vm.isFavOnline(pluginId, r.key)
+    if (heart) {
+        IconButton(onClick = { vm.toggleFavOnline(pluginId, r) }) {
+            Icon(
+                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (fav) "Remove from Favourites" else "Add to Favourites",
+                tint = if (fav) colors.primary else colors.onSurfaceVariant,
+            )
+        }
+    }
+    IconButton(onClick = { sheet = true }) {
+        Icon(Icons.Rounded.MoreVert, "More", tint = colors.onSurfaceVariant)
+    }
+    if (sheet) OnlineTrackSheet(vm, r, { sheet = false }, onPlay, goArtist, onRemove)
+}
+
+/** Heart + 3-dots for a song that is on the phone. */
+@Composable
+fun LocalSongActions(
+    vm: AppVm,
+    song: Song,
+    onPlay: () -> Unit,
+    goArtist: ((String) -> Unit)? = null,
+    heart: Boolean = true,
+) {
+    val colors = MaterialTheme.colorScheme
+    var sheet by remember { mutableStateOf(false) }
+    val fav = song.id in vm.favs
+    if (heart) {
+        IconButton(onClick = { vm.toggleFav(song.id) }) {
+            Icon(
+                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (fav) "Remove from Favourites" else "Add to Favourites",
+                tint = if (fav) colors.primary else colors.onSurfaceVariant,
+            )
+        }
+    }
+    IconButton(onClick = { sheet = true }) {
+        Icon(Icons.Rounded.MoreVert, "More", tint = colors.onSurfaceVariant)
+    }
+    if (sheet) LocalSongSheet(vm, song, { sheet = false }, onPlay, goArtist)
+}
+
+/** The 3-dots menu of a song on the phone: play, favourite, share, go to artist. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LocalSongSheet(
+    vm: AppVm,
+    song: Song,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    goArtist: ((String) -> Unit)? = null,
+) {
+    val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val fav = song.id in vm.favs
+    val artist = cleanArtist(song.artist)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        ListItem(
+            headlineContent = { Text(song.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(artist, maxLines = 1) },
+            leadingContent = { Artwork(song, Modifier.size(52.dp), 12.dp, 160) },
+        )
+        Spacer(Modifier.height(8.dp))
+        ListItem(
+            headlineContent = { Text("Play") },
+            leadingContent = { Icon(Icons.Rounded.PlayArrow, null) },
+            modifier = Modifier.rippleClickable { onDismiss(); onPlay() },
+        )
+        ListItem(
+            headlineContent = { Text(if (fav) "Remove from Favourites" else "Add to Favourites") },
+            leadingContent = {
+                Icon(
+                    if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    null,
+                    tint = if (fav) colors.primary else LocalContentColor.current,
+                )
+            },
+            modifier = Modifier.rippleClickable { vm.toggleFav(song.id); onDismiss() },
+        )
+        ListItem(
+            headlineContent = { Text("Share") },
+            leadingContent = { Icon(Icons.Rounded.Share, null) },
+            modifier = Modifier.rippleClickable {
+                onDismiss()
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, "${song.title} - ${song.artist}")
+                ctx.startActivity(android.content.Intent.createChooser(send, "Share song"))
+            },
         )
         if (goArtist != null && artist.isNotBlank()) {
             ListItem(
