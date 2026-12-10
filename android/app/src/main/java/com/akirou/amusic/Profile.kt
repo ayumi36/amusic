@@ -30,6 +30,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.outlined.Download as OutlinedDownload
+import androidx.compose.material.icons.outlined.Group as OutlinedGroup
+import androidx.compose.material.icons.outlined.History as OutlinedHistory
+import androidx.compose.material.icons.outlined.Settings as OutlinedSettings
+import androidx.compose.material.icons.outlined.SwitchAccount as OutlinedSwitchAccount
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline as OutlinedHelp
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.History
@@ -198,7 +204,7 @@ fun SideMenu(
                     Modifier.align(Alignment.BottomEnd).offset(x = 20.dp, y = 40.dp).size(90.dp)
                         .clip(CircleShape).background(Color.White.copy(alpha = 0.06f)),
                 )
-                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
@@ -237,21 +243,7 @@ fun SideMenu(
                                 color = Color.White.copy(alpha = 0.8f),
                             )
                         }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (name == null) Color.White else Color.White.copy(alpha = 0.2f))
-                            .clickable(onClick = if (name == null) onLogin else onProfile)
-                            .padding(horizontal = 20.dp, vertical = 9.dp),
-                    ) {
-                        Text(
-                            if (name == null) "Login" else "View profile",
-                            color = if (name == null) Color(0xFF4B3A7C) else Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Icon(Icons.Rounded.ChevronRight, null, tint = Color.White, modifier = Modifier.size(26.dp))
                     }
                 }
             }
@@ -260,9 +252,9 @@ fun SideMenu(
                 SideSection(
                     "Your music",
                     listOf(
-                        SideItem(Icons.Rounded.Download, "Download", null, onDownloads),
-                        SideItem(Icons.Rounded.History, "History", null, onHistory),
-                        SideItem(Icons.Rounded.Group, "Following", Cloud.following.size.takeIf { it > 0 }?.toString(), onFollowing),
+                        SideItem(Icons.Outlined.OutlinedDownloadPlaceholder, "Download", onDownloads),
+                        SideItem(Icons.Outlined.OutlinedHistoryPlaceholder, "History", onHistory),
+                        SideItem(Icons.Outlined.OutlinedGroupPlaceholder, "Following", onFollowing),
                     ),
                 )
                 SideSection("Account", listOf(SideItem(Icons.Rounded.SwitchAccount, "Switch Acc", null, onSwitchAccount)))
