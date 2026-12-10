@@ -394,7 +394,9 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
     )
     val wobble = remember { Animatable(1f) }
     val fieldStart by animateDpAsState(if (fullscreen) 0.dp else 16.dp, label = "fieldStart")
+    var firstRun by remember { mutableStateOf(true) }
     LaunchedEffect(fullscreen) {
+        if (firstRun) { firstRun = false; return@LaunchedEffect } // no wobble just for opening the tab
         wobble.snapTo(0.94f)
         wobble.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
     }
