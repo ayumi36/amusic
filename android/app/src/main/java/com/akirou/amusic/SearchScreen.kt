@@ -393,7 +393,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
         label = "searchHeader",
     )
     val wobble = remember { Animatable(1f) }
-    val fieldStart by animateDpAsState(if (fullscreen) 0.dp else 16.dp, label = "fieldStart")
+    val fieldStart by animateDpAsState(if (fullscreen) 8.dp else 16.dp, label = "fieldStart")
     var firstRun by remember { mutableStateOf(true) }
     LaunchedEffect(fullscreen) {
         if (firstRun) { firstRun = false; return@LaunchedEffect } // no wobble just for opening the tab
@@ -527,10 +527,11 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(visible = fullscreen) {
-                IconButton(
-                    onClick = { focus.clearFocus(); SearchState.query = "" },
-                    modifier = Modifier.padding(start = 4.dp).size(40.dp),
-                ) { Icon(Icons.Rounded.ChevronLeft, "Back") }
+                Box(
+                    Modifier.padding(start = 8.dp).size(40.dp).clip(CircleShape).background(colors.surfaceVariant)
+                        .clickable { focus.clearFocus(); SearchState.query = "" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = colors.onSurface) }
             }
             Box(Modifier.weight(1f).graphicsLayer { scaleX = wobble.value; scaleY = wobble.value }) {
                 CompactSearchField(
