@@ -543,7 +543,14 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
             }
         }
         val note = if (active.isEmpty()) "Install a plugin from the Profile tab" else if (typing) message else ""
-        if (note.isNotEmpty()) {
+        if (note == "No results") {
+            EmptyState(
+                EmptyArt.Search,
+                "No results",
+                "Nothing found for \"${SearchState.query.trim()}\". Check the spelling or try something else.",
+                compact = true,
+            )
+        } else if (note.isNotEmpty()) {
             Text(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = colors.onSurfaceVariant)
         }
         LazyColumn(
