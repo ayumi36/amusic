@@ -1,5 +1,6 @@
 package com.akirou.amusic
 
+import android.content.Intent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -13,6 +14,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Article
@@ -31,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 
 /** Seek bar: track and thumb share one canvas so the thumb always sits on the end of the fill.
@@ -73,11 +77,14 @@ private fun SeekBar(progress: Float, u: Dp, onChange: (Float) -> Unit, onFinish:
 fun NowPlayingScreen(vm: AppVm) {
     val song = vm.current ?: return
     val ctx = LocalContext.current
-    var panel by remember { mutableStateOf("") }
+    var queue by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val white = Color.White
     val dim = white.copy(alpha = 0.7f)
 
+    // The whole page sits on a dark gradient, so everything below uses light colours.
+    MaterialTheme(colorScheme = darkColorScheme(primary = Color.White), typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
     BoxWithConstraints(Modifier.fillMaxSize().background(coverBrush(song)).navigationBarsPadding()) {
         val u: Dp = maxWidth / 621f
         val v: Dp = minOf(u, maxHeight / 1390f)
@@ -110,7 +117,7 @@ fun NowPlayingScreen(vm: AppVm) {
             }
         }
 
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(v * 67f))
             Box(Modifier.fillMaxWidth().height(v * 64f)) {
                 At(62f, 80f) { Tap(Icons.Rounded.ArrowBackIosNew, 30f) { vm.showPlayer = false } }
@@ -122,12 +129,7 @@ fun NowPlayingScreen(vm: AppVm) {
             }
             Spacer(Modifier.height(v * 45f))
             Box(Modifier.fillMaxWidth().height(v * 497f), contentAlignment = Alignment.Center) {
-                val box = Modifier.width(u * 521f).fillMaxHeight()
-                when (panel) {
-                    "queue" -> Box(box) { QueueList(vm) }
-                    "lyrics" -> Box(box) { LyricsPanel(song) }
-                    else -> Artwork(song, box, u * 24f, 800)
-                }
+                Artwork(song, Modifier.width(u * 521f).fillMaxHeight(), u * 24f, 800)
             }
             Spacer(Modifier.height(v * 53f))
             Row(
@@ -180,13 +182,38 @@ fun NowPlayingScreen(vm: AppVm) {
                     Tap(icon, 52f, if (vm.repeat != Player.REPEAT_MODE_OFF) white else dim) { vm.cycleRepeat() }
                 }
             }
-            Spacer(Modifier.height(v * 103f))
-            Box(Modifier.fillMaxWidth().height(v * 100f)) {
-                Action(85f, Icons.Outlined.Article, "Lyrics") { panel = if (panel == "lyrics") "" else "lyrics" }
-                Action(233f, Icons.Rounded.QueueMusic, "Queue") { panel = if (panel == "queue") "" else "queue" }
-                Action(385f, Icons.Outlined.DownloadForOffline, "Download") { downloadSong(ctx, song) }
-                Action(536f, Icons.Rounded.MoreHoriz, "More") { menu = true }
+            Spacer(Modifier.height(v * 40f))
+            // Only Queue (bottom sheet) and Share; Download moved to the 3-dots menu.
+            Box(Modifier.fillMaxWidth().height(v * 90f)) {
+                At(76f, 80f) { Tap(Icons.Rounded.QueueMusic, 52f, dim) { queue = true } }
+                At(545f, 80f) { Tap(Icons.Rounded.Share, 46f, dim) { shareSong(ctx, song) } }
             }
+            Spacer(Modifier.height(v * 30f))
+            LyricsCard(vm, song)
+            Spacer(Modifier.height(20.dp))
+            PlayerArtistCard(song)
+            MoreFromArtist(vm, song)
+            SimilarSongs(vm, song)
+            Spacer(Modifier.height(48.dp))
         }
+        if (queue) QueueSheet(vm) { queue = false }
+    }
+    }
+    }
+}
+
+private fun shareSong(ctx: android.content.Context, song: Song) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, "${song.title} - ${cleanArtist(song.artist)}")
+    ctx.startActivity(Intent.createChooser(send, "Share song"))
+}
+
+/** The queue as a bottom sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueSheet(vm: AppVm, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF16161A), contentColor = Color.White) {
+        Text("Queue", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().height(480.dp).padding(horizontal = 12.dp)) { QueueList(vm) }
     }
 }
