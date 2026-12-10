@@ -8,7 +8,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import coil.compose.AsyncImage
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -246,6 +260,7 @@ internal fun CompactSearchField(
     value: String,
     onChange: (String) -> Unit,
     placeholder: String = "Search songs or paste a Spotify link",
+    onFocusChange: (Boolean) -> Unit = {},
     onSearch: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -267,7 +282,7 @@ internal fun CompactSearchField(
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
             )
         }
         if (value.isNotEmpty()) {
@@ -305,9 +320,46 @@ private fun GenreTile(card: GenreCard, cover: String, modifier: Modifier, onClic
     }
 }
 
+/** "Recent" list (songs played from Search) with a Clear all button. */
+private fun LazyListScope.recentSection(
+    recents: List<Pair<String, PluginResult>>,
+    loadingKey: String?,
+    colors: ColorScheme,
+    onOpen: (MusicPlugin, PluginResult) -> Unit,
+    onRemove: (String, String) -> Unit,
+    onClear: () -> Unit,
+) {
+    if (recents.isEmpty()) return
+    item {
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SearchHeader("Recent") }
+            TextButton(onClick = onClear) { Text("Clear all") }
+        }
+    }
+    items(recents, key = { it.first + it.second.key }) { (pid, r) ->
+        val plugin = Plugins.all.firstOrNull { it.id == pid }
+        if (plugin != null) {
+            TrackRow(
+                title = r.title,
+                subtitle = subtitleOf(plugin, r),
+                onClick = { onOpen(plugin, r) },
+                leading = { UrlArt(r.art) },
+            ) {
+                if (loadingKey == plugin.id + r.key) {
+                    CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
+                } else {
+                    IconButton(onClick = { onRemove(pid, r.key) }) {
+                        Icon(Icons.Rounded.Close, "Remove", tint = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
+fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () -> Unit = {}) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -318,6 +370,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
     var message by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<Pair<MusicPlugin, PluginResult>?>(null) }
     var recents by remember { mutableStateOf(Recents.load(context)) }
+    var focused by remember { mutableStateOf(false) }
     CardCovers.load(context)
     // shown instantly from the saved copy; refreshed only when it is old
     val popularArtists by produceState<List<ArtistInfo>>(ArtistRepo.cachedTrending(context)) {
@@ -329,6 +382,24 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
     val ids = active.map { it.id }.toSet()
     val shown = SearchState.results.filter { it.first.id in ids }
     val typing = SearchState.query.isNotBlank()
+
+    // tapping the field (or typing) takes Search full screen: the title row folds away with a bouncy spring
+    val fullscreen = focused || typing
+    val hide by animateFloatAsState(
+        if (fullscreen) 1f else 0f,
+        spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
+        label = "searchHeader",
+    )
+    val wobble = remember { Animatable(1f) }
+    LaunchedEffect(fullscreen) {
+        wobble.snapTo(0.94f)
+        wobble.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+    }
+    val popularTop = remember(popularArtists) {
+        popularArtists.take(5).map { cleanArtist(it.name) }
+            .ifEmpty { listOf("Arijit Singh", "Pritam", "Diljit Dosanjh", "The Weeknd", "Taylor Swift") }
+    }
+    BackHandler(enabled = fullscreen) { focus.clearFocus(); SearchState.query = "" }
 
     // suggestions appear almost instantly while typing
     LaunchedEffect(SearchState.query) {
@@ -416,8 +487,54 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Text("Search", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp))
-        CompactSearchField(SearchState.query, { SearchState.query = it }) { focus.clearFocus() }
+        Box(
+            Modifier.fillMaxWidth()
+                .layout { m, c ->
+                    val p = m.measure(c)
+                    val h = (p.height * (1f - hide.coerceAtLeast(-0.25f))).toInt().coerceAtLeast(0)
+                    layout(p.width, h) { p.placeRelative(0, h - p.height) }
+                }
+                .clipToBounds()
+                .graphicsLayer { alpha = (1f - hide).coerceIn(0f, 1f) },
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Search", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).clickable(onClick = openMenu),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val photo = AccountPref.photo
+                    if (AccountPref.name != null && photo != null) {
+                        AsyncImage(
+                            model = Auth.dpUrl(photo, 160),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(visible = fullscreen) {
+                IconButton(
+                    onClick = { focus.clearFocus(); SearchState.query = "" },
+                    modifier = Modifier.padding(start = 4.dp),
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            }
+            Box(Modifier.weight(1f).graphicsLayer { scaleX = wobble.value; scaleY = wobble.value }) {
+                CompactSearchField(
+                    SearchState.query,
+                    { SearchState.query = it },
+                    onFocusChange = { focused = it },
+                ) { focus.clearFocus() }
+            }
+        }
         val note = if (active.isEmpty()) "Install a plugin from the Profile tab" else if (typing) message else ""
         if (note.isNotEmpty()) {
             Text(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = colors.onSurfaceVariant)
@@ -426,35 +543,26 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
         ) {
-            if (!typing) {
-                // ---- nothing typed yet: recent plays, popular searches, popular artists ----
-                if (recents.isNotEmpty()) {
-                    item {
-                        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { SearchHeader("Recent") }
-                            TextButton(onClick = { Recents.clear(context); recents = emptyList() }) { Text("Clear all") }
-                        }
-                    }
-                    items(recents, key = { it.first + it.second.key }) { (pid, r) ->
-                        val plugin = Plugins.all.firstOrNull { it.id == pid }
-                        if (plugin != null) {
-                            TrackRow(
-                                title = r.title,
-                                subtitle = subtitleOf(plugin, r),
-                                onClick = { open(plugin, r) },
-                                leading = { UrlArt(r.art) },
-                            ) {
-                                if (loadingKey == plugin.id + r.key) {
-                                    CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
-                                } else {
-                                    IconButton(onClick = { recents = Recents.remove(context, pid, r.key) }) {
-                                        Icon(Icons.Rounded.Close, "Remove", tint = colors.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
+            if (!typing && focused) {
+                // ---- field tapped, nothing typed: top 5 popular, then recent plays ----
+                item { SearchHeader("Popular") }
+                items(popularTop, key = { "pop:" + it }) { s ->
+                    SuggestionRow(s, Icons.Rounded.TrendingUp, onClick = { searchFor(s) })
                 }
+                recentSection(
+                    recents, loadingKey, colors,
+                    onOpen = { p, r -> open(p, r) },
+                    onRemove = { pid, key -> recents = Recents.remove(context, pid, key) },
+                    onClear = { Recents.clear(context); recents = emptyList() },
+                )
+            } else if (!typing) {
+                // ---- nothing typed yet: recent plays, popular searches, popular artists ----
+                recentSection(
+                    recents, loadingKey, colors,
+                    onOpen = { p, r -> open(p, r) },
+                    onRemove = { pid, key -> recents = Recents.remove(context, pid, key) },
+                    onClear = { Recents.clear(context); recents = emptyList() },
+                )
                 if (popularArtists.isNotEmpty()) {
                     item { SearchHeader("Popular artists") }
                     item {
