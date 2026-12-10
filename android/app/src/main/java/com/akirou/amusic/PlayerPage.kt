@@ -206,7 +206,6 @@ fun PlayerArtistCard(song: Song) {
     }
     val followed = Cloud.isFollowing(name)
     val image = info?.image.orEmpty()
-    val subs = info?.subs ?: 0L
     val pill = RoundedCornerShape(50)
     Box(
         Modifier
@@ -233,9 +232,6 @@ fun PlayerArtistCard(song: Song) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subs > 0L) {
-                    Text("${fmtCount(subs)} monthly listeners", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                }
             }
             Spacer(Modifier.width(12.dp))
             Box(
@@ -310,7 +306,6 @@ fun MoreFromArtist(vm: AppVm, song: Song) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SimilarSongs(vm: AppVm, song: Song) {
-    val tone = coverTone(song)
     var sheet by remember { mutableStateOf<PluginResult?>(null) }
     val items by produceState<List<PluginResult>?>(null, song.id) {
         value = null
@@ -324,13 +319,13 @@ fun SimilarSongs(vm: AppVm, song: Song) {
     val list = items
     if (list != null && list.isEmpty()) return
     Column(Modifier.padding(top = 24.dp)) {
-        Box(
-            Modifier
-                .padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(tone.copy(alpha = 0.45f))
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-        ) { Text("Songs you might like", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        Text(
+            "Songs you might like",
+            Modifier.padding(horizontal = 24.dp),
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
         Spacer(Modifier.height(8.dp))
         if (list == null) {
             TrackRowsSkeleton(4, 76.dp)
