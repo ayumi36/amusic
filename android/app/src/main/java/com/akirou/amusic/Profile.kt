@@ -311,16 +311,16 @@ private fun SideSection(title: String, items: List<SideItem>) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(colors.primary.copy(alpha = 0.14f)),
+                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(colors.onSurface.copy(alpha = 0.08f)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(item.icon, null, tint = colors.primary, modifier = Modifier.size(20.dp)) }
+                ) { Icon(item.icon, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
                 Spacer(Modifier.width(14.dp))
                 Text(item.label, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 if (item.badge != null) {
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(colors.primary.copy(alpha = 0.18f))
+                        Modifier.clip(RoundedCornerShape(50)).background(colors.onSurface.copy(alpha = 0.10f))
                             .padding(horizontal = 10.dp, vertical = 3.dp),
-                    ) { Text(item.badge, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.primary) }
+                    ) { Text(item.badge, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant) }
                     Spacer(Modifier.width(6.dp))
                 }
                 Icon(Icons.Rounded.ChevronRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
