@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -131,7 +131,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                         .background(Color.Black.copy(alpha = 0.4f))
                         .clickable(onClick = onBack),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }
+                ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp)) {
                     Text(name, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(subtitle, fontSize = 14.sp, color = colors.onSurfaceVariant)
