@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         ThemePref.load(applicationContext)
         AccountPref.load(applicationContext)
         Cloud.init(applicationContext)
+        OnboardingPref.load(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
             AmusicTheme(dark) {
                 val vm: AppVm = viewModel()
                 var showSplash by rememberSaveable { mutableStateOf(true) }
-                val playerOpen = vm.showPlayer || showSplash
+                val playerOpen = vm.showPlayer || showSplash || OnboardingPref.active
                 // Light status bar icons on dark backgrounds (player / dark theme), dark icons otherwise.
                 LaunchedEffect(playerOpen, dark) {
                     val style = if (playerOpen || dark) {
@@ -109,11 +110,14 @@ fun AppRoot(vm: AppVm) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         granted = res[audioPerm] == true
     }
-    LaunchedEffect(granted) {
-        if (granted) vm.load() else launcher.launch(perms)
+    val onboarding = OnboardingPref.active
+    LaunchedEffect(granted, onboarding) {
+        if (granted) vm.load() else if (!onboarding) launcher.launch(perms)
     }
 
-    if (granted) {
+    if (onboarding) {
+        OnboardingFlow()
+    } else if (granted) {
         Shell(vm)
     } else {
         PermissionScreen(
