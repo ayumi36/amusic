@@ -18,11 +18,13 @@ import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Paint
@@ -41,11 +43,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /*
- * Touch feedback without the Material ripple. Three kinds, each for a different kind of control:
+ * Touch feedback, four kinds, each for a different kind of control:
  *
- *   PressScale  cards, tiles, covers, pills: shrinks a little while held and bounces back (the app default)
- *   PressDim    plain list rows / text links: fades while held
- *   PressPop    icon buttons and play buttons: shrinks more, bounces, plus a light haptic tick on release
+ *   PressScale   cards, tiles, covers, pills: shrinks a little while held and bounces back (the app default)
+ *   PressDim     text links / lyric lines: fades while held
+ *   PressPop     icon buttons and play buttons: shrinks more, bounces, plus a light haptic tick on release
+ *   PressRipple  list rows, menu items, wide tiles, tabs: the Material ripple, bounded to the (clipped) shape
+ *
+ * Use the rippleClickable / dimClickable / popClickable helpers below; a plain clickable gets PressScale.
  */
 
 private enum class Kind { Scale, Dim, Pop }
@@ -118,6 +123,25 @@ private class PressNode(
 val PressScale: Indication = PressIndication(Kind.Scale, 0.96f, false)
 val PressDim: Indication = PressIndication(Kind.Dim, 0.55f, false)
 val PressPop: Indication = PressIndication(Kind.Pop, 0.82f, true)
+val PressRipple: Indication = ripple()
+
+private fun Modifier.clickableWith(indication: Indication, enabled: Boolean, onClick: () -> Unit): Modifier = composed {
+    clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = indication,
+        enabled = enabled,
+        onClick = onClick,
+    )
+}
+
+/** Rows, list/menu items, wide tiles, tabs. */
+fun Modifier.rippleClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(PressRipple, enabled, onClick)
+
+/** Text links and other bare labels. */
+fun Modifier.dimClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(PressDim, enabled, onClick)
+
+/** Round icon / play buttons. */
+fun Modifier.popClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(PressPop, enabled, onClick)
 
 /** Same as the Material IconButton, but with the "pop" feedback instead of a ripple. */
 @Composable
