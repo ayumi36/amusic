@@ -131,6 +131,7 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                     IconButton(onClick = { vm.toggleFav(s.id) }) {
                         Icon(Icons.Rounded.Favorite, "Remove from Favourites", tint = colors.primary)
                     }
+                    LocalSongActions(vm, s, onPlay = { vm.play(local, i) }, heart = false)
                 }
             }
             items(online, key = { it.pluginId + it.result.key }) { f ->
@@ -146,6 +147,7 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                     IconButton(onClick = { vm.toggleFavOnline(f.pluginId, f.result) }) {
                         Icon(Icons.Rounded.Favorite, "Remove from Favourites", tint = colors.primary)
                     }
+                    OnlineSongActions(vm, f.result, onPlay = { playOnlineFav(f) }, pluginId = f.pluginId, heart = false)
                 }
             }
         }
