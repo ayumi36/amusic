@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -82,10 +83,18 @@ fun NowPlayingScreen(vm: AppVm) {
     val white = Color.White
     val dim = white.copy(alpha = 0.7f)
 
-    // The whole page sits on a dark gradient, so everything below uses light colours.
+    val topColor = coverTopColor(song)
+    // Starts with the cover colour at the top and melts into Charcoal by the end of the Lyrics card.
+    val topFade = Brush.verticalGradient(
+        0f to topColor,
+        0.5f to androidx.compose.ui.graphics.lerp(topColor, Charcoal, 0.6f),
+        1f to Charcoal,
+    )
+
+    // The whole page sits on a dark background, so everything below uses light colours.
     MaterialTheme(colorScheme = darkColorScheme(primary = Color.White), typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(coverBrush(song)).navigationBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Charcoal).navigationBarsPadding()) {
         val u: Dp = maxWidth / 621f
         val v: Dp = minOf(u, maxHeight / 1390f)
         val density = LocalDensity.current
@@ -118,6 +127,7 @@ fun NowPlayingScreen(vm: AppVm) {
         }
 
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+          Column(Modifier.fillMaxWidth().background(topFade)) {
             Spacer(Modifier.height(v * 67f))
             Box(Modifier.fillMaxWidth().height(v * 64f)) {
                 At(62f, 80f) { Tap(Icons.Rounded.ArrowBackIosNew, 30f) { vm.showPlayer = false } }
@@ -190,6 +200,8 @@ fun NowPlayingScreen(vm: AppVm) {
             }
             Spacer(Modifier.height(v * 30f))
             LyricsCard(vm, song)
+            Spacer(Modifier.height(28.dp))
+          }
             Spacer(Modifier.height(20.dp))
             PlayerArtistCard(song)
             MoreFromArtist(vm, song)
