@@ -88,6 +88,17 @@ internal object NewPipeResolver {
         }
     }
 
+    /** When a video went up (epoch ms), or null when YouTube does not say. Used to keep "New Releases" really new. */
+    suspend fun publishedAt(videoId: String): Long? = withContext(Dispatchers.IO) {
+        if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return@withContext null
+        initialize()
+        runCatching {
+            val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+            extractor.fetchPage()
+            extractor.uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli()
+        }.getOrNull()
+    }
+
     /** YouTube Music artist search: name, picture and subscriber count (used for artist photos, trending, follow). */
     suspend fun searchArtists(query: String): List<ArtistHit> = withContext(Dispatchers.IO) {
         val term = query.trim()
