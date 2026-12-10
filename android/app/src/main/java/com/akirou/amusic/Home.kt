@@ -85,7 +85,6 @@ private val Moods = listOf(
     "\uD83C\uDF27\uFE0F Sad" to "sad songs",
     "\uD83C\uDF38 Romance" to "romantic songs",
 )
-private val Genres = listOf("Pop", "Rock", "Lo-Fi", "Hip-Hop", "EDM", "Jazz", "Indie")
 
 // Fixed LazyColumn positions so the quick chips can scroll to a section.
 private const val IDX_MIXES = 6
@@ -485,28 +484,6 @@ fun HomeScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Rounded.PlayArrow, null, tint = PlayerAccent, modifier = Modifier.size(26.dp))
-                    }
-                }
-            }
-        }
-        // 12 genres
-        item {
-            Column {
-                SectionHeader("Genres")
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(Genres) { _, g ->
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .clickable { playSearch("$g music") }
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                        ) {
-                            Text(g, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
                     }
                 }
             }
