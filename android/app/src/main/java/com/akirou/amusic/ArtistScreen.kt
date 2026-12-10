@@ -129,7 +129,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.4f))
-                        .clickable(onClick = onBack),
+                        .popClickable(onClick = onBack),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp)) {
@@ -149,7 +149,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                         .size(60.dp)
                         .clip(CircleShape)
                         .background(Accent)
-                        .clickable(enabled = total > 0) { playAll(false) },
+                        .popClickable(enabled = total > 0) { playAll(false) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Charcoal, modifier = Modifier.size(36.dp)) }
                 Spacer(Modifier.width(10.dp))
@@ -237,7 +237,7 @@ private fun RoundAction(icon: ImageVector, label: String, onClick: () -> Unit) {
             .size(42.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick),
+            .popClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
 }
