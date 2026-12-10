@@ -159,6 +159,7 @@ object ForYou {
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase() }
             .take(6)
+            .ifEmpty { OnboardingPref.genreTerms(ctx) } // nobody followed yet: build the feed from the chosen genres
         if (artists.isEmpty()) {
             loading = false
             return
