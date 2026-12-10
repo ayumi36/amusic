@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +64,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +85,15 @@ import kotlinx.coroutines.withContext
  * and is written in "reference pixels"; [kUnit] turns one reference pixel into dp for this screen,
  * so the layout has the same proportions on every phone.
  */
+
+/** Google Sans (open source, OFL), variable font in res/font/google_sans.ttf. */
+@OptIn(ExperimentalTextApi::class)
+private val GoogleSans = FontFamily(
+    Font(R.font.google_sans, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.google_sans, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.google_sans, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.google_sans, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+)
 
 /** dp per reference pixel (reference screenshot is 1080 px wide). */
 @Composable
@@ -214,8 +229,16 @@ fun LyricsView(
 // ---------------------------------------------------------------- preview card
 
 /** "Lyrics preview" card: flat muted cover colour, 2 sung lines, the line being sung, 2 coming, "Show lyrics". */
+/** "Lyrics preview" card + full lyrics page, all in Google Sans. */
 @Composable
 fun LyricsCard(vm: AppVm, song: Song, modifier: Modifier = Modifier) {
+    ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = GoogleSans)) {
+        LyricsCardBody(vm, song, modifier)
+    }
+}
+
+@Composable
+private fun LyricsCardBody(vm: AppVm, song: Song, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val k = kUnit()
     var full by remember { mutableStateOf(false) }
