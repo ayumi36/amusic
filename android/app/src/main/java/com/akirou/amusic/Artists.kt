@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -137,8 +138,47 @@ object ArtistRepo {
         return list
     }
 
+    // ---- trending cache: in memory + on the device, so Home/Search do not refetch every time ----
+    private const val TRENDING_KEY = "__trending"
+    private const val TRENDING_TTL = 6L * 60 * 60 * 1000
+    private var trendingMem: List<ArtistInfo>? = null
+    private var trendingAt = 0L
+
+    private fun readTrending(ctx: Context): Pair<List<ArtistInfo>, Long>? = runCatching {
+        val o = JSONObject(prefs(ctx).getString(TRENDING_KEY, null) ?: return null)
+        val a = o.getJSONArray("l")
+        val list = (0 until a.length()).map {
+            val x = a.getJSONObject(it)
+            ArtistInfo(x.getString("n"), x.optString("i"), x.optLong("s"), x.optLong("f"))
+        }
+        list to o.optLong("t")
+    }.getOrNull()
+
+    /** The last trending list we saved (any age), or empty. Instant, no network. */
+    fun cachedTrending(ctx: Context): List<ArtistInfo> {
+        trendingMem?.let { return it }
+        val saved = readTrending(ctx) ?: return emptyList()
+        trendingMem = saved.first
+        trendingAt = saved.second
+        return saved.first
+    }
+
+    /** Trending artists; refetched only when the saved list is older than 6 hours (or [force]). */
+    suspend fun trending(ctx: Context, force: Boolean = false): List<ArtistInfo> {
+        val have = cachedTrending(ctx)
+        if (!force && have.isNotEmpty() && System.currentTimeMillis() - trendingAt < TRENDING_TTL) return have
+        val fresh = loadTrending(ctx)
+        if (fresh.isEmpty()) return have // offline: keep showing the old list
+        trendingMem = fresh
+        trendingAt = System.currentTimeMillis()
+        val arr = JSONArray()
+        fresh.forEach { arr.put(JSONObject().put("n", it.name).put("i", it.image).put("s", it.subs).put("f", it.followers)) }
+        prefs(ctx).edit().putString(TRENDING_KEY, JSONObject().put("l", arr).put("t", trendingAt).toString()).apply()
+        return fresh
+    }
+
     /** Most-played / most-followed artists from our own Firestore, topped up with popular artists to 10 cards. */
-    suspend fun trending(ctx: Context): List<ArtistInfo> = coroutineScope {
+    private suspend fun loadTrending(ctx: Context): List<ArtistInfo> = coroutineScope {
         val remote = Cloud.topArtists(10).map { a ->
             async {
                 if (a.image.isBlank()) {
