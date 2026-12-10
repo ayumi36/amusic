@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -374,12 +375,27 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}) {
                 SearchState.artist?.let { a ->
                     item {
                         Row(
-                            Modifier.fillMaxWidth().clickable { goArtist(cleanArtist(a.name)) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().clickable { goArtist(cleanArtist(a.name)) }.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SearchCircleArt(a.image, 60.dp)
-                            Column(Modifier.padding(start = 14.dp)) {
-                                Text(cleanArtist(a.name), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            SearchCircleArt(a.image, 56.dp)
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        cleanArtist(a.name),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Verified,
+                                        "Verified artist",
+                                        tint = androidx.compose.ui.graphics.Color(0xFF3DDC84),
+                                        modifier = Modifier.padding(start = 6.dp).size(18.dp),
+                                    )
+                                }
                                 Text("Artist", fontSize = 13.sp, color = colors.onSurfaceVariant)
                             }
                         }
