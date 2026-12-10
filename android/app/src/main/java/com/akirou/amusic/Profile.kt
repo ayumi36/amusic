@@ -302,7 +302,7 @@ private fun SideSection(title: String, items: List<SideItem>) {
             }
             Row(
                 Modifier.fillMaxWidth()
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = PressDim, onClick = item.onClick)
+                    .rippleClickable(onClick = item.onClick)
                     .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -335,7 +335,7 @@ fun FollowingScreen(onBack: () -> Unit, goArtist: (String) -> Unit) {
             LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
                 itemsIndexed(list, key = { _, a -> a.id }) { _, a ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { goArtist(a.name) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().rippleClickable { goArtist(a.name) }.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -421,7 +421,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
         listOf("light" to "Light", "dark" to "Dark", "system" to "System default").forEach { (id, label) ->
             Row(
-                Modifier.fillMaxWidth().clickable { ThemePref.set(ctx, id) }.padding(horizontal = 12.dp, vertical = 2.dp),
+                Modifier.fillMaxWidth().rippleClickable { ThemePref.set(ctx, id) }.padding(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = ThemePref.mode == id, onClick = { ThemePref.set(ctx, id) })
