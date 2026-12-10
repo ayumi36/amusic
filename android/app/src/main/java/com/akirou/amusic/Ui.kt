@@ -182,13 +182,14 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
     }
 }
 
+/** Song row. Pass [vm] to get the heart and 3-dots; [online] is set for YouTube Music results. */
 @Composable
-fun SongRow(song: Song, active: Boolean, onClick: () -> Unit) {
+fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .rippleClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = if (vm != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(song, Modifier.size(52.dp), 12.dp, 160)
@@ -212,6 +213,10 @@ fun SongRow(song: Song, active: Boolean, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         Text(fmt(song.durationMs), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (vm != null) {
+            if (online != null) OnlineSongActions(vm, online, onPlay = onClick)
+            else LocalSongActions(vm, song, onPlay = onClick)
+        }
     }
 }
 
