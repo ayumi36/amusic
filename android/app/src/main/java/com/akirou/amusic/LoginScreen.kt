@@ -115,7 +115,7 @@ fun LoginScreen(
                     .statusBarsPadding()
                     .padding(end = 12.dp, top = 12.dp)
                     .clip(RoundedCornerShape(50))
-                    .clickable(enabled = !loading) { onSkip() }
+                    .dimClickable(enabled = !loading) { onSkip() }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
@@ -175,7 +175,7 @@ fun LoginScreen(
                     modifier = Modifier
                         .align(Alignment.End)
                         .padding(top = 10.dp, end = 8.dp)
-                        .clickable(enabled = !loading) { onForgot(email.trim()) },
+                        .dimClickable(enabled = !loading) { onForgot(email.trim()) },
                 )
             }
             if (!error.isNullOrBlank()) {
@@ -228,7 +228,7 @@ fun LoginScreen(
                 color = Violet,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(enabled = !loading) { signUp = !signUp },
+                modifier = Modifier.dimClickable(enabled = !loading) { signUp = !signUp },
             )
         }
 
@@ -238,9 +238,9 @@ fun LoginScreen(
         ) {
             Text("By continuing, you agree to our", color = Muted, fontSize = 13.sp)
             Row {
-                Text("Terms of Service", color = Violet, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { onTerms() })
+                Text("Terms of Service", color = Violet, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.dimClickable { onTerms() })
                 Text(" and ", color = Muted, fontSize = 13.sp)
-                Text("Privacy Policy", color = Violet, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { onPrivacy() })
+                Text("Privacy Policy", color = Violet, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.dimClickable { onPrivacy() })
             }
         }
     }
