@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Home
@@ -470,7 +470,7 @@ fun SongsScreen(vm: AppVm, onBack: (() -> Unit)? = null) {
         ) {
             if (onBack != null) {
                 androidx.compose.material3.IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
+                    Icon(Icons.Rounded.ChevronLeft, "Back")
                 }
             }
             Text(if (onBack != null) "Device songs" else "Songs", fontSize = 24.sp, fontWeight = FontWeight.Bold)
