@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -469,7 +468,7 @@ fun SongsScreen(vm: AppVm, onBack: (() -> Unit)? = null) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
-                androidx.compose.material3.IconButton(onClick = onBack) {
+                IconButton(onClick = onBack) {
                     Icon(Icons.Rounded.ChevronLeft, "Back")
                 }
             }
