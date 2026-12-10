@@ -317,9 +317,11 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                     onClick = { play(false, i) },
                     leading = { UrlArt(t.art) },
                 ) {
-                    IconButton(onClick = { Playlists.removeTrack(ctx, p.id, t.key) }) {
-                        Icon(Icons.Rounded.Close, "Remove", tint = colors.onSurfaceVariant)
-                    }
+                    OnlineSongActions(
+                        vm, t,
+                        onPlay = { play(false, i) },
+                        onRemove = { Playlists.removeTrack(ctx, p.id, t.key) },
+                    )
                 }
             }
         }
