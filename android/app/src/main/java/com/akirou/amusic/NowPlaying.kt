@@ -110,7 +110,7 @@ fun NowPlayingScreen(vm: AppVm) {
 
         @Composable
         fun Tap(icon: ImageVector, size: Float, tint: Color = white, onClick: () -> Unit) {
-            Box(Modifier.size(u * 80f).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(u * 80f).clip(CircleShape).popClickable(onClick = onClick), contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(u * size), tint = tint)
             }
         }
@@ -118,7 +118,7 @@ fun NowPlayingScreen(vm: AppVm) {
         @Composable
         fun Action(center: Float, icon: ImageVector, label: String, onClick: () -> Unit) {
             At(center, 140f) {
-                Column(Modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.dimClickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(icon, label, Modifier.size(u * 46f), tint = dim)
                     Spacer(Modifier.height(v * 14f))
                     Text(label, color = dim, fontSize = font(20f), maxLines = 1)
@@ -180,7 +180,7 @@ fun NowPlayingScreen(vm: AppVm) {
                 At(181f, 80f) { Tap(Icons.Rounded.SkipPrevious, 68f) { vm.prev() } }
                 At(311f, 100f) {
                     Box(
-                        Modifier.size(u * 98f).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable { vm.toggle() },
+                        Modifier.size(u * 98f).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).popClickable { vm.toggle() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(u * 62f), tint = white)
