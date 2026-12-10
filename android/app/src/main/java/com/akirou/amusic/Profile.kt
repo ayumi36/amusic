@@ -27,7 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
@@ -336,7 +336,7 @@ fun FollowingScreen(onBack: () -> Unit, goArtist: (String) -> Unit) {
     val list = Cloud.following.values.reversed()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Back") }
             Text("Following", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         if (list.isEmpty()) {
@@ -393,7 +393,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     val items = remember { Feed.history(ctx) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Back") }
             Text("History", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         if (items.isEmpty()) {
@@ -423,7 +423,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Back") }
             Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         Text(
