@@ -87,9 +87,12 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
     val allLiked = deviceSongs.isNotEmpty() && deviceSongs.all { it.id in vm.favs }
     val followed = Cloud.isFollowing(name)
     val image = info?.image.orEmpty()
-    val subtitle = listOfNotNull(
-        if (loading && total == 0) "Loading songs..." else "$total ${if (total == 1) "song" else "songs"}",
-    ).joinToString(" \u2022 ")
+    val subs = info?.subs ?: 0L
+    val subtitle = when {
+        subs > 0L -> "${fmtCount(subs)} monthly listeners"
+        loading && total == 0 -> "Loading..."
+        else -> "$total ${if (total == 1) "song" else "songs"}"
+    }
 
     fun playAll(shuffled: Boolean) {
         if (deviceSongs.isNotEmpty()) {
