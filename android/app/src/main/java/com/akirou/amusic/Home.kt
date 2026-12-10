@@ -89,7 +89,7 @@ private val Genres = listOf("Pop", "Rock", "Lo-Fi", "Hip-Hop", "EDM", "Jazz", "I
 
 // Fixed LazyColumn positions so the quick chips can scroll to a section.
 private const val IDX_MIXES = 6
-private const val IDX_ARTISTS = 8
+private const val IDX_ARTISTS = 10
 
 @Composable
 fun HomeScreen(
@@ -331,7 +331,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f)) { goFavs() }
-                QuickChip(Icons.Rounded.QueueMusic, "Playlists", Modifier.weight(1f)) {
+                QuickChip(Icons.Rounded.QueueMusic, "For You", Modifier.weight(1f)) {
                     scope.launch { listState.animateScrollToItem(IDX_MIXES) }
                 }
                 QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f)) {
@@ -391,29 +391,10 @@ fun HomeScreen(
                 }
             }
         }
-        // 5 made for you
-        item {
-            Column(Modifier.padding(bottom = 20.dp)) {
-                SectionHeader("Made For You")
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item {
-                        MixCard("My Mix", "Your personal mix", MixBrushes[0]) {
-                            if (vm.songs.isEmpty()) playSearch("trending songs") else vm.shuffleAll()
-                        }
-                    }
-                    item {
-                        val n = vm.songs.count { it.id in vm.favs }
-                        MixCard("Liked Mix", "$n songs you love", MixBrushes[1]) { vm.playFavourites() }
-                    }
-                    item {
-                        MixCard("Fresh Adds", "Newest on your phone", MixBrushes[2]) { vm.play(added, 0) }
-                    }
-                }
-            }
-        }
+        // 5 personal rows (replace the old Made For You cards): new releases, taste, most played
+        item { NewReleasesRow(vm) }
+        item { TasteRow(vm) }
+        item { MostPlayedRow(vm) }
         // 6 based on your listening (existing feed)
         item { FeedSection(vm, goArtist) }
         // 7 favourite artists
