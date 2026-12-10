@@ -75,6 +75,7 @@ import java.util.Calendar
 fun Shell(vm: AppVm) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showFavs by rememberSaveable { mutableStateOf(false) }
+    var showDevice by rememberSaveable { mutableStateOf(false) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -112,6 +113,7 @@ fun Shell(vm: AppVm) {
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
     BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && artistName == null && tab != 0) { tab = 0 }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
+    BackHandler(enabled = !playerOpen && showDevice) { showDevice = false }
     BackHandler(enabled = !playerOpen && !showLogin && artistName != null) { artistName = null }
     BackHandler(enabled = !playerOpen && !showLogin && artistName == null && moodId != null) { moodId = null }
     BackHandler(enabled = !playerOpen && !showLogin && showHistory) { showHistory = false }
@@ -130,6 +132,7 @@ fun Shell(vm: AppVm) {
                     showSettings -> SettingsScreen { showSettings = false }
                     showHistory -> HistoryScreen { showHistory = false }
                     showFavs -> FavouritesScreen(vm) { showFavs = false }
+                    showDevice -> SongsScreen(vm, onBack = { showDevice = false })
                     moodId != null && artistName == null -> MoodScreen(
                         vm,
                         moodId.orEmpty(),
@@ -141,7 +144,7 @@ fun Shell(vm: AppVm) {
                         0 -> HomeScreen(
                             vm,
                             goFavs = { showFavs = true },
-                            goLibrary = { tab = 3 },
+                            goLibrary = { showDevice = true },
                             goSearch = { tab = 1 },
                             goProfile = { showMenu = true },
                             goArtist = { artistName = it },
@@ -149,7 +152,7 @@ fun Shell(vm: AppVm) {
                         )
                         1 -> OnlineSearchScreen(vm, goArtist = { artistName = it })
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
-                        else -> SongsScreen(vm)
+                        else -> PlaceholderScreen("Library", Icons.Rounded.LibraryMusic)
                     }
                 }
                 }
@@ -158,7 +161,7 @@ fun Shell(vm: AppVm) {
             }
             // the profile page is full screen: no mini player, no bottom bar
             if (!showProfile) {
-                BottomNav(tab) { tab = it; showFavs = false; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
+                BottomNav(tab) { tab = it; showFavs = false; showDevice = false; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
             }
         }
         AnimatedVisibility(
@@ -440,34 +443,25 @@ private fun ActionCard(
 // ---------------------------------------------------------------- Songs
 
 @Composable
-fun SongsScreen(vm: AppVm) {
+fun SongsScreen(vm: AppVm, onBack: (() -> Unit)? = null) {
     var query by remember { mutableStateOf("") }
     val list = remember(vm.songs, query) {
         if (query.isBlank()) vm.songs
         else vm.songs.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
     }
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "Songs",
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 12.dp),
-        )
-        TextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            placeholder = { Text("Search songs") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            shape = RoundedCornerShape(16.dp),
-            colors = TextFieldDefaults.colors(
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = if (onBack != null) 8.dp else 20.dp, top = 12.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, "Back")
+                }
+            }
+            Text(if (onBack != null) "Device songs" else "Songs", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        CompactSearchField(query, { query = it }, "Search songs")
         Spacer(Modifier.height(8.dp))
         if (vm.loaded && list.isEmpty()) {
             Text(
