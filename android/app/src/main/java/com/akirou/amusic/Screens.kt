@@ -478,11 +478,15 @@ fun SongsScreen(vm: AppVm, onBack: (() -> Unit)? = null) {
         CompactSearchField(query, { query = it }, "Search songs")
         Spacer(Modifier.height(8.dp))
         if (vm.loaded && list.isEmpty()) {
-            Text(
-                if (query.isBlank()) "No songs found on this device" else "No matches",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
-            )
+            if (query.isBlank()) {
+                EmptyState(
+                    EmptyArt.Music,
+                    "No songs on this device",
+                    "Songs you download or copy to your phone will show up here.",
+                )
+            } else {
+                EmptyState(EmptyArt.Search, "No matches", "Nothing on this device matches \"$query\".")
+            }
         }
         LazyColumn(Modifier.fillMaxSize()) {
             itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
