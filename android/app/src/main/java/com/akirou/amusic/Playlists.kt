@@ -134,14 +134,14 @@ internal fun AddToPlaylistSheet(track: PluginResult, onDismiss: () -> Unit) {
         ListItem(
             headlineContent = { Text("New playlist") },
             leadingContent = { Icon(Icons.Rounded.Add, null) },
-            modifier = Modifier.clickable { naming = true },
+            modifier = Modifier.rippleClickable { naming = true },
         )
         Playlists.all.forEach { p ->
             ListItem(
                 headlineContent = { Text(p.name) },
                 supportingContent = { Text("${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}") },
                 leadingContent = { Icon(Icons.Rounded.QueueMusic, null) },
-                modifier = Modifier.clickable {
+                modifier = Modifier.rippleClickable {
                     val added = Playlists.add(ctx, p.id, track)
                     Toast.makeText(ctx, if (added) "Added to ${p.name}" else "Already in ${p.name}", Toast.LENGTH_SHORT).show()
                     onDismiss()
