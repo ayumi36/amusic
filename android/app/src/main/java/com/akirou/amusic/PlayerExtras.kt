@@ -106,6 +106,10 @@ private var sleepJob: Job? = null
 fun PlayerMenu(vm: AppVm, song: Song, open: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     DropdownMenu(open, onClose) {
+        DropdownMenuItem({ Text("Download") }, {
+            onClose()
+            downloadSong(ctx, song)
+        })
         DropdownMenuItem({ Text("Share") }, {
             onClose()
             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
