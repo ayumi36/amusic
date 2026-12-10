@@ -80,7 +80,7 @@ private fun PlaylistCover(p: Playlist, size: Dp) {
 private fun LibRow(title: String, subtitle: String, onClick: () -> Unit, leading: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().rippleClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading()
@@ -139,7 +139,7 @@ fun LibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).clickable(onClick = openMenu),
+                Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).popClickable(onClick = openMenu),
                 contentAlignment = Alignment.Center,
             ) {
                 val photo = AccountPref.photo
@@ -292,11 +292,11 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
-                Modifier.size(56.dp).clip(CircleShape).background(colors.primary).clickable { play(false) },
+                Modifier.size(56.dp).clip(CircleShape).background(colors.primary).popClickable { play(false) },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = colors.onPrimary, modifier = Modifier.size(32.dp)) }
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(colors.surfaceVariant).clickable { play(true) },
+                Modifier.size(44.dp).clip(CircleShape).background(colors.surfaceVariant).popClickable { play(true) },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Shuffle, "Shuffle", tint = colors.onSurface) }
         }
