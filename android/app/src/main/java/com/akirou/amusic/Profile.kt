@@ -252,17 +252,17 @@ fun SideMenu(
                 SideSection(
                     "Your music",
                     listOf(
-                        SideItem(Icons.Outlined.OutlinedDownloadPlaceholder, "Download", onDownloads),
-                        SideItem(Icons.Outlined.OutlinedHistoryPlaceholder, "History", onHistory),
-                        SideItem(Icons.Outlined.OutlinedGroupPlaceholder, "Following", onFollowing),
+                        SideItem(Icons.Outlined.OutlinedDownload, "Download", onDownloads),
+                        SideItem(Icons.Outlined.OutlinedHistory, "History", onHistory),
+                        SideItem(Icons.Outlined.OutlinedGroup, "Following", onFollowing),
                     ),
                 )
-                SideSection("Account", listOf(SideItem(Icons.Rounded.SwitchAccount, "Switch Acc", null, onSwitchAccount)))
+                SideSection("Account", listOf(SideItem(Icons.Outlined.OutlinedSwitchAccount, "Switch Acc", onSwitchAccount)))
                 SideSection(
                     "App",
                     listOf(
-                        SideItem(Icons.Rounded.Settings, "Settings", null, onSettings),
-                        SideItem(Icons.AutoMirrored.Rounded.HelpOutline, "Help & Feedback", null, onHelp),
+                        SideItem(Icons.Outlined.OutlinedSettings, "Settings", onSettings),
+                        SideItem(Icons.AutoMirrored.Outlined.OutlinedHelp, "Help & Feedback", onHelp),
                     ),
                 )
             }
@@ -270,7 +270,7 @@ fun SideMenu(
     }
 }
 
-private data class SideItem(val icon: ImageVector, val label: String, val badge: String?, val onClick: () -> Unit)
+private data class SideItem(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /** A small caption and a rounded group of rows with thin dividers. */
 @Composable
@@ -294,27 +294,17 @@ private fun SideSection(title: String, items: List<SideItem>) {
         items.forEachIndexed { i, item ->
             if (i > 0) {
                 Box(
-                    Modifier.padding(start = 64.dp, end = 16.dp).fillMaxWidth().height(1.dp)
+                    Modifier.padding(start = 54.dp, end = 16.dp).fillMaxWidth().height(1.dp)
                         .background(colors.onSurface.copy(alpha = 0.07f)),
                 )
             }
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = item.onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().clickable(onClick = item.onClick).padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(colors.onSurface.copy(alpha = 0.08f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(item.icon, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+                Icon(item.icon, null, tint = colors.onSurface, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(14.dp))
-                Text(item.label, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (item.badge != null) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(colors.onSurface.copy(alpha = 0.10f))
-                            .padding(horizontal = 10.dp, vertical = 3.dp),
-                    ) { Text(item.badge, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant) }
-                    Spacer(Modifier.width(6.dp))
-                }
+                Text(item.label, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Normal)
                 Icon(Icons.Rounded.ChevronRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
