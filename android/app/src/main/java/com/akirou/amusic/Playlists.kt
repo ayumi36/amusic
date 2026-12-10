@@ -1,0 +1,162 @@
+package com.akirou.amusic
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** A playlist the user made. Songs are online songs (the stream url is resolved when they are played). */
+data class Playlist(val id: String, val name: String, val created: Long, val tracks: List<PluginResult>)
+
+/** Playlists saved on this device. Newest first. */
+object Playlists {
+    private const val KEY = "playlists"
+    var all by mutableStateOf<List<Playlist>>(emptyList())
+        private set
+    private var loaded = false
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("amusic", Context.MODE_PRIVATE)
+
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        all = runCatching {
+            val a = JSONArray(prefs(ctx).getString(KEY, "[]"))
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                val t = o.optJSONArray("t") ?: JSONArray()
+                Playlist(
+                    id = o.getString("id"),
+                    name = o.getString("n"),
+                    created = o.optLong("c"),
+                    tracks = (0 until t.length()).map { j ->
+                        val x = t.getJSONObject(j)
+                        PluginResult(
+                            title = x.optString("t"),
+                            subtitle = x.optString("s"),
+                            key = x.getString("k"),
+                            album = x.optString("al"),
+                            art = x.optString("a"),
+                            durationSec = x.optLong("d"),
+                        )
+                    },
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun update(ctx: Context, list: List<Playlist>) {
+        all = list
+        val a = JSONArray()
+        list.forEach { p ->
+            val t = JSONArray()
+            p.tracks.forEach { r ->
+                t.put(
+                    JSONObject().put("t", r.title).put("s", r.subtitle).put("k", r.key)
+                        .put("al", r.album).put("a", r.art).put("d", r.durationSec),
+                )
+            }
+            a.put(JSONObject().put("id", p.id).put("n", p.name).put("c", p.created).put("t", t))
+        }
+        prefs(ctx).edit().putString(KEY, a.toString()).apply()
+    }
+
+    fun create(ctx: Context, name: String): Playlist {
+        load(ctx)
+        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { "My playlist" }, System.currentTimeMillis(), emptyList())
+        update(ctx, listOf(p) + all)
+        return p
+    }
+
+    fun rename(ctx: Context, id: String, name: String) =
+        update(ctx, all.map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }) else it })
+
+    fun delete(ctx: Context, id: String) = update(ctx, all.filterNot { it.id == id })
+
+    /** False when the song is already in the playlist. */
+    fun add(ctx: Context, id: String, r: PluginResult): Boolean {
+        val p = all.firstOrNull { it.id == id } ?: return false
+        if (p.tracks.any { it.key == r.key }) return false
+        update(ctx, all.map { if (it.id == id) it.copy(tracks = it.tracks + r) else it })
+        return true
+    }
+
+    fun removeTrack(ctx: Context, id: String, key: String) =
+        update(ctx, all.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t.key == key }) else it })
+}
+
+@Composable
+internal fun NamePlaylistDialog(title: String, initial: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                placeholder = { Text("Playlist name") },
+            )
+        },
+        confirmButton = { TextButton(onClick = { onDone(text) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Bottom sheet: pick a playlist for [track], or make a new one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AddToPlaylistSheet(track: PluginResult, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    Playlists.load(ctx)
+    var naming by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            "Add to playlist",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+        )
+        ListItem(
+            headlineContent = { Text("New playlist") },
+            leadingContent = { Icon(Icons.Rounded.Add, null) },
+            modifier = Modifier.clickable { naming = true },
+        )
+        Playlists.all.forEach { p ->
+            ListItem(
+                headlineContent = { Text(p.name) },
+                supportingContent = { Text("${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}") },
+                leadingContent = { Icon(Icons.Rounded.QueueMusic, null) },
+                modifier = Modifier.clickable {
+                    val added = Playlists.add(ctx, p.id, track)
+                    Toast.makeText(ctx, if (added) "Added to ${p.name}" else "Already in ${p.name}", Toast.LENGTH_SHORT).show()
+                    onDismiss()
+                },
+            )
+        }
+        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+    }
+    if (naming) {
+        NamePlaylistDialog("New playlist", "", onDismiss = { naming = false }) { name ->
+            val p = Playlists.create(ctx, name)
+            Playlists.add(ctx, p.id, track)
+            Toast.makeText(ctx, "Added to ${p.name}", Toast.LENGTH_SHORT).show()
+            naming = false
+            onDismiss()
+        }
+    }
+}
