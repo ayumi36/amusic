@@ -232,7 +232,7 @@ private fun ImportLinkDialog(
         status = ""
         scope.launch {
             try {
-                when (val out = run(text) { status = it }) {
+                when (val out = run(text, { status = it })) {
                     is ImportOutcome.Made -> onPlaylist(out.playlistId)
                     is ImportOutcome.Single -> track = out.track
                     is ImportOutcome.Fail -> error = out.message
