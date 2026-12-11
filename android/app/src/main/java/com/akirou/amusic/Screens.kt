@@ -71,21 +71,17 @@ import java.util.Calendar
 
 // ---------------------------------------------------------------- Shell
 
-/** Provides the glass backdrop and the floating nav height to every page, then shows the shell. */
+/** Gives every page the height of the floating nav, then shows the shell. */
 @Composable
 fun Shell(vm: AppVm) {
-    val backdrop = if (android.os.Build.VERSION.SDK_INT >= 31) rememberBackdropState() else null
     var navInset by remember { mutableStateOf(0.dp) }
-    androidx.compose.runtime.CompositionLocalProvider(
-        LocalBackdrop provides backdrop,
-        LocalNavInset provides navInset,
-    ) {
-        ShellBody(vm, backdrop) { navInset = it }
+    androidx.compose.runtime.CompositionLocalProvider(LocalNavInset provides navInset) {
+        ShellBody(vm) { navInset = it }
     }
 }
 
 @Composable
-private fun ShellBody(vm: AppVm, backdrop: BackdropState?, onNavInset: (androidx.compose.ui.unit.Dp) -> Unit) {
+private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showFavs by rememberSaveable { mutableStateOf(false) }
@@ -147,8 +143,8 @@ private fun ShellBody(vm: AppVm, backdrop: BackdropState?, onNavInset: (androidx
         // (the profile page keeps a solid status bar, its photo starts below it)
         Box(Modifier.fillMaxSize().then(if (artistName == null && moodId == null) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.fillMaxSize()) {
-                // the pages are the glass backdrop: the nav and mini player blur and bend what scrolls under them
-                Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                // the pages scroll under the floating mini player + nav
+                Box(Modifier.fillMaxSize()) {
                 when {
                     showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false })
                     showSettings -> SettingsScreen { showSettings = false }
