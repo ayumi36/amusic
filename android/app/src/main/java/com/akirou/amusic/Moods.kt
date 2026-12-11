@@ -320,7 +320,7 @@ fun MoodScreen(vm: AppVm, moodId: String, onBack: () -> Unit, goArtist: (String)
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(lerp(Color.Black, tint, 0.75f), colors.background), startY = 0f, endY = 1500f)),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
             item {
                 Box(Modifier.fillMaxWidth().height(340.dp)) {
                     // the picture fades out into the page colour at the bottom
