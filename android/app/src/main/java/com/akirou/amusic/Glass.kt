@@ -70,15 +70,11 @@ fun Modifier.glass(shape: Shape, tint: Color = Color.Transparent): Modifier = co
  */
 fun Modifier.barSurface(shape: Shape): Modifier = composed {
     val dark = isDarkUi()
-    val fill = if (dark) Color(0xFF1C2136) else Color(0xFFF0F0F0)
+    val fill = if (dark) Color(0xFF2C2D38) else Color(0xFFF0F0F0)
     val rim = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
     this
         .clip(shape)
-        .background(fill.copy(alpha = 0.98f))
-        .then(
-            if (dark) Modifier.background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent)))
-            else Modifier,
-        )
+        .background(fill)
         .border(0.5.dp, rim, shape)
 }
 
@@ -186,9 +182,9 @@ fun BoxScope.CoverBackdrop(cover: Song?, underStatusBar: Boolean = false) {
     }
     val topFade = if (underStatusBar) 0f else 0.55f
     if (heroRes != 0) {
-        // your 16:9 banner: full width, pinned to the top (and under the status bar); the card below overlaps its lower edge
-        BoxWithConstraints(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
-            Box(Modifier.fillMaxWidth().height(maxWidth * 9f / 16f + topInset)) {
+        // gradient.webp (about 6:5) fills the whole header box: status bar, logo row, greeting and the card
+        run {
+            Box(Modifier.matchParentSize()) {
                 Image(
                     painter = painterResource(heroRes),
                     contentDescription = null,
@@ -196,7 +192,6 @@ fun BoxScope.CoverBackdrop(cover: Song?, underStatusBar: Boolean = false) {
                     alignment = Alignment.Center,
                     contentScale = ContentScale.Crop,
                 )
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.16f)))
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
