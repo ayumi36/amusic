@@ -202,15 +202,11 @@ private fun RowHeader(title: String) {
 
 /** Song card, a bit bigger than the Recently Played one. */
 @Composable
-private fun BigCard(song: Song, title: String, subtitle: String, onClick: () -> Unit) {
+private fun BigCard(song: Song, title: String, subtitle: String, loading: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.width(140.dp).clickable(onClick = onClick)) {
         Box {
             Artwork(song, Modifier.size(140.dp), 20.dp, 384)
-            Box(
-                Modifier.align(Alignment.BottomStart).padding(8.dp).size(32.dp)
-                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+            CoverPlayBadge(Modifier.align(Alignment.BottomStart).padding(8.dp), loading, 32.dp)
         }
         Spacer(Modifier.height(8.dp))
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -241,7 +237,7 @@ private fun OnlineSongsRow(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 itemsIndexed(items, key = { _, r -> r.key }) { i, r ->
-                    BigCard(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), r.title, cleanArtist(r.subtitle)) {
+                    BigCard(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), r.title, cleanArtist(r.subtitle), vm.isLoadingKey(r.key)) {
                         status = ""
                         vm.playOnlineQueue(items, i) { status = it }
                     }
@@ -304,7 +300,7 @@ fun MostPlayedRow(vm: AppVm) {
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(top, key = { _, s -> "${s.vid}#${s.id}" }) { _, s ->
-                BigCard(s, s.title, s.artist) {
+                BigCard(s, s.title, s.artist, vm.isLoadingSong(s)) {
                     if (s.id >= 0) {
                         val dev = top.filter { it.id >= 0 }
                         vm.play(dev, dev.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
@@ -312,11 +308,13 @@ fun MostPlayedRow(vm: AppVm) {
                         // online song: the saved stream url has expired, so resolve it again from the video id
                         scope.launch {
                             status = "Loading ${s.title}..."
+                            vm.startResolving(s.vid)
                             status = runCatching {
                                 val r = NewPipeResolver.resolveAudio(s.vid, s.artist) ?: error("no stream found")
                                 vm.playOnline(listOf(r))
                                 ""
                             }.getOrElse { "Could not play: ${it.message}" }
+                            vm.finishResolving(s.vid)
                         }
                     }
                 }
