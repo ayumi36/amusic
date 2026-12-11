@@ -1,16 +1,25 @@
 package com.akirou.amusic
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -46,7 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Floating bottom bar: a charcoal pill with Home / Search / Library and a round + button, 16dp from each side.
+ * Floating bottom bar: a compact solid pill with Home / Search / Library and a round + button, 16dp from each side.
+ * The selected tab is a light pill that slides smoothly between the tabs.
  * The gap under it is exactly 10 pixels. [onMeasured] reports the bar's full height so the pages can leave room for it.
  * [onSelect] gets the tab index used by the Shell (0 Home, 1 Search, 3 Library).
  */
@@ -65,6 +76,8 @@ fun GlassBottomNav(
         Triple(1, "Search", Icons.Rounded.Search),
         Triple(3, "Library", Icons.Rounded.LibraryMusic),
     )
+    val barH = 58.dp
+    val pad = 5.dp
     Row(
         Modifier
             .onSizeChanged { onMeasured(it.height) }
@@ -73,52 +86,69 @@ fun GlassBottomNav(
             .padding(start = 16.dp, end = 16.dp, bottom = gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        BoxWithConstraints(
             Modifier
                 .weight(1f)
-                .height(62.dp)
-                .barSurface(RoundedCornerShape(31.dp))
-                .padding(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(barH)
+                .barSurface(RoundedCornerShape(barH / 2)),
         ) {
-            items.forEach { (tab, label, icon) ->
-                val on = tab == selected
-                val c = if (on) colors.onSurface else colors.onSurfaceVariant
-                val itemShape = RoundedCornerShape(27.dp)
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(itemShape)
-                        .then(
-                            if (on) {
-                                Modifier.background(if (dark) Color(0xFF3F3F3F) else Color(0xFFDADADA))
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .plainClickable { onSelect(tab) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(icon, contentDescription = label, tint = c, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        label,
-                        color = c,
-                        fontSize = 11.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+            val itemW = (maxWidth - pad * 2) / items.size
+            val idx = items.indexOfFirst { it.first == selected }
+            val pillX by animateDpAsState(
+                pad + itemW * idx.coerceAtLeast(0),
+                spring(dampingRatio = 0.8f, stiffness = 380f),
+                label = "navPillX",
+            )
+            val pillAlpha by animateFloatAsState(if (idx >= 0) 1f else 0f, tween(180), label = "navPillAlpha")
+            // the sliding selection pill
+            Box(
+                Modifier
+                    .offset(x = pillX, y = pad)
+                    .width(itemW)
+                    .height(barH - pad * 2)
+                    .graphicsLayer { alpha = pillAlpha }
+                    .clip(RoundedCornerShape((barH - pad * 2) / 2))
+                    .background(if (dark) Color.White.copy(alpha = 0.13f) else Color(0xFFDADADA)),
+            )
+            Row(
+                Modifier.fillMaxSize().padding(pad),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEach { (tab, label, icon) ->
+                    val on = tab == selected
+                    val c by animateColorAsState(
+                        if (on) colors.onSurface else colors.onSurfaceVariant,
+                        tween(200),
+                        label = "navTint",
                     )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape((barH - pad * 2) / 2))
+                            .plainClickable { onSelect(tab) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(icon, contentDescription = label, tint = c, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            label,
+                            color = c,
+                            fontSize = 11.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    }
                 }
             }
         }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(62.dp)
+                .size(barH)
                 .clip(CircleShape)
                 .background(if (dark) Color.White else Charcoal)
-                .border(0.75.dp, if (dark) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f), CircleShape)
+                .border(0.5.dp, if (dark) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f), CircleShape)
                 .popClickable(onClick = onCreate),
             contentAlignment = Alignment.Center,
         ) {
@@ -126,7 +156,7 @@ fun GlassBottomNav(
                 Icons.Rounded.Add,
                 contentDescription = "Create",
                 tint = if (dark) Charcoal else Color.White,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
             )
         }
     }
