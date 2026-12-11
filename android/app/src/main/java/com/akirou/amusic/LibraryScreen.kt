@@ -184,7 +184,13 @@ fun LibraryScreen(
             LibPill("Playlists", filter == "playlists") { filter = if (filter == "playlists") null else "playlists" }
             LibPill("Artists", filter == "artists") { filter = if (filter == "artists") null else "artists" }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp + LocalNavInset.current)) {
+        if (!showLiked && playlists.isEmpty() && artists.isEmpty()) {
+            if (q.isNotEmpty()) {
+                EmptyState(EmptyArt.Search, "Nothing matches", "No results for \"$query\". Try a different name.")
+            } else {
+                EmptyState(EmptyArt.Playlist, "Nothing here yet", "Your playlists and followed artists will show up here.")
+            }
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp + LocalNavInset.current)) {
             if (showLiked) {
                 item(key = "liked") {
                     LibRow("Liked Songs", "Playlist \u2022 $likedCount ${if (likedCount == 1) "song" else "songs"}", goLiked) {
@@ -220,21 +226,13 @@ fun LibraryScreen(
                     }
                 }
             }
-            if (!showLiked && playlists.isEmpty() && artists.isEmpty()) {
-                item {
-                    if (q.isNotEmpty()) {
-                        EmptyState(EmptyArt.Search, "Nothing matches", "No results for \"$query\". Try a different name.")
-                    } else {
-                        EmptyState(EmptyArt.Playlist, "Nothing here yet", "Your playlists and followed artists will show up here.")
-                    }
-                }
-            } else if (filter == null && q.isEmpty() && playlists.isEmpty() && artists.isEmpty()) {
+            if (filter == null && q.isEmpty() && playlists.isEmpty() && artists.isEmpty()) {
                 item {
                     EmptyState(
                         EmptyArt.Playlist,
                         "No playlists yet",
                         "Tap + to make a playlist or import one from YouTube. Follow artists from their page and they show up here.",
-                        compact = true,
+                        modifier = Modifier.fillParentMaxHeight(0.7f),
                     )
                 }
             }
@@ -320,10 +318,8 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 EmptyArt.Playlist,
                 "No songs yet",
                 "In Search, tap \u22EE on a song and choose \"Add to playlist\".",
-                compact = true,
             )
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
             itemsIndexed(p.tracks, key = { _, t -> t.key }) { i, t ->
                 TrackRow(
                     title = t.title,
