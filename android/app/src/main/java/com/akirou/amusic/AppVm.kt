@@ -313,6 +313,34 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         c.addMediaItem(song.toItem())
     }
 
+    /** Puts [song] right after the one that is playing ([next]) or at the end of the queue. Starts it when nothing plays. */
+    fun enqueueSong(song: Song, next: Boolean) {
+        val c = controller ?: return
+        if (song.id < 0) {
+            online = online + (song.id to song)
+            byId = byId + (song.id to song)
+        }
+        if (c.mediaItemCount == 0) {
+            play(listOf(song), 0)
+            return
+        }
+        val at = if (next) c.currentMediaItemIndex + 1 else c.mediaItemCount
+        c.addMediaItem(at.coerceIn(0, c.mediaItemCount), song.toItem())
+    }
+
+    /** Looks an online result up, then queues it ([next] = play next, otherwise at the end). */
+    fun enqueueOnline(r: PluginResult, next: Boolean, onDone: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            val s = runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull()
+            if (s == null) {
+                onDone("Could not load ${r.title}")
+                return@launch
+            }
+            enqueueSong(s, next)
+            onDone(if (next) "Playing next" else "Added to queue")
+        }
+    }
+
     fun shuffleAll() {
         val c = controller ?: return
         if (songs.isEmpty()) return
