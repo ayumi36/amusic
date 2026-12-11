@@ -288,11 +288,7 @@ fun OnlineSongActions(
     val fav = vm.isFavOnline(pluginId, r.key)
     if (heart) {
         IconButton(onClick = { vm.toggleFavOnline(pluginId, r) }) {
-            Icon(
-                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                if (fav) "Remove from Favourites" else "Add to Favourites",
-                tint = if (fav) colors.primary else colors.onSurfaceVariant,
-            )
+            AnimatedHeart(fav, colors.onSurfaceVariant)
         }
     }
     IconButton(onClick = { sheet = true }) {
@@ -315,11 +311,7 @@ fun LocalSongActions(
     val fav = song.id in vm.favs
     if (heart) {
         IconButton(onClick = { vm.toggleFav(song.id) }) {
-            Icon(
-                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                if (fav) "Remove from Favourites" else "Add to Favourites",
-                tint = if (fav) colors.primary else colors.onSurfaceVariant,
-            )
+            AnimatedHeart(fav, colors.onSurfaceVariant)
         }
     }
     IconButton(onClick = { sheet = true }) {
