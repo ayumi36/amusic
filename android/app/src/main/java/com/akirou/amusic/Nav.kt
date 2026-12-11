@@ -204,6 +204,7 @@ fun CreateSheet(onDismiss: () -> Unit, onOpenPlaylist: (String) -> Unit) {
     val ctx = LocalContext.current
     var naming by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
+    var importingSpotify by remember { mutableStateOf(false) }
     MinimalSheet(onDismiss) {
         Text(
             "Create",
@@ -213,6 +214,7 @@ fun CreateSheet(onDismiss: () -> Unit, onOpenPlaylist: (String) -> Unit) {
         )
         SheetRow(SheetOp(Icons.Rounded.QueueMusic, "New playlist") { naming = true })
         SheetRow(SheetOp(Icons.Rounded.Link, "Import from YouTube") { importing = true })
+        SheetRow(SheetOp(Icons.Rounded.LibraryMusic, "Import from Spotify") { importingSpotify = true })
     }
     if (naming) {
         NamePlaylistDialog("New playlist", "", onDismiss = { naming = false }) { name ->
@@ -224,6 +226,12 @@ fun CreateSheet(onDismiss: () -> Unit, onOpenPlaylist: (String) -> Unit) {
     if (importing) {
         ImportYouTubeDialog(onDismiss = { importing = false }, onPlaylist = { id ->
             importing = false
+            onOpenPlaylist(id)
+        })
+    }
+    if (importingSpotify) {
+        ImportSpotifyDialog(onDismiss = { importingSpotify = false }, onPlaylist = { id ->
+            importingSpotify = false
             onOpenPlaylist(id)
         })
     }
