@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Compact floating glass bar: a pill with Home / Search / Library and a round + button.
+ * Floating bottom bar: a charcoal pill with Home / Search / Library and a round + button, 16dp from each side.
  * The gap under it is exactly 10 pixels. [onMeasured] reports the bar's full height so the pages can leave room for it.
  * [onSelect] gets the tab index used by the Shell (0 Home, 1 Search, 3 Library).
  */
@@ -76,15 +76,15 @@ fun GlassBottomNav(
         Row(
             Modifier
                 .weight(1f)
-                .height(54.dp)
-                .liquid(27.dp)
+                .height(62.dp)
+                .barSurface(RoundedCornerShape(31.dp))
                 .padding(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEach { (tab, label, icon) ->
                 val on = tab == selected
                 val c = if (on) colors.onSurface else colors.onSurfaceVariant
-                val itemShape = RoundedCornerShape(22.dp)
+                val itemShape = RoundedCornerShape(27.dp)
                 Column(
                     Modifier
                         .weight(1f)
@@ -92,9 +92,7 @@ fun GlassBottomNav(
                         .clip(itemShape)
                         .then(
                             if (on) {
-                                Modifier
-                                    .background(if (dark) Color.White.copy(alpha = 0.14f) else Accent.copy(alpha = 0.18f))
-                                    .border(0.75.dp, if (dark) Color.White.copy(alpha = 0.22f) else Accent.copy(alpha = 0.32f), itemShape)
+                                Modifier.background(if (dark) Color(0xFF3F3F3F) else Color(0xFFDADADA))
                             } else {
                                 Modifier
                             },
@@ -103,20 +101,21 @@ fun GlassBottomNav(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, contentDescription = label, tint = c, modifier = Modifier.size(20.dp))
+                    Icon(icon, contentDescription = label, tint = c, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         label,
                         color = c,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     )
                 }
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(54.dp)
+                .size(62.dp)
                 .clip(CircleShape)
                 .background(if (dark) Color.White else Charcoal)
                 .border(0.75.dp, if (dark) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f), CircleShape)
@@ -127,7 +126,7 @@ fun GlassBottomNav(
                 Icons.Rounded.Add,
                 contentDescription = "Create",
                 tint = if (dark) Charcoal else Color.White,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
     }
