@@ -135,8 +135,11 @@ private fun buildGlassEffect(
  * Liquid glass surface: blurred + refracted view of whatever is behind it, a faint tint and a thin light rim.
  * Needs a [LocalBackdrop] (the Shell provides one); without it, or on Android 10-11, it falls back to [glass].
  */
+fun Modifier.liquid(corner: Dp, blur: Dp = 16.dp, refraction: Dp = 12.dp): Modifier =
+    if (Build.VERSION.SDK_INT < 31) glass(RoundedCornerShape(corner)) else liquidGlass(corner, blur, refraction)
+
 @SuppressLint("NewApi")
-fun Modifier.liquid(corner: Dp, blur: Dp = 16.dp, refraction: Dp = 12.dp): Modifier = composed {
+private fun Modifier.liquidGlass(corner: Dp, blur: Dp, refraction: Dp): Modifier = composed {
     val state = LocalBackdrop.current
     val shape = RoundedCornerShape(corner)
     val dark = isDarkUi()
