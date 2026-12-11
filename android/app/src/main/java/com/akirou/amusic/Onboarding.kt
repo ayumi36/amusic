@@ -45,8 +45,8 @@ private val Ink = Color(0xFF0B0B0D)
 private val CardBg = Color(0xFF17171A)
 private val CardBorder = Color(0xFF2A2A2F)
 private val Muted = Color(0xFF8E8E98)
-private val Violet = Color(0xFFA67DF3)
-private val Blue = Color(0xFF8B62E0)
+private val Violet = Accent
+private val Blue = Color(0xFF4F7DE0)
 
 /**
  * First-run state. [active] = the login / "what do you like" pages are still to be shown (checked once at launch).
