@@ -63,12 +63,13 @@ fun EmptyState(
     compact: Boolean = false,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    inline: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .then(if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize().padding(bottom = LocalNavInset.current))
-            .padding(horizontal = 32.dp, vertical = if (compact) 8.dp else 0.dp),
+            .then(if (compact || inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize().padding(bottom = LocalNavInset.current))
+            .padding(horizontal = 32.dp, vertical = if (compact) 8.dp else if (inline) 28.dp else 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
