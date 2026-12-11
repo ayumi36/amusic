@@ -518,7 +518,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).popClickable(onClick = openMenu),
+                    Modifier.size(38.dp).clip(CircleShape).background(colors.primaryContainer).plainClickable(onClick = openMenu),
                     contentAlignment = Alignment.Center,
                 ) {
                     val photo = AccountPref.photo
