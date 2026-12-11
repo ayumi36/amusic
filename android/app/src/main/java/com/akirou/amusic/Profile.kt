@@ -406,27 +406,16 @@ fun HistoryScreen(onBack: () -> Unit) {
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
-    val ctx = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Back") }
             Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         Text(
-            "Theme",
+            "AMusic always uses the dark theme.",
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
         )
-        listOf("light" to "Light", "dark" to "Dark", "system" to "System default").forEach { (id, label) ->
-            Row(
-                Modifier.fillMaxWidth().rippleClickable { ThemePref.set(ctx, id) }.padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = ThemePref.mode == id, onClick = { ThemePref.set(ctx, id) })
-                Text(label, fontSize = 16.sp)
-            }
-        }
     }
 }
