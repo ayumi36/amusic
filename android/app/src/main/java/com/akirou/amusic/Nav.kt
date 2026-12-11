@@ -83,7 +83,8 @@ fun GlassBottomNav(
         if (createOpen) 45f else 0f,
         spring(dampingRatio = 0.7f, stiffness = 380f),
         label = "plusRot",
-    )    val pad = 5.dp
+    )
+    val pad = 5.dp
     Row(
         Modifier
             .onSizeChanged { onMeasured(it.height) }
