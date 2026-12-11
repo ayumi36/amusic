@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -222,12 +223,27 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Image(
-                    painter = painterResource(R.drawable.amusic_logo),
-                    contentDescription = "Amusic",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.height(64.dp),
-                )
+                // decoded by hand so a bad image can never crash the app: it falls back to plain text
+                val logo = remember {
+                    runCatching {
+                        android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.amusic_logo)?.asImageBitmap()
+                    }.getOrNull()
+                }
+                if (logo != null) {
+                    Image(
+                        bitmap = logo,
+                        contentDescription = "Amusic",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.height(58.dp),
+                    )
+                } else {
+                    Text(
+                        "Amusic",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Box(
                     Modifier
