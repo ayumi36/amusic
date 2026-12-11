@@ -4,14 +4,18 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -132,37 +136,45 @@ internal fun NamePlaylistDialog(title: String, initial: String, onDismiss: () ->
 }
 
 /** Bottom sheet: pick a playlist for [track], or make a new one. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddToPlaylistSheet(track: PluginResult, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     Playlists.load(ctx)
     var naming by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MinimalSheet(onDismiss) {
         Text(
             "Add to playlist",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 6.dp),
         )
-        ListItem(
-            headlineContent = { Text("New playlist") },
-            leadingContent = { Icon(Icons.Rounded.Add, null) },
-            modifier = Modifier.rippleClickable { naming = true },
-        )
-        Playlists.all.forEach { p ->
-            ListItem(
-                headlineContent = { Text(p.name) },
-                supportingContent = { Text("${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}") },
-                leadingContent = { Icon(Icons.Rounded.QueueMusic, null) },
-                modifier = Modifier.rippleClickable {
-                    val added = Playlists.add(ctx, p.id, track)
-                    Toast.makeText(ctx, if (added) "Added to ${p.name}" else "Already in ${p.name}", Toast.LENGTH_SHORT).show()
-                    onDismiss()
-                },
-            )
+        SheetRow(SheetOp(Icons.Rounded.Add, "New playlist") { naming = true })
+        Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+            Playlists.all.forEach { p ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .rippleClickable {
+                            val added = Playlists.add(ctx, p.id, track)
+                            Toast.makeText(ctx, if (added) "Added to ${p.name}" else "Already in ${p.name}", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.QueueMusic, null, tint = colors.onSurface.copy(alpha = 0.75f), modifier = Modifier.size(22.dp))
+                    Column(Modifier.padding(start = 20.dp)) {
+                        Text(p.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}",
+                            fontSize = 12.sp,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
-        Spacer(Modifier.navigationBarsPadding().height(16.dp))
     }
     if (naming) {
         NamePlaylistDialog("New playlist", "", onDismiss = { naming = false }) { name ->
