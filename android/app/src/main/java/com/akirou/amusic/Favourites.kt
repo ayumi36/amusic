@@ -117,7 +117,6 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                 EmptyArt.Heart,
                 "No favourites yet",
                 "Tap the heart on a song in Search or Now Playing and it will show up here.",
-                modifier = Modifier.padding(top = 24.dp),
             )
         }
         LazyColumn(Modifier.fillMaxSize()) {
