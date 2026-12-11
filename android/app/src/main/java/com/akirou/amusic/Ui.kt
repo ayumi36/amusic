@@ -30,6 +30,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.LocalContentColor
@@ -47,6 +48,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -101,10 +105,45 @@ private val AmusicDarkColors = darkColorScheme(
 val PlayerGradient = listOf(Color(0xFF2A2A31), Color(0xFF16161A), Color(0xFF000000))
 val PlayerAccent = Color(0xFF16161A)
 
+/**
+ * Google Sans everywhere. Drop the font files into res/font as google_sans_light / _regular / _medium /
+ * _semibold / _bold (.ttf or .otf); any subset works. Without them the system font is used and nothing breaks.
+ */
+private fun appFontFamily(ctx: android.content.Context): FontFamily? {
+    val files = listOf(
+        "google_sans_light" to FontWeight.Light,
+        "google_sans_regular" to FontWeight.Normal,
+        "google_sans_medium" to FontWeight.Medium,
+        "google_sans_semibold" to FontWeight.SemiBold,
+        "google_sans_bold" to FontWeight.Bold,
+    )
+    val fonts = files.mapNotNull { (name, weight) ->
+        val id = ctx.resources.getIdentifier(name, "font", ctx.packageName)
+        if (id != 0 && runCatching { ctx.resources.getFont(id) }.isSuccess) Font(id, weight) else null
+    }
+    return if (fonts.isEmpty()) null else FontFamily(fonts)
+}
+
+private fun Typography.withFont(f: FontFamily): Typography {
+    fun TextStyle.u() = copy(fontFamily = f)
+    return copy(
+        displayLarge = displayLarge.u(), displayMedium = displayMedium.u(), displaySmall = displaySmall.u(),
+        headlineLarge = headlineLarge.u(), headlineMedium = headlineMedium.u(), headlineSmall = headlineSmall.u(),
+        titleLarge = titleLarge.u(), titleMedium = titleMedium.u(), titleSmall = titleSmall.u(),
+        bodyLarge = bodyLarge.u(), bodyMedium = bodyMedium.u(), bodySmall = bodySmall.u(),
+        labelLarge = labelLarge.u(), labelMedium = labelMedium.u(), labelSmall = labelSmall.u(),
+    )
+}
+
 @Composable
 fun AmusicTheme(dark: Boolean = false, content: @Composable () -> Unit) {
     val scheme = if (dark) AmusicDarkColors else AmusicColors
-    MaterialTheme(colorScheme = scheme) {
+    val ctx = LocalContext.current
+    val typography = remember {
+        val family = appFontFamily(ctx)
+        if (family == null) Typography() else Typography().withFont(family)
+    }
+    MaterialTheme(colorScheme = scheme, typography = typography) {
         CompositionLocalProvider(
             LocalContentColor provides scheme.onBackground,
             LocalIndication provides PressScale, // no ripple: scale-bounce by default (see Feedback.kt)
@@ -237,7 +276,7 @@ fun MiniPlayer(vm: AppVm) {
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .liquid(22.dp)
+            .barSurface(shape)
             .clickable(enabled = s != null) { vm.showPlayer = true },
     ) {
         Row(
