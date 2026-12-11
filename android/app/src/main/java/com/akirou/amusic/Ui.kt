@@ -237,7 +237,7 @@ fun MiniPlayer(vm: AppVm) {
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .glass(shape)
+            .liquid(22.dp)
             .clickable(enabled = s != null) { vm.showPlayer = true },
     ) {
         Row(
