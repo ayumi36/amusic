@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 
 private val SplashBg = Color(0xFF000000)
 private val SplashViolet = Accent
-private val SplashBlue = Color(0xFF4F7DE0)
+private val SplashBlue = Color(0xFF7B86F0)
 
 /**
  * Opening animation: the logo blooms open (grows with a small turn), takes one slow breath,
