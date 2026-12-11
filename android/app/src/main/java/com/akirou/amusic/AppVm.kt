@@ -42,6 +42,25 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
     var favs by mutableStateOf<Set<Long>>(emptySet())
         private set
     var showPlayer by mutableStateOf(false)
+
+    /** Video id of the online song that is being looked up right now (before it can start). */
+    var resolvingKey by mutableStateOf<String?>(null)
+        private set
+
+    /** The player is waiting for data (a song was just started or the stream is slow). */
+    var buffering by mutableStateOf(false)
+        private set
+    val isLoading: Boolean get() = resolvingKey != null || buffering
+
+    fun startResolving(key: String) { resolvingKey = key }
+    fun finishResolving(key: String) { if (resolvingKey == key) resolvingKey = null }
+
+    /** True while the online song with this video id is loading (being looked up, or buffering as the current song). */
+    fun isLoadingKey(key: String): Boolean =
+        key.isNotEmpty() && (resolvingKey == key || (buffering && current?.vid == key))
+
+    fun isLoadingSong(s: Song): Boolean =
+        isLoadingKey(s.vid) || (buffering && current?.id == s.id)
     var favOnline by mutableStateOf<List<FavOnline>>(emptyList())
         private set
 
@@ -104,6 +123,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
     private fun sync() {
         val c = controller ?: return
         isPlaying = c.isPlaying
+        buffering = c.playbackState == Player.STATE_BUFFERING && c.playWhenReady
         shuffle = c.shuffleModeEnabled
         repeat = c.repeatMode
         positionMs = c.currentPosition
@@ -164,12 +184,16 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         if (items.isEmpty()) return
         val i = start.coerceIn(0, items.size - 1)
         viewModelScope.launch {
-            val first = runCatching { NewPipeResolver.resolveAudio(items[i].key, items[i].subtitle) }.getOrNull()
+            val key = items[i].key
+            startResolving(key)
+            val first = runCatching { NewPipeResolver.resolveAudio(key, items[i].subtitle) }.getOrNull()
             if (first == null) {
+                finishResolving(key)
                 onError("Could not play ${items[i].title}")
                 return@launch
             }
             playOnline(listOf(first))
+            finishResolving(key)
             val gen = playGen
             fillingGen = gen
             try {
