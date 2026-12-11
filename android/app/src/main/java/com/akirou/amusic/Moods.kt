@@ -389,7 +389,7 @@ fun MoodScreen(vm: AppVm, moodId: String, onBack: () -> Unit, goArtist: (String)
                         EmptyArt.Music,
                         "Could not load songs",
                         "Check your connection and try again.",
-                        compact = true,
+                        modifier = Modifier.fillParentMaxHeight(0.6f),
                     )
                 }
             } else {
