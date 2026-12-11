@@ -78,7 +78,7 @@ fun MixScreen(
         }
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         item {
             Box(Modifier.fillMaxWidth()) {
                 CoverBackdrop(if (daily) (mix.firstOrNull() ?: vm.current) else vm.current)
