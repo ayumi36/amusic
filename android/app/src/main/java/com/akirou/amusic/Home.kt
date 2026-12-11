@@ -237,7 +237,7 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         // 0 hero: logo, bell, profile, greeting, name and the card (Continue / Daily Mix / Discover) over the cover
         item {
             HomeHero(coverSong, greeting, displayName, subline, goProfile) {
@@ -417,24 +417,6 @@ fun HomeScreen(
                                 Text(first.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                    }
-                }
-            }
-        }
-        // 12 discover more (when the hero is already the Discover card there is nothing more to show)
-        item {
-            if (heroMode != "discover") {
-                Column(Modifier.padding(bottom = 20.dp)) {
-                    SectionHeader("Discover More")
-                    Box(Modifier.padding(horizontal = 16.dp)) {
-                        HeroGlassCard(
-                            leading = { DiscoverTile(78.dp) },
-                            title = "Discover Music",
-                            subtitle = "Explore trending songs, popular playlists and more.",
-                            onClick = { goMix("discover") },
-                            onPlay = { playSearch("trending songs") },
-                            onMedia = false,
-                        )
                     }
                 }
             }
