@@ -38,6 +38,19 @@ internal object NewPipeResolver {
         }
     }
 
+    /** Songs and music videos only: no podcasts, interviews, reactions or long videos. */
+    private fun PluginResult.looksLikeMusic(): Boolean {
+        if (durationSec !in 45L..480L) return false
+        val text = "$title $subtitle".lowercase()
+        return NOT_MUSIC.none { it in text }
+    }
+
+    private val NOT_MUSIC = listOf(
+        "podcast", "episode", "interview", "reaction", "reacts", "vlog", "trailer", "full movie",
+        "highlights", "behind the scenes", "making of", "explained", "tutorial", "unboxing",
+        "livestream", "live stream", "audiobook", "stand-up", "standup", "gameplay", "walkthrough",
+    )
+
     suspend fun searchSongs(query: String): List<PluginResult> = withContext(Dispatchers.IO) {
         val term = query.trim()
         if (term.isEmpty()) return@withContext emptyList()
@@ -66,7 +79,7 @@ internal object NewPipeResolver {
                 art = stream.thumbnails.lastOrNull()?.url.orEmpty(),
                 durationSec = stream.duration,
             )
-        }.distinctBy { it.key }.take(30)
+        }.filter { it.looksLikeMusic() }.distinctBy { it.key }.take(30)
     }
 
     suspend fun related(videoId: String): List<PluginResult> = withContext(Dispatchers.IO) {
@@ -77,7 +90,7 @@ internal object NewPipeResolver {
             val s = item as? StreamInfoItem ?: return@mapNotNull null
             val id = Uri.parse(s.url).getQueryParameter("v") ?: return@mapNotNull null
             // Song-length videos only.
-            if (s.duration !in 60L..600L) return@mapNotNull null
+            if (s.duration !in 45L..480L) return@mapNotNull null
             PluginResult(
                 title = s.name,
                 subtitle = s.uploaderName.orEmpty(),
@@ -85,7 +98,7 @@ internal object NewPipeResolver {
                 art = s.thumbnails.lastOrNull()?.url.orEmpty(),
                 durationSec = s.duration,
             )
-        }
+        }.filter { it.looksLikeMusic() }
     }
 
     /** When a video went up (epoch ms), or null when YouTube does not say. Used to keep "New Releases" really new. */
@@ -171,7 +184,7 @@ internal object NewPipeResolver {
                 art = stream.thumbnails.lastOrNull()?.url.orEmpty(),
                 durationSec = stream.duration,
             )
-        }.distinctBy { it.key }
+        }.filter { it.looksLikeMusic() }.distinctBy { it.key }
     }
 
     /** What a pasted YouTube / YouTube Music link points to. */
