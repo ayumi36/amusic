@@ -74,7 +74,7 @@ import java.util.Calendar
 /** Provides the glass backdrop and the floating nav height to every page, then shows the shell. */
 @Composable
 fun Shell(vm: AppVm) {
-    val backdrop = rememberBackdropState()
+    val backdrop = if (android.os.Build.VERSION.SDK_INT >= 31) rememberBackdropState() else null
     var navInset by remember { mutableStateOf(0.dp) }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalBackdrop provides backdrop,
@@ -85,7 +85,7 @@ fun Shell(vm: AppVm) {
 }
 
 @Composable
-private fun ShellBody(vm: AppVm, backdrop: BackdropState, onNavInset: (androidx.compose.ui.unit.Dp) -> Unit) {
+private fun ShellBody(vm: AppVm, backdrop: BackdropState?, onNavInset: (androidx.compose.ui.unit.Dp) -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showFavs by rememberSaveable { mutableStateOf(false) }
