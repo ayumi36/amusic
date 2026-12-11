@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 fun GlassBottomNav(
     selected: Int,
     onCreate: () -> Unit,
+    createOpen: Boolean = false,
     onMeasured: (Int) -> Unit = {},
     onSelect: (Int) -> Unit,
 ) {
@@ -78,7 +79,11 @@ fun GlassBottomNav(
         Triple(3, "Library", Icons.Rounded.LibraryMusic),
     )
     val barH = 65.dp
-    val pad = 5.dp
+    val plusRot by animateFloatAsState(
+        if (createOpen) 45f else 0f,
+        spring(dampingRatio = 0.7f, stiffness = 380f),
+        label = "plusRot",
+    )    val pad = 5.dp
     Row(
         Modifier
             .onSizeChanged { onMeasured(it.height) }
@@ -122,6 +127,11 @@ fun GlassBottomNav(
                         tween(200),
                         label = "navTint",
                     )
+                    val iconScale by animateFloatAsState(
+                        if (on) 1.12f else 1f,
+                        spring(dampingRatio = 0.55f, stiffness = 500f),
+                        label = "navIconScale",
+                    )
                     Column(
                         Modifier
                             .weight(1f)
@@ -131,7 +141,12 @@ fun GlassBottomNav(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(icon, contentDescription = label, tint = c, modifier = Modifier.size(22.dp))
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            tint = c,
+                            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                        )
                         Spacer(Modifier.height(1.dp))
                         Text(
                             label,
@@ -157,7 +172,7 @@ fun GlassBottomNav(
                 Icons.Rounded.Add,
                 contentDescription = "Create",
                 tint = if (dark) Charcoal else Color.White,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = plusRot },
             )
         }
     }
