@@ -245,10 +245,16 @@ fun MiniPlayer(vm: AppVm) {
             Column(Modifier.weight(1f)) {
                 Text(
                     s?.title ?: "Loading…",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     if (loading && s != null) "Loading…" else s?.artist.orEmpty(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
