@@ -269,7 +269,7 @@ fun MiniPlayer(vm: AppVm) {
     if (s == null && !loading) return
     val ctx = LocalContext.current
     LaunchedEffect(s?.id) { if (s != null) coverHue(ctx, s) } // warm the player background colour
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(26.dp)
     val dur = (s?.durationMs ?: 0L).coerceAtLeast(1L)
     val progress = (vm.positionMs.toFloat() / dur).coerceIn(0f, 1f)
     Box(
