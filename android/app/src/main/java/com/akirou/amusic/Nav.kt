@@ -70,13 +70,13 @@ fun GlassBottomNav(
 ) {
     val dark = isDarkUi()
     val colors = MaterialTheme.colorScheme
-    val gap = with(LocalDensity.current) { 20.toDp() }
+    val gap = 20.dp
     val items = listOf(
         Triple(0, "Home", Icons.Rounded.Home),
         Triple(1, "Search", Icons.Rounded.Search),
         Triple(3, "Library", Icons.Rounded.LibraryMusic),
     )
-    val barH = with(LocalDensity.current) { 65.toDp() }
+    val barH = 65.dp
     val pad = 5.dp
     Row(
         Modifier
