@@ -184,7 +184,7 @@ fun LibraryScreen(
             LibPill("Playlists", filter == "playlists") { filter = if (filter == "playlists") null else "playlists" }
             LibPill("Artists", filter == "artists") { filter = if (filter == "artists") null else "artists" }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp + LocalNavInset.current)) {
             if (showLiked) {
                 item(key = "liked") {
                     LibRow("Liked Songs", "Playlist \u2022 $likedCount ${if (likedCount == 1) "song" else "songs"}", goLiked) {
@@ -323,7 +323,7 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 compact = true,
             )
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
             itemsIndexed(p.tracks, key = { _, t -> t.key }) { i, t ->
                 TrackRow(
                     title = t.title,
