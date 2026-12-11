@@ -180,11 +180,13 @@ fun HomeScreen(
             // online song: the saved stream url has expired, so resolve it again from the video id
             scope.launch {
                 status = "Loading ${s.title}..."
+                vm.startResolving(s.vid)
                 status = runCatching {
                     val r = NewPipeResolver.resolveAudio(s.vid, s.artist) ?: error("no stream found")
                     vm.playOnline(listOf(r))
                     ""
                 }.getOrElse { "Could not play: ${it.message}" }
+                vm.finishResolving(s.vid)
             }
         }
     }
@@ -201,7 +203,7 @@ fun HomeScreen(
                         .size(46.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
-                        .popClickable(onClick = goProfile),
+                        .plainClickable(onClick = goProfile),
                     contentAlignment = Alignment.Center,
                 ) {
                     val photo = AccountPref.photo
@@ -356,7 +358,7 @@ fun HomeScreen(
                             Column(Modifier.width(112.dp).clickable { playRecent(i) }) {
                                 Box {
                                     Artwork(s, Modifier.size(112.dp), 18.dp, 384)
-                                    PlayBadge(Modifier.align(Alignment.BottomStart).padding(8.dp))
+                                    PlayBadge(Modifier.align(Alignment.BottomEnd).padding(8.dp), loading = vm.isLoadingSong(s))
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -670,14 +672,8 @@ private fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun PlayBadge(modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Rounded.PlayArrow, null, tint = PlayerAccent, modifier = Modifier.size(20.dp))
-    }
-}
+private fun PlayBadge(modifier: Modifier = Modifier, loading: Boolean = false) =
+    CoverPlayBadge(modifier, loading, adaptive = true)
 
 @Composable
 private fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
