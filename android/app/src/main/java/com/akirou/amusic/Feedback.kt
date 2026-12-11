@@ -140,16 +140,6 @@ fun Modifier.rippleClickable(enabled: Boolean = true, onClick: () -> Unit): Modi
 /** Text links and other bare labels. */
 fun Modifier.dimClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(PressDim, enabled, onClick)
 
-/** No touch feedback at all (profile picture). */
-fun Modifier.plainClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
-    clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        enabled = enabled,
-        onClick = onClick,
-    )
-}
-
 /** Round icon / play buttons. */
 fun Modifier.popClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(PressPop, enabled, onClick)
 
