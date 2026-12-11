@@ -1,6 +1,7 @@
 package com.akirou.amusic
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,6 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -83,19 +88,26 @@ internal fun SheetRow(op: SheetOp) {
     }
 }
 
-/** A song's menu: its cover, title and artist on top, then the options. */
+/**
+ * A song's menu. Top: cover, title and artist with the heart at the right end. Under it three quick cards
+ * ([quick]: the actions used most), then the remaining [ops] as plain rows.
+ * Leave [fav] null to hide the heart.
+ */
 @Composable
 internal fun SongSheet(
     onDismiss: () -> Unit,
     title: String,
     subtitle: String,
     ops: List<SheetOp>,
+    quick: List<SheetOp> = emptyList(),
+    fav: Boolean? = null,
+    onFav: () -> Unit = {},
     art: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     MinimalSheet(onDismiss) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = if (fav != null) 12.dp else 24.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             art()
@@ -106,9 +118,52 @@ internal fun SongSheet(
                     Text(subtitle, fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (fav != null) {
+                IconButton(onClick = onFav) {
+                    Icon(
+                        if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        if (fav) "Remove from Favourites" else "Add to Favourites",
+                        tint = if (fav) colors.primary else colors.onSurface.copy(alpha = 0.75f),
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+        }
+        if (quick.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                quick.take(3).forEach { QuickCard(it, Modifier.weight(1f)) }
+            }
         }
         Spacer(Modifier.height(6.dp))
         ops.forEach { SheetRow(it) }
+    }
+}
+
+/** One of the three quick cards under the song: a big icon over a short label. */
+@Composable
+private fun QuickCard(op: SheetOp, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier
+            .glass(RoundedCornerShape(22.dp))
+            .rippleClickable(onClick = op.onClick)
+            .padding(horizontal = 6.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(op.icon, null, tint = op.tint ?: colors.onSurface.copy(alpha = 0.9f), modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            op.label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
