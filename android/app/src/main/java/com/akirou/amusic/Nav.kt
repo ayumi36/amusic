@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -162,6 +163,41 @@ fun GlassBottomNav(
     }
 }
 
+@Composable
+private fun CreateCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    val dark = isDarkUi()
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .barSurface(RoundedCornerShape(24.dp))
+            .rippleClickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(if (dark) Color(0xFF40424C) else Color(0xFFDADADA)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (dark) Color.White else colors.onSurface,
+            )
+            Text(
+                subtitle,
+                fontSize = 13.sp,
+                color = if (dark) Color(0xFFB9BAC4) else colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /** The + button: start a playlist or import one from YouTube. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -176,18 +212,13 @@ fun CreateSheet(onDismiss: () -> Unit, onOpenPlaylist: (String) -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
         )
-        ListItem(
-            headlineContent = { Text("New playlist") },
-            supportingContent = { Text("Start an empty playlist") },
-            leadingContent = { Icon(Icons.Rounded.QueueMusic, null) },
-            modifier = Modifier.rippleClickable { naming = true },
-        )
-        ListItem(
-            headlineContent = { Text("Import from YouTube") },
-            supportingContent = { Text("Paste a playlist or song link") },
-            leadingContent = { Icon(Icons.Rounded.Link, null) },
-            modifier = Modifier.rippleClickable { importing = true },
-        )
+        Column(
+            Modifier.padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CreateCard(Icons.Rounded.QueueMusic, "New playlist", "Start an empty playlist") { naming = true }
+            CreateCard(Icons.Rounded.Link, "Import from YouTube", "Paste a playlist or song link") { importing = true }
+        }
         Spacer(Modifier.navigationBarsPadding().height(16.dp))
     }
     if (naming) {
