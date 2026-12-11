@@ -6,6 +6,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -217,6 +227,21 @@ private fun ImportLinkDialog(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(error) {
+        if (error.isNotEmpty()) {
+            shake.snapTo(0f)
+            shake.animateTo(0f, keyframes {
+                durationMillis = 360
+                -10f at 50
+                10f at 120
+                -6f at 190
+                4f at 260
+                0f at 360
+            })
+        }
+    }
     var track by remember { mutableStateOf<PluginResult?>(null) }
 
     val picked = track
@@ -233,7 +258,13 @@ private fun ImportLinkDialog(
         scope.launch {
             try {
                 when (val out = run(text, { status = it })) {
-                    is ImportOutcome.Made -> onPlaylist(out.playlistId)
+                    is ImportOutcome.Made -> {
+                        // short success tick before the card closes
+                        status = ""
+                        done = true
+                        delay(550)
+                        onPlaylist(out.playlistId)
+                    }
                     is ImportOutcome.Single -> track = out.track
                     is ImportOutcome.Fail -> error = out.message
                 }
@@ -251,8 +282,12 @@ private fun ImportLinkDialog(
         hint = hint,
         icon = icon,
         onDismiss = onDismiss,
-        confirmText = if (busy) "Importing\u2026" else "Import",
-        confirmEnabled = !busy && text.isNotBlank(),
+        confirmText = when {
+            done -> "Imported \u2713"
+            busy -> "Importing\u2026"
+            else -> "Import"
+        },
+        confirmEnabled = !busy && !done && text.isNotBlank(),
         dismissEnabled = !busy,
         onConfirm = { go() },
     ) {
@@ -266,18 +301,31 @@ private fun ImportLinkDialog(
             showPaste = true,
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
             onDone = { go() },
+            modifier = Modifier.graphicsLayer { translationX = shake.value.dp.toPx() },
         )
-        if (busy) {
-            Spacer(Modifier.height(14.dp))
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (status.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AnimatedVisibility(
+            visible = busy && !done,
+            enter = fadeIn(tween(Motion.Medium)) + expandVertically(tween(Motion.Medium, easing = Motion.EaseOut)),
+            exit = fadeOut(tween(Motion.Quick)) + shrinkVertically(tween(Motion.Quick)),
+        ) {
+            Column {
+                Spacer(Modifier.height(14.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (status.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        if (error.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+        AnimatedVisibility(
+            visible = error.isNotEmpty(),
+            enter = fadeIn(tween(Motion.Medium)) + expandVertically(tween(Motion.Medium, easing = Motion.EaseOut)),
+            exit = fadeOut(tween(Motion.Quick)) + shrinkVertically(tween(Motion.Quick)),
+        ) {
+            Column {
+                Spacer(Modifier.height(10.dp))
+                Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            }
         }
     }
 }
