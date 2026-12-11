@@ -120,12 +120,7 @@ internal fun SongSheet(
             }
             if (fav != null) {
                 IconButton(onClick = onFav) {
-                    Icon(
-                        if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        if (fav) "Remove from Favourites" else "Add to Favourites",
-                        tint = if (fav) colors.primary else colors.onSurface.copy(alpha = 0.75f),
-                        modifier = Modifier.size(26.dp),
-                    )
+                    AnimatedHeart(fav, colors.onSurface.copy(alpha = 0.75f), Modifier.size(26.dp))
                 }
             }
         }
@@ -135,7 +130,7 @@ internal fun SongSheet(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                quick.take(3).forEach { QuickCard(it, Modifier.weight(1f)) }
+                quick.take(3).forEachIndexed { i, op -> QuickCard(op, Modifier.weight(1f).staggerIn(i)) }
             }
         }
         Spacer(Modifier.height(6.dp))
