@@ -7,7 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -52,6 +54,20 @@ fun Modifier.glass(shape: Shape, tint: Color = Color.Transparent): Modifier = co
         .border(0.75.dp, rim, shape)
 }
 
+/**
+ * Plain bar surface, no blur and no refraction: charcoal in dark mode, light gray in light mode, with a faint rim.
+ * Used by the bottom nav and the mini player.
+ */
+fun Modifier.barSurface(shape: Shape): Modifier = composed {
+    val dark = isDarkUi()
+    val fill = if (dark) Color(0xFF262626) else Color(0xFFF0F0F0)
+    val rim = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.07f)
+    this
+        .clip(shape)
+        .background(fill.copy(alpha = 0.97f))
+        .border(0.75.dp, rim, shape)
+}
+
 /** Glass that sits on top of a photo / cover (always dark and see-through, in both themes). */
 fun Modifier.glassOnMedia(shape: Shape): Modifier =
     this
@@ -73,14 +89,27 @@ fun BoxScope.CoverBackdrop(cover: Song?) {
     val bg = MaterialTheme.colorScheme.background
     val heroRes = rememberHeroRes()
     if (heroRes != 0) {
-        Image(
-            painter = painterResource(heroRes),
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-            alignment = Alignment.TopCenter,
-            contentScale = ContentScale.Crop,
-        )
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.26f)))
+        // your 16:9 banner: full width, pinned to the top; the card below overlaps its lower edge
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.TopCenter)) {
+            Image(
+                painter = painterResource(heroRes),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                alignment = Alignment.Center,
+                contentScale = ContentScale.Crop,
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.16f)))
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to bg.copy(alpha = 0.55f),
+                        0.14f to bg.copy(alpha = 0f),
+                        0.5f to bg.copy(alpha = 0f),
+                        1f to bg,
+                    ),
+                ),
+            )
+        }
     } else {
         Crossfade(
             targetState = cover,
@@ -105,7 +134,7 @@ fun BoxScope.CoverBackdrop(cover: Song?) {
         }
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.42f)))
     }
-    Box(
+    if (heroRes == 0) Box(
         Modifier.matchParentSize().background(
             Brush.verticalGradient(
                 0f to bg.copy(alpha = 0.9f),
