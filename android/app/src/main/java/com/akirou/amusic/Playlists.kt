@@ -8,11 +8,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,20 +122,21 @@ object Playlists {
 @Composable
 internal fun NamePlaylistDialog(title: String, initial: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                placeholder = { Text("Playlist name") },
-            )
-        },
-        confirmButton = { TextButton(onClick = { onDone(text) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    AppDialog(
+        title = title,
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        onConfirm = { onDone(text) },
+        icon = Icons.Rounded.QueueMusic,
+    ) {
+        AppTextField(
+            value = text,
+            onChange = { text = it },
+            placeholder = "Playlist name",
+            autoFocus = true,
+            onDone = { onDone(text) },
+        )
+    }
 }
 
 /** Bottom sheet: pick a playlist for [track], or make a new one. */
