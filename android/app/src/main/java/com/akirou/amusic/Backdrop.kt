@@ -146,7 +146,13 @@ private fun Modifier.liquidGlass(corner: Dp, blur: Dp, refraction: Dp): Modifier
     val bg = MaterialTheme.colorScheme.background
     val glassLayer = rememberGraphicsLayer()
     val cache = remember { FxCache() }
-    val shader = remember { if (Build.VERSION.SDK_INT >= 33) RuntimeShader(LENS_SHADER) else null }
+    val shader = remember {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try { RuntimeShader(LENS_SHADER) } catch (t: Throwable) { null }
+        } else {
+            null
+        }
+    }
     var pos by remember { mutableStateOf(Offset.Zero) }
 
     if (state == null || Build.VERSION.SDK_INT < 31) {
