@@ -3,6 +3,8 @@ package com.akirou.amusic
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
+import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -127,7 +129,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         shuffle = c.shuffleModeEnabled
         repeat = c.repeatMode
         positionMs = c.currentPosition
-        current = c.currentMediaItem?.mediaId?.toLongOrNull()?.let { id -> byId[id] }
+        current = c.currentMediaItem?.toSong()
         current?.let { s ->
             if (s.id != lastLyricsId) {
                 // a new song started: load its lyrics now (saved on the phone), so they are ready when the card shows
@@ -136,18 +138,16 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
             }
         }
         if (c.isPlaying) current?.let { s ->
-            Feed.record(app, s)
             if (s.id != lastLoggedId) {
                 // a new track started: keep it in Recently Played (online too) and log the analytics event
                 lastLoggedId = s.id
+                Feed.record(app, s)
                 Recent.record(app, s)
                 PlayCounts.record(app, s)
                 Cloud.logPlay(s)
             }
         }
-        queue = (0 until c.mediaItemCount).mapNotNull { i ->
-            c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { id -> byId[id] }
-        }
+        queue = (0 until c.mediaItemCount).mapNotNull { i -> c.getMediaItemAt(i).toSong() }
     }
 
     private fun Song.toItem(): MediaItem =
@@ -160,9 +160,37 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
                     .setArtist(artist)
                     .setAlbumTitle(album)
                     .setArtworkUri(if (art.isNotEmpty()) android.net.Uri.parse(art) else MusicRepo.albumArtUri(albumId))
+                    .setDurationMs(durationMs.takeIf { it > 0L })
+                    .setExtras(Bundle().apply { putString("vid", vid) })
                     .build()
             )
             .build()
+
+    /**
+     * The Song behind a queue item. Online songs this ViewModel never saw (the player kept playing while the app was
+     * closed) are rebuilt from the item's metadata, so the mini player and the queue do not go blank.
+     */
+    private fun MediaItem.toSong(): Song? {
+        val id = mediaId.toLongOrNull() ?: return null
+        byId[id]?.let { return it }
+        if (id >= 0) return null // device songs are back with the next scan
+        val md = mediaMetadata
+        val s = Song(
+            id = id,
+            title = md.title?.toString().orEmpty().ifEmpty { "Unknown" },
+            artist = md.artist?.toString().orEmpty(),
+            album = md.albumTitle?.toString().orEmpty(),
+            albumId = 0L,
+            durationMs = md.durationMs ?: 0L,
+            uri = localConfiguration?.uri ?: Uri.EMPTY,
+            dateAdded = 0L,
+            art = md.artworkUri?.toString().orEmpty(),
+            vid = md.extras?.getString("vid").orEmpty(),
+        )
+        online = online + (id to s)
+        byId = byId + (id to s)
+        return s
+    }
 
     fun play(list: List<Song>, index: Int) {
         val c = controller ?: return
@@ -224,7 +252,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         if (relatedBusy || c.mediaItemCount == 0 || c.hasNextMediaItem()) return
         if (c.repeatMode != Player.REPEAT_MODE_OFF) return
         if (fillingGen == playGen) return // the chosen list is still being added
-        val seedSong = c.currentMediaItem?.mediaId?.toLongOrNull()?.let { byId[it] } ?: return
+        val seedSong = c.currentMediaItem?.toSong() ?: return
         val gen = playGen
         relatedBusy = true
         viewModelScope.launch {
@@ -281,6 +309,7 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
 
     fun playQueueIndex(i: Int) {
         val c = controller ?: return
+        if (i !in 0 until c.mediaItemCount) return
         c.seekTo(i, 0L)
         c.play()
     }
