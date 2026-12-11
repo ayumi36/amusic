@@ -559,7 +559,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 EmptyArt.Search,
                 "No results",
                 "Nothing found for \"${SearchState.query.trim()}\". Check the spelling or try something else.",
-                compact = true,
+                compact = SearchState.suggestions.isNotEmpty(),
             )
         } else if (note.isNotEmpty()) {
             Text(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = colors.onSurfaceVariant)
@@ -693,32 +693,24 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
     }
 
     sheet?.let { (plugin, result) ->
-        val meta = plugin.category == "Metadata"
-        val fav = vm.isFavOnline(plugin.id, result.key)
-        ModalBottomSheet(onDismissRequest = { sheet = null }) {
-            TrackRow(result.title, subtitleOf(plugin, result), {}, leading = { UrlArt(result.art) })
-            Spacer(Modifier.height(8.dp))
-            ListItem(
-                headlineContent = { Text(if (meta) "Open" else "Play") },
-                leadingContent = {
-                    Icon(if (meta) Icons.AutoMirrored.Rounded.OpenInNew else Icons.Rounded.PlayArrow, null)
-                },
-                modifier = Modifier.rippleClickable { sheet = null; open(plugin, result) },
+        if (plugin.category == "Metadata") {
+            SongSheet(
+                onDismiss = { sheet = null },
+                title = result.title,
+                subtitle = subtitleOf(plugin, result),
+                ops = listOf(
+                    SheetOp(Icons.AutoMirrored.Rounded.OpenInNew, "Open") { sheet = null; open(plugin, result) },
+                ),
+            ) { UrlArt(result.art) }
+        } else {
+            OnlineTrackSheet(
+                vm,
+                result,
+                onDismiss = { sheet = null },
+                onPlay = { open(plugin, result) },
+                goArtist = { name -> goArtist(name) },
+                pluginId = plugin.id,
             )
-            if (!meta) {
-                ListItem(
-                    headlineContent = { Text(if (fav) "Remove from Favourites" else "Add to Favourites") },
-                    leadingContent = {
-                        Icon(
-                            if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            null,
-                            tint = if (fav) colors.primary else LocalContentColor.current,
-                        )
-                    },
-                    modifier = Modifier.rippleClickable { vm.toggleFavOnline(plugin.id, result); sheet = null },
-                )
-            }
-            Spacer(Modifier.navigationBarsPadding().height(16.dp))
         }
     }
 }
