@@ -80,6 +80,7 @@ fun NowPlayingScreen(vm: AppVm) {
     val ctx = LocalContext.current
     var queue by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var sleepSheet by remember { mutableStateOf(false) }
     val white = Color.White
     val dim = white.copy(alpha = 0.7f)
 
@@ -197,10 +198,10 @@ fun NowPlayingScreen(vm: AppVm) {
                 }
             }
             Spacer(Modifier.height(v * 40f))
-            // Only Queue (bottom sheet) and Share; Download moved to the 3-dots menu.
+            // Queue (bottom sheet) and the sleep timer (bottom sheet, icon turns on while a timer runs); Share + Download are in the 3-dots menu.
             Box(Modifier.fillMaxWidth().height(v * 90f)) {
                 At(76f, 80f) { Tap(Icons.Rounded.QueueMusic, 52f, dim) { queue = true } }
-                At(545f, 80f) { Tap(Icons.Rounded.Share, 46f, dim) { shareSong(ctx, song) } }
+                At(545f, 80f) { Tap(Icons.Rounded.Timer, 50f, if (SleepTimer.active) Accent else dim) { sleepSheet = true } }
             }
             Spacer(Modifier.height(v * 30f))
             LyricsCard(vm, song)
@@ -213,6 +214,7 @@ fun NowPlayingScreen(vm: AppVm) {
             Spacer(Modifier.height(48.dp))
         }
         if (queue) QueueSheet(vm) { queue = false }
+        if (sleepSheet) SleepTimerSheet(vm) { sleepSheet = false }
     }
     }
     }
