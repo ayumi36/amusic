@@ -104,10 +104,15 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         }
 
         viewModelScope.launch {
+            var tick = 0
             while (true) {
                 delay(400)
                 val c = controller
-                if (c != null && c.isPlaying) positionMs = c.currentPosition
+                if (c != null && c.isPlaying) {
+                    positionMs = c.currentPosition
+                    // every ~4 seconds remember where the song is, for "Continue Listening" on Home
+                    if (++tick % 10 == 0) persistResume(c)
+                }
             }
         }
     }
@@ -147,7 +152,20 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
                 Cloud.logPlay(s)
             }
         }
+        if (!c.isPlaying) persistResume(c) // paused or stopped: keep the spot
         queue = (0 until c.mediaItemCount).mapNotNull { i -> c.getMediaItemAt(i).toSong() }
+    }
+
+    /** Saves where the current song stopped (or forgets it when the song finished). */
+    private fun persistResume(c: MediaController) {
+        val s = current ?: return
+        val dur = c.duration.takeIf { it > 0L } ?: s.durationMs
+        val pos = c.currentPosition
+        if (c.playbackState == Player.STATE_ENDED || (dur > 0L && pos >= dur - 4000L)) {
+            Resume.clear(app)
+        } else if (pos >= 3000L) {
+            Resume.save(app, s, pos, dur)
+        }
     }
 
     private fun Song.toItem(): MediaItem =
@@ -192,19 +210,19 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         return s
     }
 
-    fun play(list: List<Song>, index: Int) {
+    fun play(list: List<Song>, index: Int, startMs: Long = 0L) {
         val c = controller ?: return
         if (list.isEmpty()) return
         playGen++
-        c.setMediaItems(list.map { it.toItem() }, index.coerceIn(0, list.size - 1), 0L)
+        c.setMediaItems(list.map { it.toItem() }, index.coerceIn(0, list.size - 1), startMs)
         c.prepare()
         c.play()
     }
 
-    fun playOnline(list: List<Song>) {
+    fun playOnline(list: List<Song>, startMs: Long = 0L) {
         online = online + list.associateBy { it.id }
         byId = byId + online
-        play(list, 0)
+        play(list, 0, startMs)
     }
 
     /** Plays one online result now, then resolves the next ones in the background and queues them behind it. */
