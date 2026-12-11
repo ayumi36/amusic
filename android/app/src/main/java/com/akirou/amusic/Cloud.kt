@@ -35,6 +35,7 @@ object Cloud {
     private fun prefs() = app?.getSharedPreferences("amusic", Context.MODE_PRIVATE)
 
     fun init(ctx: Context) {
+        val firstInit = app == null // onCreate runs again on rotation: count one app_open per process start
         app = ctx.applicationContext
         following = runCatching {
             val arr = JSONArray(prefs()?.getString("following", "[]") ?: "[]")
@@ -42,7 +43,7 @@ object Cloud {
                 .map { ArtistInfo(it.getString("name"), it.optString("image"), it.optLong("subs")) }
                 .associateBy { it.id }
         }.getOrDefault(emptyMap())
-        event("app_open")
+        if (firstInit) event("app_open")
     }
 
     private fun saveLocal() {
