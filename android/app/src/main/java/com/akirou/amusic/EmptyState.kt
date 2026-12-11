@@ -3,6 +3,7 @@ package com.akirou.amusic
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -49,7 +50,10 @@ enum class EmptyArt(val icon: ImageVector) {
     Sparkle(Icons.Rounded.AutoAwesome),
 }
 
-/** Empty screen / empty row: a small drawn illustration, a title, one line of help and an optional button. */
+/**
+ * Empty screen / empty row: a small drawn illustration, a title, one line of help and an optional button.
+ * The full-size version ([compact] = false) fills the space it is given and sits in the middle of it, clear of the bottom nav.
+ */
 @Composable
 fun EmptyState(
     art: EmptyArt,
@@ -62,8 +66,11 @@ fun EmptyState(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (compact) 8.dp else 28.dp),
+        modifier
+            .then(if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize().padding(bottom = LocalNavInset.current))
+            .padding(horizontal = 32.dp, vertical = if (compact) 8.dp else 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         EmptyArtwork(art, if (compact) 96.dp else 148.dp)
         Spacer(Modifier.height(if (compact) 10.dp else 18.dp))
