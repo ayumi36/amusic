@@ -27,6 +27,9 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -217,8 +220,7 @@ fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () ->
     }
 }
 
-/** The 3-dots menu of an online song: play, favourite, go to artist. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The 3-dots menu of an online song: play, play next, queue, add to playlist, favourite, artist, share. */
 @Composable
 fun OnlineTrackSheet(
     vm: AppVm,
@@ -227,50 +229,47 @@ fun OnlineTrackSheet(
     onPlay: () -> Unit,
     goArtist: ((String) -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
+    pluginId: String = YT_PLUGIN,
 ) {
+    val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val fav = vm.isFavOnline(YT_PLUGIN, r.key)
+    var adding by remember { mutableStateOf(false) }
+    if (adding) {
+        AddToPlaylistSheet(r, onDismiss)
+        return
+    }
+    val fav = vm.isFavOnline(pluginId, r.key)
     val artist = cleanArtist(r.subtitle)
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        ListItem(
-            headlineContent = { Text(r.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(artist, maxLines = 1) },
-            leadingContent = {
-                Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp, 160)
-            },
-        )
-        Spacer(Modifier.height(8.dp))
-        ListItem(
-            headlineContent = { Text("Play") },
-            leadingContent = { Icon(Icons.Rounded.PlayArrow, null) },
-            modifier = Modifier.rippleClickable { onDismiss(); onPlay() },
-        )
-        ListItem(
-            headlineContent = { Text(if (fav) "Remove from Favourites" else "Add to Favourites") },
-            leadingContent = {
-                Icon(
-                    if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    null,
-                    tint = if (fav) colors.primary else LocalContentColor.current,
-                )
-            },
-            modifier = Modifier.rippleClickable { vm.toggleFavOnline(YT_PLUGIN, r); onDismiss() },
+    val ops = buildList {
+        add(SheetOp(Icons.Rounded.PlayArrow, "Play") { onDismiss(); onPlay() })
+        if (pluginId == YT_PLUGIN) {
+            add(SheetOp(Icons.Rounded.SkipNext, "Play next") { onDismiss(); vm.enqueueOnline(r, true) { toast(ctx, it) } })
+            add(SheetOp(Icons.Rounded.QueueMusic, "Add to queue") { onDismiss(); vm.enqueueOnline(r, false) { toast(ctx, it) } })
+        }
+        add(SheetOp(Icons.Rounded.PlaylistAdd, "Add to playlist") { adding = true })
+        add(
+            SheetOp(
+                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (fav) "Remove from Favourites" else "Add to Favourites",
+                if (fav) colors.primary else null,
+            ) { vm.toggleFavOnline(pluginId, r); onDismiss() },
         )
         if (goArtist != null && artist.isNotBlank()) {
-            ListItem(
-                headlineContent = { Text("Go to $artist") },
-                leadingContent = { Icon(Icons.Rounded.Person, null) },
-                modifier = Modifier.rippleClickable { onDismiss(); goArtist(artist) },
-            )
+            add(SheetOp(Icons.Rounded.Person, "Go to $artist") { onDismiss(); goArtist(artist) })
         }
-        if (onRemove != null) {
-            ListItem(
-                headlineContent = { Text("Remove from playlist") },
-                leadingContent = { Icon(Icons.Rounded.Delete, null) },
-                modifier = Modifier.rippleClickable { onDismiss(); onRemove() },
-            )
-        }
-        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+        add(
+            SheetOp(Icons.Rounded.Share, "Share") {
+                onDismiss()
+                shareText(
+                    ctx,
+                    if (pluginId == YT_PLUGIN) "https://music.youtube.com/watch?v=${r.key}" else "${r.title} - $artist",
+                )
+            },
+        )
+        if (onRemove != null) add(SheetOp(Icons.Rounded.Delete, "Remove from playlist") { onDismiss(); onRemove() })
+    }
+    SongSheet(onDismiss, r.title, artist, ops) {
+        Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp, 160)
     }
 }
 
@@ -300,7 +299,7 @@ fun OnlineSongActions(
     IconButton(onClick = { sheet = true }) {
         Icon(Icons.Rounded.MoreVert, "More", tint = colors.onSurfaceVariant)
     }
-    if (sheet) OnlineTrackSheet(vm, r, { sheet = false }, onPlay, goArtist, onRemove)
+    if (sheet) OnlineTrackSheet(vm, r, { sheet = false }, onPlay, goArtist, onRemove, pluginId)
 }
 
 /** Heart + 3-dots for a song that is on the phone. */
@@ -330,8 +329,7 @@ fun LocalSongActions(
     if (sheet) LocalSongSheet(vm, song, { sheet = false }, onPlay, goArtist)
 }
 
-/** The 3-dots menu of a song on the phone: play, favourite, share, go to artist. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The 3-dots menu of a song on the phone: play, play next, queue, favourite, artist, share. */
 @Composable
 fun LocalSongSheet(
     vm: AppVm,
@@ -344,48 +342,23 @@ fun LocalSongSheet(
     val colors = MaterialTheme.colorScheme
     val fav = song.id in vm.favs
     val artist = cleanArtist(song.artist)
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        ListItem(
-            headlineContent = { Text(song.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(artist, maxLines = 1) },
-            leadingContent = { Artwork(song, Modifier.size(52.dp), 12.dp, 160) },
-        )
-        Spacer(Modifier.height(8.dp))
-        ListItem(
-            headlineContent = { Text("Play") },
-            leadingContent = { Icon(Icons.Rounded.PlayArrow, null) },
-            modifier = Modifier.rippleClickable { onDismiss(); onPlay() },
-        )
-        ListItem(
-            headlineContent = { Text(if (fav) "Remove from Favourites" else "Add to Favourites") },
-            leadingContent = {
-                Icon(
-                    if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    null,
-                    tint = if (fav) colors.primary else LocalContentColor.current,
-                )
-            },
-            modifier = Modifier.rippleClickable { vm.toggleFav(song.id); onDismiss() },
-        )
-        ListItem(
-            headlineContent = { Text("Share") },
-            leadingContent = { Icon(Icons.Rounded.Share, null) },
-            modifier = Modifier.rippleClickable {
-                onDismiss()
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(android.content.Intent.EXTRA_TEXT, "${song.title} - ${song.artist}")
-                ctx.startActivity(android.content.Intent.createChooser(send, "Share song"))
-            },
+    val ops = buildList {
+        add(SheetOp(Icons.Rounded.PlayArrow, "Play") { onDismiss(); onPlay() })
+        add(SheetOp(Icons.Rounded.SkipNext, "Play next") { onDismiss(); vm.enqueueSong(song, true); toast(ctx, "Playing next") })
+        add(SheetOp(Icons.Rounded.QueueMusic, "Add to queue") { onDismiss(); vm.enqueueSong(song, false); toast(ctx, "Added to queue") })
+        add(
+            SheetOp(
+                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (fav) "Remove from Favourites" else "Add to Favourites",
+                if (fav) colors.primary else null,
+            ) { vm.toggleFav(song.id); onDismiss() },
         )
         if (goArtist != null && artist.isNotBlank()) {
-            ListItem(
-                headlineContent = { Text("Go to $artist") },
-                leadingContent = { Icon(Icons.Rounded.Person, null) },
-                modifier = Modifier.rippleClickable { onDismiss(); goArtist(artist) },
-            )
+            add(SheetOp(Icons.Rounded.Person, "Go to $artist") { onDismiss(); goArtist(artist) })
         }
-        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+        add(SheetOp(Icons.Rounded.Share, "Share") { onDismiss(); shareText(ctx, "${song.title} - ${song.artist}") })
     }
+    SongSheet(onDismiss, song.title, artist, ops) { Artwork(song, Modifier.size(52.dp), 12.dp, 160) }
 }
 
 @Composable
