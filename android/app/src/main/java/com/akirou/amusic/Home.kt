@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -237,6 +238,7 @@ fun HomeScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         // 0 hero: logo, bell, profile, greeting, name and the card (Continue / Daily Mix / Discover) over the cover
         item {
@@ -422,6 +424,8 @@ fun HomeScreen(
             }
         }
     }
+    HomeStatusScrim(listState, Modifier.align(Alignment.TopStart))
+    }
 }
 
 // ---------------------------------------------------------------- hero
@@ -437,8 +441,8 @@ private fun HomeHero(
     content: @Composable () -> Unit,
 ) {
     Box(Modifier.fillMaxWidth()) {
-        CoverBackdrop(cover)
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 18.dp)) {
+        CoverBackdrop(cover, underStatusBar = true)
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 18.dp)) {
             HeroHeader(goProfile)
             Spacer(Modifier.height(26.dp))
             Text(
@@ -520,7 +524,7 @@ private fun HeroHeader(goProfile: () -> Unit) {
 /** "Continue Listening": cover, title, artist and how far the song got. Tap = pick up where it stopped. */
 @Composable
 private fun ContinueCard(song: Song, fraction: Float, loading: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(30.dp)
     Column(
         Modifier
             .fillMaxWidth()
@@ -582,7 +586,7 @@ private fun HeroGlassCard(
     onPlay: () -> Unit,
     onMedia: Boolean,
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(30.dp)
     val titleColor = if (onMedia) Color.White else MaterialTheme.colorScheme.onSurface
     val subColor = if (onMedia) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -749,13 +753,16 @@ private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
 internal fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val followed = a.id in Cloud.following
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(30.dp)
+    val dark = isDarkUi()
+    val melt = if (dark) Color(0xFF131316) else colors.primaryContainer
     Column(
         Modifier
             .width(172.dp)
-            .clip(shape)
-            .background(colors.primaryContainer)
-            .border(1.dp, colors.outlineVariant, shape)
+            .then(
+                if (dark) Modifier.glass(shape)
+                else Modifier.clip(shape).background(colors.primaryContainer).border(0.5.dp, colors.outlineVariant, shape),
+            )
             .clickable(onClick = onOpen)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -776,7 +783,7 @@ internal fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
             // the picture melts into the card
             Box(
                 Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0.6f to Color.Transparent, 1f to colors.primaryContainer),
+                    Brush.verticalGradient(0.6f to Color.Transparent, 1f to melt),
                 ),
             )
             Box(
@@ -846,7 +853,7 @@ private fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Mod
     val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .glass(RoundedCornerShape(20.dp))
+            .glass(RoundedCornerShape(26.dp))
             .rippleClickable(onClick = onClick)
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
