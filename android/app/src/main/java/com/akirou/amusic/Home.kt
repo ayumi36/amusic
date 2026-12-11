@@ -1,20 +1,10 @@
 package com.akirou.amusic
 
 import androidx.compose.foundation.background
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +25,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -43,8 +33,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,30 +58,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private val HeroBrush = Brush.linearGradient(listOf(Color(0xFF1E1A2B), Color(0xFF4B3A7C), Color(0xFFA67DF3)))
-private val MixBrushes = listOf(
-    Brush.linearGradient(listOf(Color(0xFF2E2E36), Color(0xFF17171B))),
-    Brush.linearGradient(listOf(Color(0xFF3A2D5C), Color(0xFF17171B))),
-    Brush.linearGradient(listOf(Color(0xFF26262C), Color(0xFF121214))),
-)
-
-private val Moods = listOf(
-    "\uD83C\uDF3F Relax" to "relaxing chill songs",
-    "\uD83D\uDCDA Study" to "study focus lofi",
-    "\uD83C\uDFCB\uFE0F Workout" to "workout gym songs",
-    "\u2708\uFE0F Travel" to "road trip songs",
-    "\uD83C\uDF27\uFE0F Sad" to "sad songs",
-    "\uD83C\uDF38 Romance" to "romantic songs",
-)
-
 // Fixed LazyColumn positions so the quick chips can scroll to a section.
-private const val IDX_MIXES = 6
-private const val IDX_ARTISTS = 10
+// 0 hero, 1 quick row, 2 daily mix (only while Continue is the hero), 3 recently played, 4 trending artists,
+// 5 new releases, 6 taste, 7 most played, 8 feed, 9 favorite artists
+private const val IDX_MIXES = 5
+private const val IDX_ARTISTS = 9
 
 @Composable
 fun HomeScreen(
@@ -103,6 +79,7 @@ fun HomeScreen(
     goProfile: () -> Unit,
     goArtist: (String) -> Unit,
     goMood: (String) -> Unit,
+    goMix: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -119,11 +96,6 @@ fun HomeScreen(
     LaunchedEffect(AccountPref.name) { Cloud.pull() }
 
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
-    val greeting = when {
-        hour < 12 -> "Good morning"
-        hour < 17 -> "Good afternoon"
-        else -> "Good evening"
-    }
 
     // Recently Played keeps device songs and online songs (by video id)
     val saved = remember(vm.current?.id, vm.songs) { Recent.list(ctx) }
@@ -163,6 +135,50 @@ fun HomeScreen(
             .take(10)
     }
 
+    // Daily Mix: random songs of the day (same all day, new tomorrow)
+    val dayKey = remember { System.currentTimeMillis() / 86_400_000L }
+    val dailyMix = remember(vm.songs, dayKey) { vm.songs.shuffled(kotlin.random.Random(dayKey)).take(30) }
+    val mixCovers = remember(dailyMix) { List(4) { dailyMix.getOrNull(it) ?: dailyMix.firstOrNull() } }
+
+    // Where the last song stopped. Continue Listening shows only while the song is not playing.
+    val resume = remember(vm.current?.id, vm.isPlaying, vm.loaded) {
+        Resume.load(ctx)?.let { r ->
+            if (r.song.vid.isNotEmpty()) r
+            else vm.songs.firstOrNull { it.id == r.song.id }?.let { r.copy(song = it) }
+        }
+    }
+    val showContinue = resume != null && !vm.isPlaying
+    // continue = unfinished song, mix = songs on the phone, discover = nothing to build a mix from yet
+    val heroMode = when {
+        showContinue -> "continue"
+        vm.songs.isNotEmpty() -> "mix"
+        else -> "discover"
+    }
+
+    val isNewUser = played.isEmpty() && vm.songs.isEmpty()
+    val greeting = when {
+        isNewUser -> "Welcome to Amusic,"
+        hour in 5..11 -> "Good morning,"
+        hour in 12..16 -> "Good afternoon,"
+        hour in 17..23 -> "Good evening,"
+        else -> "Night owl,"
+    }
+    val displayName = AccountPref.name?.takeIf { it.isNotBlank() } ?: "Music lover"
+    val subline = when {
+        showContinue -> "Pick up where you left off."
+        isNewUser -> "Find your next favorite."
+        hour in 5..11 -> "Start your day with music."
+        hour in 12..16 -> "Keep the good vibes going."
+        hour in 17..23 -> "Made for your taste."
+        else -> "Quiet hours, soft songs."
+    }
+    val coverSong: Song? = when {
+        showContinue -> resume?.song
+        vm.current != null -> vm.current
+        played.isNotEmpty() -> played.first()
+        else -> dailyMix.firstOrNull()
+    }
+
     fun playSearch(q: String) {
         scope.launch {
             status = "Finding $q..."
@@ -172,6 +188,32 @@ fun HomeScreen(
                 vm.playOnline(listOf(NewPipeResolver.resolveAudio(hit.key, hit.subtitle)!!))
                 ""
             }.getOrElse { "Could not play: ${it.message}" }
+        }
+    }
+
+    val playMix = { if (dailyMix.isEmpty()) playSearch("trending songs") else vm.play(dailyMix, 0) }
+
+    fun resumeNow(r: Resume.Info) {
+        val s = r.song
+        val cur = vm.current
+        if (cur != null && Resume.sameSong(cur, s)) {
+            vm.toggle() // the song is still loaded in the player, just paused
+            return
+        }
+        if (s.vid.isEmpty()) {
+            vm.play(listOf(s), 0, r.posMs)
+        } else {
+            // online song: the saved stream url has expired, so resolve it again from the video id
+            scope.launch {
+                status = "Loading ${s.title}..."
+                vm.startResolving(s.vid)
+                status = runCatching {
+                    val res = NewPipeResolver.resolveAudio(s.vid, s.artist) ?: error("no stream found")
+                    vm.playOnline(listOf(res), r.posMs)
+                    ""
+                }.getOrElse { "Could not play: ${it.message}" }
+                vm.finishResolving(s.vid)
+            }
         }
     }
 
@@ -195,146 +237,42 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
-        // 0 header
+    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+        // 0 hero: logo, bell, profile, greeting, name and the card (Continue / Daily Mix / Discover) over the cover
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .plainClickable(onClick = goProfile),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val photo = AccountPref.photo
-                    if (AccountPref.name != null && photo != null) {
-                        AsyncImage(
-                            model = Auth.dpUrl(photo, 160),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                // decoded by hand so a bad image can never crash the app: it falls back to plain text
-                val logo = remember {
-                    runCatching {
-                        android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.amusic_logo)?.asImageBitmap()
-                    }.getOrNull()
-                }
-                if (logo != null) {
-                    Image(
-                        bitmap = logo,
-                        contentDescription = "Amusic",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.height(58.dp),
-                    )
-                } else {
-                    Text(
-                        "Amusic",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .popClickable { comingSoon(ctx, "Notifications") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Notifications, "Notifications", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(26.dp))
-                }
-            }
-        }
-        // 1 search bar
-        item {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .rippleClickable(onClick = goSearch)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("Search songs, artists, albums...", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        // 2 Daily Mix: random songs of the day (same all day, new tomorrow). Flat graphite card, 2x2 cover mosaic on the left
-        item {
-            val dayKey = remember { System.currentTimeMillis() / 86_400_000L }
-            val dailyMix = remember(vm.songs, recent, dayKey) {
-                val pool = if (vm.songs.isNotEmpty()) vm.songs else recent
-                pool.shuffled(kotlin.random.Random(dayKey)).take(30)
-            }
-            val covers = List(4) { dailyMix.getOrNull(it) }
-            val playMix = { if (dailyMix.isEmpty()) playSearch("trending songs") else vm.play(dailyMix, 0) }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(148.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF1B1B20)),
-            ) {
-                Column(Modifier.size(148.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (r in 0..1) {
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            for (c in 0..1) {
-                                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF2A2A31))) {
-                                    Artwork(covers[r * 2 + c], Modifier.fillMaxSize(), 0.dp, 256)
-                                }
-                            }
-                        }
-                    }
-                }
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 14.dp, top = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column {
-                        Text("Daily Mix", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            if (dailyMix.isEmpty()) "Trending songs" else "${dailyMix.size} songs today",
-                            color = Color(0xFF9A9AA5),
-                            fontSize = 12.sp,
+            HomeHero(coverSong, greeting, displayName, subline, goProfile) {
+                when (heroMode) {
+                    "continue" -> if (resume != null) {
+                        ContinueCard(
+                            song = resume.song,
+                            fraction = resume.fraction,
+                            loading = vm.isLoadingSong(resume.song),
+                            onClick = { resumeNow(resume) },
                         )
                     }
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Accent)
-                            .popClickable { playMix() }
-                            .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = PlayerAccent, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Play", color = PlayerAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                    "mix" -> HeroGlassCard(
+                        leading = { CoverMosaic(mixCovers, 78.dp) },
+                        title = "Your Daily Mix",
+                        subtitle = "A mix of your favorite artists and similar songs.",
+                        onClick = { goMix("daily") },
+                        onPlay = { playMix() },
+                        onMedia = true,
+                    )
+                    else -> HeroGlassCard(
+                        leading = { DiscoverTile(78.dp) },
+                        title = "Discover Music",
+                        subtitle = "Explore trending songs, popular playlists and more.",
+                        onClick = { goMix("discover") },
+                        onPlay = { playSearch("trending songs") },
+                        onMedia = true,
+                    )
                 }
             }
         }
-        // 3 quick row
+        // 1 quick row
         item {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f)) { goFavs() }
@@ -347,7 +285,22 @@ fun HomeScreen(
                 QuickChip(Icons.Rounded.PhoneAndroid, "Device", Modifier.weight(1f)) { goLibrary() }
             }
         }
-        // 4 recently played / added
+        // 2 Daily Mix below the hero while the hero is busy with Continue Listening (an empty item otherwise, so the indexes stay fixed)
+        item {
+            if (heroMode == "continue" && dailyMix.isNotEmpty()) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
+                    HeroGlassCard(
+                        leading = { CoverMosaic(mixCovers, 78.dp) },
+                        title = "Your Daily Mix",
+                        subtitle = "${dailyMix.size} songs, fresh every day",
+                        onClick = { goMix("daily") },
+                        onPlay = { playMix() },
+                        onMedia = false,
+                    )
+                }
+            }
+        }
+        // 3 recently played / added
         item {
             Column {
                 if (vm.loaded && recent.isEmpty()) {
@@ -380,7 +333,7 @@ fun HomeScreen(
                 }
             }
         }
-        // 4b trending artists (below Recently Played)
+        // 4 trending artists (below Recently Played)
         item {
             Column(Modifier.padding(bottom = 20.dp)) {
                 if (trending.isNotEmpty()) {
@@ -399,13 +352,13 @@ fun HomeScreen(
                 }
             }
         }
-        // 5 personal rows (replace the old Made For You cards): new releases, taste, most played
+        // 5-7 personal rows: new releases, taste, most played
         item { NewReleasesRow(vm) }
         item { TasteRow(vm) }
         item { MostPlayedRow(vm) }
-        // 6 based on your listening (existing feed)
+        // 8 based on your listening (existing feed)
         item { FeedSection(vm, goArtist) }
-        // 7 favourite artists
+        // 9 favourite artists
         item {
             Column(Modifier.padding(bottom = 20.dp)) {
                 if (artists.isNotEmpty()) {
@@ -431,7 +384,7 @@ fun HomeScreen(
                 }
             }
         }
-        // 9 mood
+        // 10 mood
         item {
             Column(Modifier.padding(bottom = 12.dp)) {
                 SectionHeader("For Your Mood")
@@ -446,7 +399,7 @@ fun HomeScreen(
                 }
             }
         }
-        // 10 albums
+        // 11 albums
         item {
             Column(Modifier.padding(bottom = 20.dp)) {
                 if (albums.isNotEmpty()) {
@@ -468,39 +421,278 @@ fun HomeScreen(
                 }
             }
         }
-        // 11 discover more banner
+        // 12 discover more (when the hero is already the Discover card there is nothing more to show)
         item {
-            Column(Modifier.padding(bottom = 20.dp)) {
-                SectionHeader("Discover More")
-                val shape = RoundedCornerShape(24.dp)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(110.dp)
-                        .clip(shape)
-                        .background(MixBrushes[0])
-                        .clickable(onClick = goSearch),
-                ) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("Discover\nNew Music", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Explore songs, artists and playlists you'll love.", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
-                    }
-                    Box(
-                        Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 20.dp)
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.92f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = PlayerAccent, modifier = Modifier.size(26.dp))
+            if (heroMode != "discover") {
+                Column(Modifier.padding(bottom = 20.dp)) {
+                    SectionHeader("Discover More")
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        HeroGlassCard(
+                            leading = { DiscoverTile(78.dp) },
+                            title = "Discover Music",
+                            subtitle = "Explore trending songs, popular playlists and more.",
+                            onClick = { goMix("discover") },
+                            onPlay = { playSearch("trending songs") },
+                            onMedia = false,
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- hero
+
+/** Cover of the song behind the header, then logo + bell + profile, the greeting and the card. */
+@Composable
+private fun HomeHero(
+    cover: Song?,
+    greeting: String,
+    name: String,
+    sub: String,
+    goProfile: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth()) {
+        CoverBackdrop(cover)
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 18.dp)) {
+            HeroHeader(goProfile)
+            Spacer(Modifier.height(26.dp))
+            Text(
+                greeting,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Light,
+            )
+            Text(
+                name,
+                color = Color.White,
+                fontSize = 32.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(sub, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp)
+            Spacer(Modifier.height(20.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun HeroHeader(goProfile: () -> Unit) {
+    val ctx = LocalContext.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // decoded by hand so a bad image can never crash the app: it falls back to plain text
+        val logo = remember {
+            runCatching {
+                android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.amusic_logo)?.asImageBitmap()
+            }.getOrNull()
+        }
+        if (logo != null) {
+            Image(
+                bitmap = logo,
+                contentDescription = "Amusic",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.height(46.dp),
+            )
+        } else {
+            Text("Amusic", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier.size(42.dp).glassOnMedia(CircleShape).popClickable { comingSoon(ctx, "Notifications") },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Notifications, "Notifications", tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f))
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                .plainClickable(onClick = goProfile),
+            contentAlignment = Alignment.Center,
+        ) {
+            val photo = AccountPref.photo
+            if (AccountPref.name != null && photo != null) {
+                AsyncImage(
+                    model = Auth.dpUrl(photo, 160),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(Icons.Rounded.Person, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(24.dp))
+            }
+        }
+    }
+}
+
+/** "Continue Listening": cover, title, artist and how far the song got. Tap = pick up where it stopped. */
+@Composable
+private fun ContinueCard(song: Song, fraction: Float, loading: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glassOnMedia(shape)
+            .rippleClickable(onClick = onClick)
+            .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 16.dp),
+    ) {
+        Text("Continue Listening", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Artwork(song, Modifier.size(64.dp), 16.dp, 256)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    song.title,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    song.artist,
+                    color = Color.White.copy(alpha = 0.66f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.16f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(fraction.coerceIn(0.03f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(Accent),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            PlayOrb(onMedia = true, loading = loading, onClick = null)
+        }
+    }
+}
+
+/** Glass card with a leading picture, two lines of text and a round play button. */
+@Composable
+private fun HeroGlassCard(
+    leading: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    onPlay: () -> Unit,
+    onMedia: Boolean,
+) {
+    val shape = RoundedCornerShape(26.dp)
+    val titleColor = if (onMedia) Color.White else MaterialTheme.colorScheme.onSurface
+    val subColor = if (onMedia) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onMedia) Modifier.glassOnMedia(shape) else Modifier.glass(shape))
+            .rippleClickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading()
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = titleColor,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle,
+                color = subColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        PlayOrb(onMedia = onMedia, loading = false, onClick = onPlay)
+    }
+}
+
+@Composable
+private fun PlayOrb(onMedia: Boolean, loading: Boolean, onClick: (() -> Unit)?) {
+    val base = Modifier.size(44.dp).clip(CircleShape)
+    val styled = if (onMedia) {
+        base
+            .background(Color.White.copy(alpha = 0.16f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+    } else {
+        base.background(Accent)
+    }
+    Box(
+        if (onClick != null) styled.popClickable(onClick = onClick) else styled,
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+        } else {
+            Icon(
+                Icons.Rounded.PlayArrow,
+                contentDescription = "Play",
+                tint = if (onMedia) Color.White else PlayerAccent,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+}
+
+/** 2x2 mosaic of the mix covers. */
+@Composable
+private fun CoverMosaic(covers: List<Song?>, size: Dp) {
+    Column(
+        Modifier.size(size).clip(RoundedCornerShape(18.dp)),
+        verticalArrangement = Arrangement.spacedBy(1.5.dp),
+    ) {
+        for (r in 0..1) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
+                for (c in 0..1) {
+                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF2A2A31))) {
+                        Artwork(covers.getOrNull(r * 2 + c), Modifier.fillMaxSize(), 0.dp, 160)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverTile(size: Dp) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF7A5BD0), Color(0xFF2A1F4A)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(34.dp))
     }
 }
 
@@ -522,25 +714,6 @@ private fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
         }
     }
     Spacer(Modifier.height(12.dp))
-}
-
-/** Parallelogram clip (leans right) for the Daily Mix cover strips. */
-private class SlantShape(private val slant: androidx.compose.ui.unit.Dp) : androidx.compose.ui.graphics.Shape {
-    override fun createOutline(
-        size: androidx.compose.ui.geometry.Size,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        density: androidx.compose.ui.unit.Density,
-    ): androidx.compose.ui.graphics.Outline {
-        val s = with(density) { slant.toPx() }
-        val p = androidx.compose.ui.graphics.Path().apply {
-            moveTo(s, 0f)
-            lineTo(size.width, 0f)
-            lineTo(size.width - s, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        return androidx.compose.ui.graphics.Outline.Generic(p)
-    }
 }
 
 /** Square artist card: the artist's own picture, name below. */
@@ -591,7 +764,7 @@ private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
 
 /** Trending artist: picture, heart, name, follower count and a Follow button. */
 @Composable
-private fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
+internal fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val followed = a.id in Cloud.following
     val shape = RoundedCornerShape(26.dp)
@@ -688,40 +861,16 @@ private fun PlayBadge(modifier: Modifier = Modifier, loading: Boolean = false) =
 
 @Composable
 private fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
+            .glass(RoundedCornerShape(20.dp))
             .rippleClickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-    }
-}
-
-@Composable
-private fun MixCard(title: String, subtitle: String, brush: Brush, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .width(200.dp)
-            .height(120.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(brush)
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-    ) {
-        Column(Modifier.align(Alignment.BottomStart)) {
-            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
-        }
-        Box(
-            Modifier.align(Alignment.BottomEnd).size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.PlayArrow, null, tint = PlayerAccent, modifier = Modifier.size(22.dp))
-        }
+        Icon(icon, null, tint = colors.onSurface.copy(alpha = 0.9f), modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
     }
 }
