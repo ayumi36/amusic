@@ -53,6 +53,9 @@ class BackdropState(val layer: GraphicsLayer) {
 
 val LocalBackdrop = compositionLocalOf<BackdropState?> { null }
 
+/** Height of the floating bottom nav (bar + gap + system nav bar). Scrolling pages add it to their bottom padding. */
+val LocalNavInset = compositionLocalOf { 0.dp }
+
 @Composable
 fun rememberBackdropState(): BackdropState {
     val layer = rememberGraphicsLayer()
