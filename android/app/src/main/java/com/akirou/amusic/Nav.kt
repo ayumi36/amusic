@@ -38,19 +38,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Floating glass bottom bar: a pill with Home / Search / Library and a round + button next to it.
+ * Compact floating glass bar: a pill with Home / Search / Library and a round + button.
+ * The gap under it is exactly 10 pixels. [onMeasured] reports the bar's full height so the pages can leave room for it.
  * [onSelect] gets the tab index used by the Shell (0 Home, 1 Search, 3 Library).
  */
 @Composable
-fun GlassBottomNav(selected: Int, onCreate: () -> Unit, onSelect: (Int) -> Unit) {
+fun GlassBottomNav(
+    selected: Int,
+    onCreate: () -> Unit,
+    onMeasured: (Int) -> Unit = {},
+    onSelect: (Int) -> Unit,
+) {
     val dark = isDarkUi()
     val colors = MaterialTheme.colorScheme
+    val gap = with(LocalDensity.current) { 10.toDp() }
     val items = listOf(
         Triple(0, "Home", Icons.Rounded.Home),
         Triple(1, "Search", Icons.Rounded.Search),
@@ -58,23 +67,24 @@ fun GlassBottomNav(selected: Int, onCreate: () -> Unit, onSelect: (Int) -> Unit)
     )
     Row(
         Modifier
+            .onSizeChanged { onMeasured(it.height) }
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             Modifier
                 .weight(1f)
-                .height(64.dp)
-                .glass(RoundedCornerShape(32.dp))
-                .padding(6.dp),
+                .height(54.dp)
+                .liquid(27.dp)
+                .padding(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEach { (tab, label, icon) ->
                 val on = tab == selected
                 val c = if (on) colors.onSurface else colors.onSurfaceVariant
-                val itemShape = RoundedCornerShape(26.dp)
+                val itemShape = RoundedCornerShape(22.dp)
                 Column(
                     Modifier
                         .weight(1f)
@@ -83,8 +93,8 @@ fun GlassBottomNav(selected: Int, onCreate: () -> Unit, onSelect: (Int) -> Unit)
                         .then(
                             if (on) {
                                 Modifier
-                                    .background(if (dark) Color.White.copy(alpha = 0.10f) else Accent.copy(alpha = 0.16f))
-                                    .border(0.75.dp, if (dark) Color.White.copy(alpha = 0.14f) else Accent.copy(alpha = 0.3f), itemShape)
+                                    .background(if (dark) Color.White.copy(alpha = 0.14f) else Accent.copy(alpha = 0.18f))
+                                    .border(0.75.dp, if (dark) Color.White.copy(alpha = 0.22f) else Accent.copy(alpha = 0.32f), itemShape)
                             } else {
                                 Modifier
                             },
@@ -93,21 +103,20 @@ fun GlassBottomNav(selected: Int, onCreate: () -> Unit, onSelect: (Int) -> Unit)
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, contentDescription = label, tint = c, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.height(2.dp))
+                    Icon(icon, contentDescription = label, tint = c, modifier = Modifier.size(20.dp))
                     Text(
                         label,
                         color = c,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     )
                 }
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Box(
             Modifier
-                .size(60.dp)
+                .size(54.dp)
                 .clip(CircleShape)
                 .background(if (dark) Color.White else Charcoal)
                 .border(0.75.dp, if (dark) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f), CircleShape)
@@ -118,7 +127,7 @@ fun GlassBottomNav(selected: Int, onCreate: () -> Unit, onSelect: (Int) -> Unit)
                 Icons.Rounded.Add,
                 contentDescription = "Create",
                 tint = if (dark) Charcoal else Color.White,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
             )
         }
     }

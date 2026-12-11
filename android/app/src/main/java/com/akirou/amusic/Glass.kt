@@ -2,6 +2,7 @@ package com.akirou.amusic
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
@@ -19,14 +21,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
-// ---------- Deep soft glass: translucent fill, a faint top sheen and a thin light rim ----------
+// ---------- Soft glass fallback: translucent fill, a faint top sheen and a thin light rim ----------
 
 @Composable
 fun isDarkUi(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-/** Glass surface for the app background (works in dark and light theme). */
+/** Plain translucent glass (used where real backdrop glass is not available). */
 fun Modifier.glass(shape: Shape, tint: Color = Color.Transparent): Modifier = composed {
     val dark = isDarkUi()
     val base = if (dark) Color(0xFF181820).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.82f)
@@ -61,34 +65,46 @@ fun Modifier.glassOnMedia(shape: Shape): Modifier =
         )
 
 /**
- * Blurred, darkened cover that fills the parent Box and fades into the page background at the bottom.
- * (Blur needs Android 12+; on older phones the cover is just darker and sharp.)
+ * Header picture that fills the parent Box and fades into the page background at the bottom.
+ * Uses the picture of the day (hero_1..hero_7 in res/drawable-nodpi); without one it falls back to the blurred song cover.
  */
 @Composable
 fun BoxScope.CoverBackdrop(cover: Song?) {
     val bg = MaterialTheme.colorScheme.background
-    Crossfade(
-        targetState = cover,
-        animationSpec = tween(600),
-        modifier = Modifier.matchParentSize().clipToBounds(),
-        label = "cover",
-    ) { s ->
-        if (s != null) {
-            Artwork(
-                s,
-                Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f }.blur(16.dp),
-                0.dp,
-                512,
-            )
-        } else {
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.linearGradient(listOf(Color(0xFF3A2D5C), Color(0xFF15131F))),
-                ),
-            )
+    val heroRes = rememberHeroRes()
+    if (heroRes != 0) {
+        Image(
+            painter = painterResource(heroRes),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            alignment = Alignment.TopCenter,
+            contentScale = ContentScale.Crop,
+        )
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.26f)))
+    } else {
+        Crossfade(
+            targetState = cover,
+            animationSpec = tween(600),
+            modifier = Modifier.matchParentSize().clipToBounds(),
+            label = "cover",
+        ) { s ->
+            if (s != null) {
+                Artwork(
+                    s,
+                    Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f }.blur(16.dp),
+                    0.dp,
+                    512,
+                )
+            } else {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(listOf(Color(0xFF3A2D5C), Color(0xFF15131F))),
+                    ),
+                )
+            }
         }
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.42f)))
     }
-    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.42f)))
     Box(
         Modifier.matchParentSize().background(
             Brush.verticalGradient(
