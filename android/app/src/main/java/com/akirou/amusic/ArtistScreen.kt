@@ -200,7 +200,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                     EmptyArt.Artist,
                     "No songs found",
                     "We could not find any songs for this artist. Check your connection and try again.",
-                    compact = true,
+                    modifier = Modifier.fillParentMaxHeight(0.6f),
                 )
             }
         }
