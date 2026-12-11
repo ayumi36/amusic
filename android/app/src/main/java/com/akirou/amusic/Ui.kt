@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -228,18 +230,20 @@ fun MiniPlayer(vm: AppVm) {
     if (s == null && !loading) return
     val ctx = LocalContext.current
     LaunchedEffect(s?.id) { if (s != null) coverHue(ctx, s) } // warm the player background colour
-    val shape = RoundedCornerShape(20.dp)
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 8.dp,
+    val shape = RoundedCornerShape(22.dp)
+    val dur = (s?.durationMs ?: 0L).coerceAtLeast(1L)
+    val progress = (vm.positionMs.toFloat() / dur).coerceIn(0f, 1f)
+    Box(
         modifier = Modifier
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .clip(shape)
+            .glass(shape)
             .clickable(enabled = s != null) { vm.showPlayer = true },
     ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Artwork(s, Modifier.size(44.dp), 12.dp, 160)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -268,6 +272,24 @@ fun MiniPlayer(vm: AppVm) {
             IconButton(onClick = { vm.next() }) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
             }
+        }
+        // thin progress line along the bottom edge
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, end = 16.dp, bottom = 5.dp)
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(progress)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(Accent),
+            )
         }
     }
 }
