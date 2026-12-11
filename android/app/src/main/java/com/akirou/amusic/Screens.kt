@@ -181,7 +181,7 @@ fun Shell(vm: AppVm) {
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
-            NowPlayingScreen(vm)
+            DragToDismiss(onDismiss = { vm.showPlayer = false }) { NowPlayingScreen(vm) }
         }
         SideMenu(
             visible = showMenu,
