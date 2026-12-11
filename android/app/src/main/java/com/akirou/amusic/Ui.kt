@@ -59,28 +59,28 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// ---------- Theme: AMOLED black + graphite, lavender (A67DF3) only as an accent ----------
+// ---------- Theme: AMOLED black + graphite, sky blue (7AA7FF) only as an accent ----------
 
-val Accent = Color(0xFFA67DF3)
+val Accent = Color(0xFF7AA7FF)
 val Charcoal = Color(0xFF121214)
 
 private val AmusicColors = lightColorScheme(
     primary = Accent,
     onPrimary = Charcoal,
-    primaryContainer = Color(0xFFEBE5FA),
+    primaryContainer = Color(0xFFE6EDFB),
     onPrimaryContainer = Color(0xFF2A2A30),
     secondary = Accent,
     onSecondary = Charcoal,
-    secondaryContainer = Color(0xFFEBE5FA),
+    secondaryContainer = Color(0xFFE6EDFB),
     onSecondaryContainer = Color(0xFF2A2A30),
-    background = Color(0xFFF5F2FF), // lavender tint instead of pure white
+    background = Color(0xFFF2F6FF), // cool blue tint instead of pure white
     onBackground = Color(0xFF16161A),
     surface = Color(0xFFFDFCFF),
     onSurface = Color(0xFF16161A),
-    surfaceVariant = Color(0xFFEBE5FA),
+    surfaceVariant = Color(0xFFE6EDFB),
     onSurfaceVariant = Color(0xFF6B6B75),
-    outline = Color(0xFFD8D2EA),
-    outlineVariant = Color(0xFFE5E0F3),
+    outline = Color(0xFFD2DAEA),
+    outlineVariant = Color(0xFFE0E6F3),
 )
 
 private val AmusicDarkColors = darkColorScheme(
