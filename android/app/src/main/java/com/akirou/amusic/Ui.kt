@@ -59,28 +59,28 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// ---------- Theme: AMOLED black + graphite, sky blue (7AA7FF) only as an accent ----------
+// ---------- Theme: AMOLED black + graphite, lavender (B8A4F5) only as an accent ----------
 
-val Accent = Color(0xFF7AA7FF)
+val Accent = Color(0xFFB8A4F5)
 val Charcoal = Color(0xFF121214)
 
 private val AmusicColors = lightColorScheme(
     primary = Accent,
     onPrimary = Charcoal,
-    primaryContainer = Color(0xFFE6EDFB),
+    primaryContainer = Color(0xFFE9E3FB),
     onPrimaryContainer = Color(0xFF2A2A30),
     secondary = Accent,
     onSecondary = Charcoal,
-    secondaryContainer = Color(0xFFE6EDFB),
+    secondaryContainer = Color(0xFFE9E3FB),
     onSecondaryContainer = Color(0xFF2A2A30),
-    background = Color(0xFFF2F6FF), // cool blue tint instead of pure white
+    background = Color(0xFFF5F2FF), // soft lavender tint instead of pure white
     onBackground = Color(0xFF16161A),
-    surface = Color(0xFFFDFCFF),
+    surface = Color(0xFFFDFBFF),
     onSurface = Color(0xFF16161A),
-    surfaceVariant = Color(0xFFE6EDFB),
+    surfaceVariant = Color(0xFFEAE5F8),
     onSurfaceVariant = Color(0xFF6B6B75),
-    outline = Color(0xFFD2DAEA),
-    outlineVariant = Color(0xFFE0E6F3),
+    outline = Color(0xFFD8D2EA),
+    outlineVariant = Color(0xFFE4DFF2),
 )
 
 private val AmusicDarkColors = darkColorScheme(
@@ -269,7 +269,10 @@ fun MiniPlayer(vm: AppVm) {
     if (s == null && !loading) return
     val ctx = LocalContext.current
     LaunchedEffect(s?.id) { if (s != null) coverHue(ctx, s) } // warm the player background colour
-    val shape = RoundedCornerShape(26.dp)
+    // Outer R = Inner R + padding: 24dp pill, 8dp padding, so the cover is 16dp and the corners are concentric
+    val outerR = 24.dp
+    val pad = 8.dp
+    val shape = RoundedCornerShape(outerR)
     val dur = (s?.durationMs ?: 0L).coerceAtLeast(1L)
     val progress = (vm.positionMs.toFloat() / dur).coerceIn(0f, 1f)
     Box(
@@ -280,11 +283,11 @@ fun MiniPlayer(vm: AppVm) {
             .clickable(enabled = s != null) { vm.showPlayer = true },
     ) {
         Row(
-            Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 11.dp),
+            Modifier.padding(pad),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Artwork(s, Modifier.size(44.dp), 12.dp, 160)
-            Spacer(Modifier.width(10.dp))
+            Artwork(s, Modifier.size(48.dp), outerR - pad, 160)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     s?.title ?: "Loading…",
@@ -300,35 +303,34 @@ fun MiniPlayer(vm: AppVm) {
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(5.dp))
+                // thin progress line under the text
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(Accent),
+                    )
+                }
             }
-            IconButton(onClick = { if (!loading) vm.toggle() }) {
+            IconButton(onClick = { if (!loading) vm.toggle() }, modifier = Modifier.size(44.dp)) {
                 if (loading) {
                     CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp)
                 } else {
                     Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
                 }
             }
-            IconButton(onClick = { vm.next() }) {
+            IconButton(onClick = { vm.next() }, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
             }
-        }
-        // thin progress line along the bottom edge
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 16.dp, end = 16.dp, bottom = 5.dp)
-                .fillMaxWidth()
-                .height(3.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(50))
-                    .background(Accent),
-            )
         }
     }
 }
