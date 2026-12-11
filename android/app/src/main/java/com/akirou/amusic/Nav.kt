@@ -199,27 +199,20 @@ private fun CreateCard(icon: ImageVector, title: String, subtitle: String, onCli
 }
 
 /** The + button: start a playlist or import one from YouTube. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateSheet(onDismiss: () -> Unit, onOpenPlaylist: (String) -> Unit) {
     val ctx = LocalContext.current
     var naming by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MinimalSheet(onDismiss) {
         Text(
             "Create",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 6.dp),
         )
-        Column(
-            Modifier.padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            CreateCard(Icons.Rounded.QueueMusic, "New playlist", "Start an empty playlist") { naming = true }
-            CreateCard(Icons.Rounded.Link, "Import from YouTube", "Paste a playlist or song link") { importing = true }
-        }
-        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+        SheetRow(SheetOp(Icons.Rounded.QueueMusic, "New playlist") { naming = true })
+        SheetRow(SheetOp(Icons.Rounded.Link, "Import from YouTube") { importing = true })
     }
     if (naming) {
         NamePlaylistDialog("New playlist", "", onDismiss = { naming = false }) { name ->
