@@ -83,6 +83,8 @@ fun Shell(vm: AppVm) {
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
+    var mixKind by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCreate by remember { mutableStateOf(false) }
     var artistName by rememberSaveable { mutableStateOf<String?>(null) }
     var moodId by rememberSaveable { mutableStateOf<String?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -114,6 +116,7 @@ fun Shell(vm: AppVm) {
     val playerOpen = vm.showPlayer && vm.current != null
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
     BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && artistName == null && tab != 0) { tab = 0 }
+    BackHandler(enabled = !playerOpen && !showLogin && mixKind != null) { mixKind = null }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
     BackHandler(enabled = !playerOpen && showDevice) { showDevice = false }
     BackHandler(enabled = !playerOpen && !showLogin && showFollowing && artistName == null) { showFollowing = false }
@@ -146,6 +149,13 @@ fun Shell(vm: AppVm) {
                     artistName != null -> ArtistScreen(vm, artistName.orEmpty()) { artistName = null }
                     showFollowing -> FollowingScreen(onBack = { showFollowing = false }, goArtist = { artistName = it })
                     playlistId != null -> PlaylistScreen(vm, playlistId.orEmpty()) { playlistId = null }
+                    mixKind != null -> MixScreen(
+                        vm,
+                        mixKind.orEmpty(),
+                        onBack = { mixKind = null },
+                        goArtist = { artistName = it },
+                        goMood = { moodId = it },
+                    )
                     else -> when (tab) {
                         0 -> HomeScreen(
                             vm,
@@ -155,6 +165,7 @@ fun Shell(vm: AppVm) {
                             goProfile = { showMenu = true },
                             goArtist = { artistName = it },
                             goMood = { moodId = it },
+                            goMix = { mixKind = it },
                         )
                         1 -> OnlineSearchScreen(vm, goArtist = { artistName = it }, openMenu = { showMenu = true })
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
@@ -173,7 +184,7 @@ fun Shell(vm: AppVm) {
             }
             // the profile page is full screen: no mini player, no bottom bar
             if (!showProfile) {
-                BottomNav(tab) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
+                GlassBottomNav(tab, onCreate = { showCreate = true }) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null; mixKind = null }
             }
         }
         AnimatedVisibility(
@@ -194,6 +205,13 @@ fun Shell(vm: AppVm) {
             onSwitchAccount = { showMenu = false; showLogin = true },
             onSettings = { showMenu = false; showSettings = true },
             onHelp = { showMenu = false; comingSoon(ctx, "Help & Feedback") },
+        )
+        if (showCreate) CreateSheet(
+            onDismiss = { showCreate = false },
+            onOpenPlaylist = { id ->
+                showCreate = false
+                playlistId = id
+            },
         )
         if (showLogin) LoginScreen(
             loading = authLoading,
