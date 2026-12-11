@@ -277,14 +277,14 @@ fun HomeScreen(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f)) { goFavs() }
-                QuickChip(Icons.Rounded.QueueMusic, "For You", Modifier.weight(1f)) {
+                QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f).staggerIn(0)) { goFavs() }
+                QuickChip(Icons.Rounded.QueueMusic, "For You", Modifier.weight(1f).staggerIn(1)) {
                     scope.launch { listState.animateScrollToItem(IDX_MIXES) }
                 }
-                QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f)) {
+                QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f).staggerIn(2)) {
                     scope.launch { listState.animateScrollToItem(IDX_ARTISTS) }
                 }
-                QuickChip(Icons.Rounded.PhoneAndroid, "Device", Modifier.weight(1f)) { goLibrary() }
+                QuickChip(Icons.Rounded.PhoneAndroid, "Device", Modifier.weight(1f).staggerIn(3)) { goLibrary() }
             }
         }
         // 2 Daily Mix below the hero while the hero is busy with Continue Listening (an empty item otherwise, so the indexes stay fixed)
