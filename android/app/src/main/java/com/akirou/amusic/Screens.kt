@@ -141,7 +141,10 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // the artist page draws its picture under the status bar, so it skips the status-bar padding
         // (the profile page keeps a solid status bar, its photo starts below it)
-        Box(Modifier.fillMaxSize().then(if (artistName == null && moodId == null) Modifier.statusBarsPadding() else Modifier)) {
+        val homeTop = tab == 0 && !showProfile && !showSettings && !showHistory && !showFavs && !showDevice &&
+            moodId == null && artistName == null && !showFollowing && playlistId == null && mixKind == null
+        // the Home header gradient runs under the status bar, so Home skips the status-bar padding too
+        Box(Modifier.fillMaxSize().then(if (artistName == null && moodId == null && !homeTop) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.fillMaxSize()) {
                 // the pages scroll under the floating mini player + nav
                 Box(Modifier.fillMaxSize()) {
