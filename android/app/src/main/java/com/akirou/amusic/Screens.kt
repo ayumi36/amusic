@@ -71,8 +71,22 @@ import java.util.Calendar
 
 // ---------------------------------------------------------------- Shell
 
+/** Provides the glass backdrop and the floating nav height to every page, then shows the shell. */
 @Composable
 fun Shell(vm: AppVm) {
+    val backdrop = rememberBackdropState()
+    var navInset by remember { mutableStateOf(0.dp) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalBackdrop provides backdrop,
+        LocalNavInset provides navInset,
+    ) {
+        ShellBody(vm, backdrop) { navInset = it }
+    }
+}
+
+@Composable
+private fun ShellBody(vm: AppVm, backdrop: BackdropState, onNavInset: (androidx.compose.ui.unit.Dp) -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showFavs by rememberSaveable { mutableStateOf(false) }
     var showDevice by rememberSaveable { mutableStateOf(false) }
@@ -131,9 +145,10 @@ fun Shell(vm: AppVm) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // the artist page draws its picture under the status bar, so it skips the status-bar padding
         // (the profile page keeps a solid status bar, its photo starts below it)
-        Column(Modifier.fillMaxSize().then(if (artistName == null && moodId == null) Modifier.statusBarsPadding() else Modifier)) {
-            Box(Modifier.weight(1f)) {
-                Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (artistName == null && moodId == null) Modifier.statusBarsPadding() else Modifier)) {
+            Box(Modifier.fillMaxSize()) {
+                // the pages are the glass backdrop: the nav and mini player blur and bend what scrolls under them
+                Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
                 when {
                     showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false })
                     showSettings -> SettingsScreen { showSettings = false }
@@ -179,12 +194,17 @@ fun Shell(vm: AppVm) {
                     }
                 }
                 }
-                // mini player floats over the content: nothing is cut off or painted behind it
-                if (!showProfile) Box(Modifier.align(Alignment.BottomCenter)) { MiniPlayer(vm) }
-            }
-            // the profile page is full screen: no mini player, no bottom bar
-            if (!showProfile) {
-                GlassBottomNav(tab, onCreate = { showCreate = true }) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null; mixKind = null }
+                // mini player + nav are one floating glass stack over the content (the profile page is full screen: neither)
+                if (!showProfile) {
+                    Column(Modifier.align(Alignment.BottomCenter)) {
+                        MiniPlayer(vm)
+                        GlassBottomNav(
+                            tab,
+                            onCreate = { showCreate = true },
+                            onMeasured = { px -> onNavInset(with(density) { px.toDp() }) },
+                        ) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null; mixKind = null }
+                    }
+                }
             }
         }
         AnimatedVisibility(
@@ -341,7 +361,7 @@ private fun LegacyHome(vm: AppVm, goFavs: () -> Unit, goSongs: () -> Unit) {
         hour < 17 -> "Good afternoon"
         else -> "Good evening"
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
         item {
             Text(
                 "Amusic",
