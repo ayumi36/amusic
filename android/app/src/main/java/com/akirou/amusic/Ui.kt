@@ -280,7 +280,7 @@ fun MiniPlayer(vm: AppVm) {
             .padding(horizontal = 20.dp, vertical = 5.dp)
             .fillMaxWidth()
             .barSurface(shape)
-            .clickable(enabled = s != null) { vm.showPlayer = true },
+            .plainClickable(enabled = s != null) { vm.showPlayer = true },
     ) {
         Row(
             Modifier.padding(pad),
@@ -321,14 +321,21 @@ fun MiniPlayer(vm: AppVm) {
                     )
                 }
             }
-            IconButton(onClick = { if (!loading) vm.toggle() }, modifier = Modifier.size(44.dp)) {
+            // no press feedback on the mini player: plain taps, no ripple
+            Box(
+                Modifier.size(44.dp).plainClickable { if (!loading) vm.toggle() },
+                contentAlignment = Alignment.Center,
+            ) {
                 if (loading) {
                     CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp)
                 } else {
                     Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
                 }
             }
-            IconButton(onClick = { vm.next() }, modifier = Modifier.size(44.dp)) {
+            Box(
+                Modifier.size(44.dp).plainClickable { vm.next() },
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
             }
         }
