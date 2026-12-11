@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -222,9 +223,11 @@ fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult
 
 @Composable
 fun MiniPlayer(vm: AppVm) {
-    val s = vm.current ?: return
+    val s = vm.current
+    val loading = vm.isLoading
+    if (s == null && !loading) return
     val ctx = LocalContext.current
-    LaunchedEffect(s.id) { coverHue(ctx, s) } // warm the player background colour
+    LaunchedEffect(s?.id) { if (s != null) coverHue(ctx, s) } // warm the player background colour
     val shape = RoundedCornerShape(20.dp)
     Surface(
         shape = shape,
@@ -234,29 +237,27 @@ fun MiniPlayer(vm: AppVm) {
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .fillMaxWidth()
             .clip(shape)
-            .clickable { vm.showPlayer = true },
+            .clickable(enabled = s != null) { vm.showPlayer = true },
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(s, Modifier.size(44.dp), 12.dp, 160)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    s.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 14.sp,
+                    s?.title ?: "Loading…",
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    s.artist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 12.sp,
+                    if (loading && s != null) "Loading…" else s?.artist.orEmpty(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = { vm.toggle() }) {
-                Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
+            IconButton(onClick = { if (!loading) vm.toggle() }) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp)
+                } else {
+                    Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
+                }
             }
             IconButton(onClick = { vm.next() }) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
