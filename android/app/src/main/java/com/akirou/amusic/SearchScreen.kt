@@ -566,7 +566,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
         }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp + LocalNavInset.current),
         ) {
             if (!typing && focused) {
                 // ---- field tapped, nothing typed: top 5 popular, then recent plays ----
