@@ -675,7 +675,7 @@ private fun DiscoverTile(size: Dp) {
         Modifier
             .size(size)
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF7A5BD0), Color(0xFF2A1F4A)))),
+            .background(Brush.linearGradient(listOf(Color(0xFF4F7DE0), Color(0xFF1B2A4D)))),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(34.dp))
