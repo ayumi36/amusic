@@ -90,7 +90,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                 )
             } else {
                 Box(
-                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF4B3A7C), Color(0xFFA67DF3)))),
+                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF2B3F6E), Accent))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Person, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(96.dp))
