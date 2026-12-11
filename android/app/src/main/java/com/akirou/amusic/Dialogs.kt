@@ -80,6 +80,7 @@ internal fun AppDialog(
     ) {
         Column(
             modifier
+                .popIn()
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
