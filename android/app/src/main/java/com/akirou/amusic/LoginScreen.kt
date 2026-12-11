@@ -44,7 +44,7 @@ private val LoginBg = Color(0xFF000000)
 private val FieldBg = Color(0xFF141416)
 private val FieldBorder = Color(0xFF2A2A2F)
 private val Muted = Color(0xFF8E8E98)
-private val Violet = Color(0xFFA67DF3)
+private val Violet = Accent
 private val Blue = Color(0xFF8B62E0)
 
 /**
