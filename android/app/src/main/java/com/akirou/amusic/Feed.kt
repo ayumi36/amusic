@@ -240,35 +240,34 @@ fun OnlineTrackSheet(
     }
     val fav = vm.isFavOnline(pluginId, r.key)
     val artist = cleanArtist(r.subtitle)
-    val ops = buildList {
+    val shareOp = SheetOp(Icons.Rounded.Share, "Share") {
+        onDismiss()
+        shareText(
+            ctx,
+            if (pluginId == YT_PLUGIN) "https://music.youtube.com/watch?v=${r.key}" else "${r.title} - $artist",
+        )
+    }
+    val playlistOp = SheetOp(Icons.Rounded.PlaylistAdd, "Add to playlist") { adding = true }
+    // three quick cards under the title, the rest as rows
+    val quick = buildList {
         add(SheetOp(Icons.Rounded.PlayArrow, "Play") { onDismiss(); onPlay() })
         if (pluginId == YT_PLUGIN) {
             add(SheetOp(Icons.Rounded.SkipNext, "Play next") { onDismiss(); vm.enqueueOnline(r, true) { toast(ctx, it) } })
             add(SheetOp(Icons.Rounded.QueueMusic, "Add to queue") { onDismiss(); vm.enqueueOnline(r, false) { toast(ctx, it) } })
+        } else {
+            add(playlistOp)
+            add(shareOp)
         }
-        add(SheetOp(Icons.Rounded.PlaylistAdd, "Add to playlist") { adding = true })
-        add(
-            SheetOp(
-                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                if (fav) "Remove from Favourites" else "Add to Favourites",
-                if (fav) colors.primary else null,
-            ) { vm.toggleFavOnline(pluginId, r); onDismiss() },
-        )
+    }
+    val ops = buildList {
+        if (pluginId == YT_PLUGIN) add(playlistOp)
         if (goArtist != null && artist.isNotBlank()) {
             add(SheetOp(Icons.Rounded.Person, "Go to $artist") { onDismiss(); goArtist(artist) })
         }
-        add(
-            SheetOp(Icons.Rounded.Share, "Share") {
-                onDismiss()
-                shareText(
-                    ctx,
-                    if (pluginId == YT_PLUGIN) "https://music.youtube.com/watch?v=${r.key}" else "${r.title} - $artist",
-                )
-            },
-        )
+        if (pluginId == YT_PLUGIN) add(shareOp)
         if (onRemove != null) add(SheetOp(Icons.Rounded.Delete, "Remove from playlist") { onDismiss(); onRemove() })
     }
-    SongSheet(onDismiss, r.title, artist, ops) {
+    SongSheet(onDismiss, r.title, artist, ops, quick, fav, { vm.toggleFavOnline(pluginId, r) }) {
         Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp, 160)
     }
 }
@@ -342,23 +341,18 @@ fun LocalSongSheet(
     val colors = MaterialTheme.colorScheme
     val fav = song.id in vm.favs
     val artist = cleanArtist(song.artist)
+    val quick = listOf(
+        SheetOp(Icons.Rounded.PlayArrow, "Play") { onDismiss(); onPlay() },
+        SheetOp(Icons.Rounded.SkipNext, "Play next") { onDismiss(); vm.enqueueSong(song, true); toast(ctx, "Playing next") },
+        SheetOp(Icons.Rounded.QueueMusic, "Add to queue") { onDismiss(); vm.enqueueSong(song, false); toast(ctx, "Added to queue") },
+    )
     val ops = buildList {
-        add(SheetOp(Icons.Rounded.PlayArrow, "Play") { onDismiss(); onPlay() })
-        add(SheetOp(Icons.Rounded.SkipNext, "Play next") { onDismiss(); vm.enqueueSong(song, true); toast(ctx, "Playing next") })
-        add(SheetOp(Icons.Rounded.QueueMusic, "Add to queue") { onDismiss(); vm.enqueueSong(song, false); toast(ctx, "Added to queue") })
-        add(
-            SheetOp(
-                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                if (fav) "Remove from Favourites" else "Add to Favourites",
-                if (fav) colors.primary else null,
-            ) { vm.toggleFav(song.id); onDismiss() },
-        )
         if (goArtist != null && artist.isNotBlank()) {
             add(SheetOp(Icons.Rounded.Person, "Go to $artist") { onDismiss(); goArtist(artist) })
         }
         add(SheetOp(Icons.Rounded.Share, "Share") { onDismiss(); shareText(ctx, "${song.title} - ${song.artist}") })
     }
-    SongSheet(onDismiss, song.title, artist, ops) { Artwork(song, Modifier.size(52.dp), 12.dp, 160) }
+    SongSheet(onDismiss, song.title, artist, ops, quick, fav, { vm.toggleFav(song.id) }) { Artwork(song, Modifier.size(52.dp), 12.dp, 160) }
 }
 
 @Composable
