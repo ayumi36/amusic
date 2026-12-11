@@ -28,6 +28,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
+    private companion object {
+        var crashHandlerInstalled = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         reportCrashes()
@@ -82,6 +86,9 @@ class MainActivity : ComponentActivity() {
                 .setNegativeButton("Close", null)
                 .show()
         }
+        // install once per process: onCreate runs again on rotation / theme change and would stack handlers
+        if (crashHandlerInstalled) return
+        crashHandlerInstalled = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { file.writeText(error.stackTraceToString()) }
