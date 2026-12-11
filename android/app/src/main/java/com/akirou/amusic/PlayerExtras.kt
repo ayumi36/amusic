@@ -8,6 +8,9 @@ import android.os.Environment
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,33 +104,130 @@ fun downloadSong(ctx: Context, song: Song) {
     }.onFailure { toast("Download failed: ${it.message}") }
 }
 
-private var sleepJob: Job? = null
+/** The sleep timer: one global timer, pauses playback when it runs out. [active] drives the icon colour. */
+object SleepTimer {
+    var endAt by mutableLongStateOf(0L)
+        private set
+    private var job: Job? = null
+    val active: Boolean get() = endAt > 0L
 
+    fun start(vm: AppVm, minutes: Int) {
+        job?.cancel()
+        endAt = System.currentTimeMillis() + minutes * 60_000L
+        job = vm.viewModelScope.launch {
+            delay(minutes * 60_000L)
+            if (vm.isPlaying) vm.toggle()
+            endAt = 0L
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+        endAt = 0L
+    }
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(42.dp).rippleClickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = Color.White.copy(alpha = 0.85f))
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Compact 3-dots menu: Download and Share only (the sleep timer has its own button on the player). */
 @Composable
 fun PlayerMenu(vm: AppVm, song: Song, open: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    DropdownMenu(open, onClose) {
-        DropdownMenuItem({ Text("Download") }, {
-            onClose()
-            downloadSong(ctx, song)
-        })
-        DropdownMenuItem({ Text("Share") }, {
-            onClose()
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, "${song.title} - ${song.artist}")
-            ctx.startActivity(Intent.createChooser(send, "Share song"))
-        })
-        listOf(15, 30, 60).forEach { minutes ->
-            DropdownMenuItem({ Text("Sleep in $minutes min") }, {
+    DropdownMenu(
+        expanded = open,
+        onDismissRequest = onClose,
+        modifier = Modifier.width(168.dp),
+        shape = RoundedCornerShape(18.dp),
+        containerColor = Color(0xFF2C2D38),
+        tonalElevation = 0.dp,
+        shadowElevation = 12.dp,
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.10f)),
+    ) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            MenuRow(Icons.Rounded.Download, "Download") {
                 onClose()
-                sleepJob?.cancel()
-                sleepJob = vm.viewModelScope.launch {
-                    delay(minutes * 60_000L)
-                    if (vm.isPlaying) vm.toggle()
-                }
-            })
+                downloadSong(ctx, song)
+            }
+            MenuRow(Icons.Rounded.Share, "Share") {
+                onClose()
+                shareSong(ctx, song)
+            }
         }
-        DropdownMenuItem({ Text("Cancel sleep timer") }, { onClose(); sleepJob?.cancel() })
+    }
+}
+
+@Composable
+private fun SleepOption(label: String, modifier: Modifier, selected: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier
+            .height(60.dp)
+            .clip(shape)
+            .background(Color(0xFF2C2D38))
+            .border(if (selected) 1.dp else 0.5.dp, if (selected) Accent else Color.White.copy(alpha = 0.10f), shape)
+            .rippleClickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (selected) Accent else Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Sleep timer bottom sheet: pick 15 / 30 / 45 / 60 minutes, or turn it off. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SleepTimerSheet(vm: AppVm, onClose: () -> Unit) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val left = (SleepTimer.endAt - now).coerceAtLeast(0L)
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF16161A), contentColor = Color.White) {
+        Text(
+            "Sleep timer",
+            Modifier.padding(horizontal = 24.dp),
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            if (SleepTimer.active) "Music stops in ${fmt(left)}" else "Pause the music automatically after",
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 14.dp),
+            color = if (SleepTimer.active) Accent else Color.White.copy(alpha = 0.6f),
+            fontSize = 13.sp,
+        )
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(listOf(15, 30), listOf(45, 60)).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { m ->
+                        SleepOption("$m min", Modifier.weight(1f)) {
+                            SleepTimer.start(vm, m)
+                            onClose()
+                        }
+                    }
+                }
+            }
+            if (SleepTimer.active) {
+                SleepOption("Turn off timer", Modifier.fillMaxWidth()) {
+                    SleepTimer.cancel()
+                    onClose()
+                }
+            }
+        }
+        Spacer(Modifier.navigationBarsPadding().height(20.dp))
     }
 }
 
