@@ -65,16 +65,29 @@ fun Modifier.glass(shape: Shape, tint: Color = Color.Transparent): Modifier = co
 }
 
 /**
- * Solid (not see-through) bar surface: soft navy-tinted charcoal in dark mode, light gray in light mode, with a hairline rim.
- * Used by the bottom nav and the mini player.
+ * Solid (not see-through) bar surface used by the bottom nav and the mini player.
+ * Same base colour as the quick chips on Home (Liked / For You / Artists / Device): the page colour with the
+ * soft glass tint, sheen and rim painted on top, but fully opaque so nothing shows through.
  */
 fun Modifier.barSurface(shape: Shape): Modifier = composed {
     val dark = isDarkUi()
-    val fill = if (dark) Color(0xFF2C2D38) else Color(0xFFF0F0F0)
-    val rim = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+    val page = MaterialTheme.colorScheme.background
+    val base = if (dark) Color(0xFFB9C4FF).copy(alpha = 0.07f) else Color.White.copy(alpha = 0.80f)
+    val sheen = if (dark) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.01f)))
+    } else {
+        Brush.verticalGradient(listOf(Accent.copy(alpha = 0.08f), Accent.copy(alpha = 0f)))
+    }
+    val rim = if (dark) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0x265B4B8A), Color(0x105B4B8A)))
+    }
     this
         .clip(shape)
-        .background(fill)
+        .background(page)
+        .background(base)
+        .background(sheen)
         .border(0.5.dp, rim, shape)
 }
 
