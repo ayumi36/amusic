@@ -78,10 +78,10 @@ private fun PlaylistCover(p: Playlist, size: Dp) {
 }
 
 @Composable
-private fun LibRow(title: String, subtitle: String, onClick: () -> Unit, leading: @Composable () -> Unit) {
+private fun LibRow(title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier, leading: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().rippleClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().rippleClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading()
@@ -196,7 +196,7 @@ fun LibraryScreen(
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp + LocalNavInset.current)) {
             if (showLiked) {
                 item(key = "liked") {
-                    LibRow("Liked Songs", "Playlist \u2022 $likedCount ${if (likedCount == 1) "song" else "songs"}", goLiked) {
+                    LibRow("Liked Songs", "Playlist \u2022 $likedCount ${if (likedCount == 1) "song" else "songs"}", goLiked, Modifier.animateItem()) {
                         Box(
                             Modifier.size(56.dp).clip(RoundedCornerShape(6.dp))
                                 .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5)))),
@@ -206,12 +206,12 @@ fun LibraryScreen(
                 }
             }
             items(playlists, key = { "p:" + it.id }) { p ->
-                LibRow(p.name, "Playlist \u2022 ${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}", { goPlaylist(p.id) }) {
+                LibRow(p.name, "Playlist \u2022 ${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}", { goPlaylist(p.id) }, Modifier.animateItem()) {
                     PlaylistCover(p, 56.dp)
                 }
             }
             items(artists, key = { "a:" + it.id }) { a ->
-                LibRow(a.name, "Artist", { goArtist(a.name) }) {
+                LibRow(a.name, "Artist", { goArtist(a.name) }, Modifier.animateItem()) {
                     Box(
                         Modifier.size(56.dp).clip(CircleShape).background(colors.primaryContainer),
                         contentAlignment = Alignment.Center,
@@ -330,6 +330,7 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
             )
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
             itemsIndexed(p.tracks, key = { _, t -> t.key }) { i, t ->
+                Box(Modifier.animateItem()) {
                 TrackRow(
                     title = t.title,
                     subtitle = t.subtitle,
@@ -341,6 +342,7 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                         onPlay = { play(false, i) },
                         onRemove = { Playlists.removeTrack(ctx, p.id, t.key) },
                     )
+                }
                 }
             }
         }
