@@ -109,7 +109,7 @@ fun GlassBottomNav(
                     .height(barH - pad * 2)
                     .graphicsLayer { alpha = pillAlpha }
                     .clip(RoundedCornerShape((barH - pad * 2) / 2))
-                    .background(if (dark) Color(0xFF40424C) else Color(0xFFDADADA)),
+                    .background(if (dark) Color.White.copy(alpha = 0.13f) else Color(0xFFDADADA)),
             )
             Row(
                 Modifier.fillMaxSize().padding(pad),
