@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -77,6 +78,19 @@ object Playlists {
     fun create(ctx: Context, name: String): Playlist {
         load(ctx)
         val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { "My playlist" }, System.currentTimeMillis(), emptyList())
+        update(ctx, listOf(p) + all)
+        return p
+    }
+
+    /** A new playlist that already holds [tracks] (used by the YouTube import). */
+    fun createWith(ctx: Context, name: String, tracks: List<PluginResult>): Playlist {
+        load(ctx)
+        val p = Playlist(
+            UUID.randomUUID().toString(),
+            name.trim().ifEmpty { "YouTube playlist" },
+            System.currentTimeMillis(),
+            tracks.distinctBy { it.key },
+        )
         update(ctx, listOf(p) + all)
         return p
     }
@@ -159,4 +173,85 @@ internal fun AddToPlaylistSheet(track: PluginResult, onDismiss: () -> Unit) {
             onDismiss()
         }
     }
+}
+
+/**
+ * Paste a YouTube / YouTube Music link. A playlist link becomes a new playlist with all its songs;
+ * a song link opens the "Add to playlist" sheet for that song.
+ */
+@Composable
+internal fun ImportYouTubeDialog(onDismiss: () -> Unit, onPlaylist: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var track by remember { mutableStateOf<PluginResult?>(null) }
+
+    val picked = track
+    if (picked != null) {
+        AddToPlaylistSheet(picked, onDismiss)
+        return
+    }
+
+    fun go() {
+        val link = NewPipeResolver.parseYouTubeLink(text)
+        if (link == null) {
+            error = "That is not a YouTube or YouTube Music link"
+            return
+        }
+        busy = true
+        error = ""
+        scope.launch {
+            try {
+                when (link) {
+                    is NewPipeResolver.YtLink.Collection -> {
+                        val pl = NewPipeResolver.playlist(link.id)
+                        if (pl.tracks.isEmpty()) {
+                            error = "No songs found in that playlist. Is it private?"
+                        } else {
+                            val p = Playlists.createWith(ctx, pl.name, pl.tracks)
+                            Toast.makeText(ctx, "Imported ${pl.tracks.size} songs", Toast.LENGTH_SHORT).show()
+                            onPlaylist(p.id)
+                        }
+                    }
+                    is NewPipeResolver.YtLink.Track -> {
+                        val r = NewPipeResolver.trackInfo(link.id)
+                        if (r == null) error = "Could not load that song" else track = r
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = "Could not load it: ${(e.message ?: "check your connection").take(80)}"
+            }
+            busy = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Import from YouTube") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it; error = "" },
+                    singleLine = true,
+                    enabled = !busy,
+                    placeholder = { Text("Paste a playlist or song link") },
+                )
+                if (busy) {
+                    Spacer(Modifier.height(12.dp))
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                if (error.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !busy && text.isNotBlank(), onClick = { go() }) { Text("Import") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
+    )
 }
