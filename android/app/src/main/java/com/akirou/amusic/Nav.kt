@@ -70,20 +70,20 @@ fun GlassBottomNav(
 ) {
     val dark = isDarkUi()
     val colors = MaterialTheme.colorScheme
-    val gap = with(LocalDensity.current) { 10.toDp() }
+    val gap = with(LocalDensity.current) { 20.toDp() }
     val items = listOf(
         Triple(0, "Home", Icons.Rounded.Home),
         Triple(1, "Search", Icons.Rounded.Search),
         Triple(3, "Library", Icons.Rounded.LibraryMusic),
     )
-    val barH = 58.dp
+    val barH = with(LocalDensity.current) { 65.toDp() }
     val pad = 5.dp
     Row(
         Modifier
             .onSizeChanged { onMeasured(it.height) }
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = gap),
+            .padding(start = gap, end = gap, bottom = gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BoxWithConstraints(
@@ -108,7 +108,7 @@ fun GlassBottomNav(
                     .height(barH - pad * 2)
                     .graphicsLayer { alpha = pillAlpha }
                     .clip(RoundedCornerShape((barH - pad * 2) / 2))
-                    .background(if (dark) Color.White.copy(alpha = 0.13f) else Color(0xFFDADADA)),
+                    .background(if (dark) Color(0xFF40424C) else Color(0xFFDADADA)),
             )
             Row(
                 Modifier.fillMaxSize().padding(pad),
@@ -117,7 +117,7 @@ fun GlassBottomNav(
                 items.forEach { (tab, label, icon) ->
                     val on = tab == selected
                     val c by animateColorAsState(
-                        if (on) colors.onSurface else colors.onSurfaceVariant,
+                        if (dark) { if (on) Color.White else Color(0xFFD0D1D9) } else if (on) colors.onSurface else colors.onSurfaceVariant,
                         tween(200),
                         label = "navTint",
                     )
