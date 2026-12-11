@@ -1,0 +1,168 @@
+package com.akirou.amusic
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Floating glass bottom bar: a pill with Home / Search / Library and a round + button next to it.
+ * [onSelect] gets the tab index used by the Shell (0 Home, 1 Search, 3 Library).
+ */
+@Composable
+fun GlassBottomNav(selected: Int, onCreate: () -> Unit, onSelect: (Int) -> Unit) {
+    val dark = isDarkUi()
+    val colors = MaterialTheme.colorScheme
+    val items = listOf(
+        Triple(0, "Home", Icons.Rounded.Home),
+        Triple(1, "Search", Icons.Rounded.Search),
+        Triple(3, "Library", Icons.Rounded.LibraryMusic),
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .height(64.dp)
+                .glass(RoundedCornerShape(32.dp))
+                .padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { (tab, label, icon) ->
+                val on = tab == selected
+                val c = if (on) colors.onSurface else colors.onSurfaceVariant
+                val itemShape = RoundedCornerShape(26.dp)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(itemShape)
+                        .then(
+                            if (on) {
+                                Modifier
+                                    .background(if (dark) Color.White.copy(alpha = 0.10f) else Accent.copy(alpha = 0.16f))
+                                    .border(0.75.dp, if (dark) Color.White.copy(alpha = 0.14f) else Accent.copy(alpha = 0.3f), itemShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .plainClickable { onSelect(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icon, contentDescription = label, tint = c, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        label,
+                        color = c,
+                        fontSize = 11.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier
+                .size(60.dp)
+                .clip(CircleShape)
+                .background(if (dark) Color.White else Charcoal)
+                .border(0.75.dp, if (dark) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f), CircleShape)
+                .popClickable(onClick = onCreate),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.Add,
+                contentDescription = "Create",
+                tint = if (dark) Charcoal else Color.White,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
+
+/** The + button: start a playlist or import one from YouTube. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CreateSheet(onDismiss: () -> Unit, onOpenPlaylist: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var naming by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            "Create",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+        )
+        ListItem(
+            headlineContent = { Text("New playlist") },
+            supportingContent = { Text("Start an empty playlist") },
+            leadingContent = { Icon(Icons.Rounded.QueueMusic, null) },
+            modifier = Modifier.rippleClickable { naming = true },
+        )
+        ListItem(
+            headlineContent = { Text("Import from YouTube") },
+            supportingContent = { Text("Paste a playlist or song link") },
+            leadingContent = { Icon(Icons.Rounded.Link, null) },
+            modifier = Modifier.rippleClickable { importing = true },
+        )
+        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+    }
+    if (naming) {
+        NamePlaylistDialog("New playlist", "", onDismiss = { naming = false }) { name ->
+            val p = Playlists.create(ctx, name)
+            naming = false
+            onOpenPlaylist(p.id)
+        }
+    }
+    if (importing) {
+        ImportYouTubeDialog(onDismiss = { importing = false }, onPlaylist = { id ->
+            importing = false
+            onOpenPlaylist(id)
+        })
+    }
+}
