@@ -174,6 +174,87 @@ internal object NewPipeResolver {
         }.distinctBy { it.key }
     }
 
+    /** What a pasted YouTube / YouTube Music link points to. */
+    sealed interface YtLink {
+        data class Track(val id: String) : YtLink
+        data class Collection(val id: String) : YtLink
+    }
+
+    /** A playlist read from YouTube: its name and songs (stream urls are resolved later, when a song is played). */
+    data class YtPlaylist(val name: String, val tracks: List<PluginResult>)
+
+    /** Null when the text is not a YouTube / YouTube Music video or playlist link. */
+    fun parseYouTubeLink(input: String): YtLink? {
+        val text = input.trim()
+        if (text.isEmpty()) return null
+        val uri = runCatching { Uri.parse(if ("://" in text) text else "https://$text") }.getOrNull() ?: return null
+        val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return null
+        val list = uri.getQueryParameter("list")?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{10,60}")) }
+        val video = when (host) {
+            "youtu.be" -> uri.pathSegments.firstOrNull()
+            "youtube.com", "music.youtube.com", "youtube-nocookie.com" ->
+                uri.getQueryParameter("v") ?: uri.pathSegments.let { s ->
+                    if (s.size >= 2 && s[0] in setOf("shorts", "embed", "live", "v")) s[1] else null
+                }
+            else -> return null
+        }?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+        return when {
+            // auto-generated mixes (RD...) only make sense around the song they started from
+            list != null && !(list.startsWith("RD") && video != null) -> YtLink.Collection(list)
+            video != null -> YtLink.Track(video)
+            else -> null
+        }
+    }
+
+    private fun StreamInfoItem.toResult(): PluginResult? {
+        val u = Uri.parse(url)
+        val id = (u.getQueryParameter("v") ?: u.lastPathSegment)
+            ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return null
+        if (name.isNullOrBlank()) return null
+        return PluginResult(
+            title = name,
+            subtitle = uploaderName.orEmpty(),
+            key = id,
+            art = thumbnails.lastOrNull()?.url.orEmpty(),
+            durationSec = duration,
+        )
+    }
+
+    /** A whole YouTube playlist (up to [maxItems] songs). Throws when it is private or cannot be loaded. */
+    suspend fun playlist(listId: String, maxItems: Int = 300): YtPlaylist = withContext(Dispatchers.IO) {
+        initialize()
+        val url = "https://www.youtube.com/playlist?list=$listId"
+        val info = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getInfo(ServiceList.YouTube, url)
+        val items = ArrayList<StreamInfoItem>(info.relatedItems)
+        var next = info.nextPage
+        var pages = 0
+        while (next != null && items.size < maxItems && pages < 10) {
+            val page = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getMoreItems(ServiceList.YouTube, url, next)
+            items.addAll(page.items)
+            next = page.nextPage
+            pages++
+        }
+        YtPlaylist(
+            name = info.name.orEmpty(),
+            tracks = items.mapNotNull { it.toResult() }.distinctBy { it.key }.take(maxItems),
+        )
+    }
+
+    /** Title, artist, cover and length of one video. Null for a bad id; throws when it cannot be loaded. */
+    suspend fun trackInfo(videoId: String): PluginResult? = withContext(Dispatchers.IO) {
+        if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return@withContext null
+        initialize()
+        val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+        ex.fetchPage()
+        PluginResult(
+            title = ex.name,
+            subtitle = ex.uploaderName.orEmpty(),
+            key = videoId,
+            art = ex.thumbnails.lastOrNull()?.url.orEmpty(),
+            durationSec = ex.length,
+        )
+    }
+
     suspend fun resolveAudio(videoId: String, fallbackArtist: String = ""): Song? =
         withContext(Dispatchers.IO) {
             if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return@withContext null
