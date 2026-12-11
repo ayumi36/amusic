@@ -274,7 +274,7 @@ fun MiniPlayer(vm: AppVm) {
     val progress = (vm.positionMs.toFloat() / dur).coerceIn(0f, 1f)
     Box(
         modifier = Modifier
-            .padding(horizontal = with(androidx.compose.ui.platform.LocalDensity.current) { 20.toDp() }, vertical = 5.dp)
+            .padding(horizontal = 20.dp, vertical = 5.dp)
             .fillMaxWidth()
             .barSurface(shape)
             .clickable(enabled = s != null) { vm.showPlayer = true },
