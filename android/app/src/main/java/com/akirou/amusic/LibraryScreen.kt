@@ -126,6 +126,8 @@ fun LibraryScreen(
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
+    var plusMenu by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
 
     val likedCount = vm.songs.count { it.id in vm.favs } + vm.favOnline.size
     val q = query.trim().lowercase()
@@ -163,7 +165,13 @@ fun LibraryScreen(
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                 Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "Search library")
             }
-            IconButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, "New playlist") }
+            Box {
+                IconButton(onClick = { plusMenu = true }) { Icon(Icons.Rounded.Add, "Add playlist") }
+                DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
+                    DropdownMenuItem(text = { Text("New playlist") }, onClick = { plusMenu = false; creating = true })
+                    DropdownMenuItem(text = { Text("Import from YouTube") }, onClick = { plusMenu = false; importing = true })
+                }
+            }
         }
         if (searching) {
             CompactSearchField(query, { query = it }, "Search your library")
@@ -225,7 +233,7 @@ fun LibraryScreen(
                     EmptyState(
                         EmptyArt.Playlist,
                         "No playlists yet",
-                        "Tap + to make a playlist. Follow artists from their page and they show up here.",
+                        "Tap + to make a playlist or import one from YouTube. Follow artists from their page and they show up here.",
                         compact = true,
                     )
                 }
@@ -238,6 +246,12 @@ fun LibraryScreen(
             val p = Playlists.create(ctx, name)
             creating = false
             goPlaylist(p.id)
+        }
+    }
+    if (importing) {
+        ImportYouTubeDialog(onDismiss = { importing = false }) { id ->
+            importing = false
+            goPlaylist(id)
         }
     }
 }
