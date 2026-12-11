@@ -191,17 +191,32 @@ internal fun AddToPlaylistSheet(track: PluginResult, onDismiss: () -> Unit) {
     }
 }
 
+/** What an import ended with. */
+private sealed interface ImportOutcome {
+    data class Made(val playlistId: String) : ImportOutcome
+    data class Single(val track: PluginResult) : ImportOutcome
+    data class Fail(val message: String) : ImportOutcome
+}
+
 /**
- * Paste a YouTube / YouTube Music link. A playlist link becomes a new playlist with all its songs;
- * a song link opens the "Add to playlist" sheet for that song.
+ * Shared import card: icon badge, link input with Paste / clear, a progress bar with a status line and the error.
+ * [run] does the work for the pasted text and reports progress text as it goes.
  */
 @Composable
-internal fun ImportYouTubeDialog(onDismiss: () -> Unit, onPlaylist: (String) -> Unit) {
-    val ctx = LocalContext.current
+private fun ImportLinkDialog(
+    title: String,
+    hint: String,
+    placeholder: String,
+    icon: ImageVector,
+    onDismiss: () -> Unit,
+    onPlaylist: (String) -> Unit,
+    run: suspend (text: String, progress: (String) -> Unit) -> ImportOutcome,
+) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
     var track by remember { mutableStateOf<PluginResult?>(null) }
 
     val picked = track
@@ -211,30 +226,16 @@ internal fun ImportYouTubeDialog(onDismiss: () -> Unit, onPlaylist: (String) -> 
     }
 
     fun go() {
-        val link = NewPipeResolver.parseYouTubeLink(text)
-        if (link == null) {
-            error = "That is not a YouTube or YouTube Music link"
-            return
-        }
+        if (busy || text.isBlank()) return
         busy = true
         error = ""
+        status = ""
         scope.launch {
             try {
-                when (link) {
-                    is NewPipeResolver.YtLink.Collection -> {
-                        val pl = NewPipeResolver.playlist(link.id)
-                        if (pl.tracks.isEmpty()) {
-                            error = "No songs found in that playlist. Is it private?"
-                        } else {
-                            val p = Playlists.createWith(ctx, pl.name, pl.tracks)
-                            Toast.makeText(ctx, "Imported ${pl.tracks.size} songs", Toast.LENGTH_SHORT).show()
-                            onPlaylist(p.id)
-                        }
-                    }
-                    is NewPipeResolver.YtLink.Track -> {
-                        val r = NewPipeResolver.trackInfo(link.id)
-                        if (r == null) error = "Could not load that song" else track = r
-                    }
+                when (val out = run(text) { status = it }) {
+                    is ImportOutcome.Made -> onPlaylist(out.playlistId)
+                    is ImportOutcome.Single -> track = out.track
+                    is ImportOutcome.Fail -> error = out.message
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -245,29 +246,111 @@ internal fun ImportYouTubeDialog(onDismiss: () -> Unit, onPlaylist: (String) -> 
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Import from YouTube") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it; error = "" },
-                    singleLine = true,
-                    enabled = !busy,
-                    placeholder = { Text("Paste a playlist or song link") },
-                )
-                if (busy) {
-                    Spacer(Modifier.height(12.dp))
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                if (error.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                }
+    AppDialog(
+        title = title,
+        hint = hint,
+        icon = icon,
+        onDismiss = onDismiss,
+        confirmText = if (busy) "Importing\u2026" else "Import",
+        confirmEnabled = !busy && text.isNotBlank(),
+        dismissEnabled = !busy,
+        onConfirm = { go() },
+    ) {
+        AppTextField(
+            value = text,
+            onChange = { text = it; error = "" },
+            placeholder = placeholder,
+            leadingIcon = Icons.Rounded.Link,
+            enabled = !busy,
+            autoFocus = true,
+            showPaste = true,
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+            onDone = { go() },
+        )
+        if (busy) {
+            Spacer(Modifier.height(14.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (status.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-        confirmButton = { TextButton(enabled = !busy && text.isNotBlank(), onClick = { go() }) { Text("Import") } },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+        if (error.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+        }
+    }
+}
+
+private suspend fun importYouTube(ctx: Context, text: String): ImportOutcome {
+    val link = NewPipeResolver.parseYouTubeLink(text)
+        ?: return ImportOutcome.Fail("That is not a YouTube or YouTube Music link")
+    return when (link) {
+        is NewPipeResolver.YtLink.Collection -> {
+            val pl = NewPipeResolver.playlist(link.id)
+            if (pl.tracks.isEmpty()) {
+                ImportOutcome.Fail("No songs found in that playlist. Is it private?")
+            } else {
+                val p = Playlists.createWith(ctx, pl.name, pl.tracks)
+                Toast.makeText(ctx, "Imported ${pl.tracks.size} songs", Toast.LENGTH_SHORT).show()
+                ImportOutcome.Made(p.id)
+            }
+        }
+        is NewPipeResolver.YtLink.Track -> {
+            val r = NewPipeResolver.trackInfo(link.id)
+            if (r == null) ImportOutcome.Fail("Could not load that song") else ImportOutcome.Single(r)
+        }
+    }
+}
+
+private suspend fun importSpotify(ctx: Context, text: String, progress: (String) -> Unit): ImportOutcome {
+    var link = SpotifyImport.parse(text)
+    if (link == null && SpotifyImport.isShort(text)) {
+        progress("Opening link\u2026")
+        link = SpotifyImport.expand(text)?.let { SpotifyImport.parse(it) }
+    }
+    if (link == null) return ImportOutcome.Fail("That is not a Spotify playlist, album or song link")
+    progress("Reading Spotify\u2026")
+    val loaded = SpotifyImport.load(link)
+    if (loaded.items.isEmpty()) return ImportOutcome.Fail("No songs found. Is the playlist private?")
+    val found = SpotifyImport.resolveAll(loaded.items) { done, total -> progress("Matching songs $done / $total") }
+    if (found.isEmpty()) return ImportOutcome.Fail("Could not match those songs on YouTube Music")
+    if (link.type == "track") return ImportOutcome.Single(found.first())
+    val p = Playlists.createWith(ctx, loaded.name, found)
+    Toast.makeText(ctx, "Imported ${found.size} of ${loaded.items.size} songs", Toast.LENGTH_SHORT).show()
+    return ImportOutcome.Made(p.id)
+}
+
+/**
+ * Paste a YouTube / YouTube Music link. A playlist link becomes a new playlist with all its songs;
+ * a song link opens the "Add to playlist" sheet for that song.
+ */
+@Composable
+internal fun ImportYouTubeDialog(onDismiss: () -> Unit, onPlaylist: (String) -> Unit) {
+    val ctx = LocalContext.current
+    ImportLinkDialog(
+        title = "Import from YouTube",
+        hint = "Playlist or song link",
+        placeholder = "Paste a playlist or song link",
+        icon = Icons.Rounded.Link,
+        onDismiss = onDismiss,
+        onPlaylist = onPlaylist,
+    ) { text, _ -> importYouTube(ctx, text) }
+}
+
+/**
+ * Paste a public Spotify playlist, album or song link. The songs are matched on YouTube Music (up to 100),
+ * so the new playlist plays like any other one.
+ */
+@Composable
+internal fun ImportSpotifyDialog(onDismiss: () -> Unit, onPlaylist: (String) -> Unit) {
+    val ctx = LocalContext.current
+    ImportLinkDialog(
+        title = "Import from Spotify",
+        hint = "Public playlist, album or song link",
+        placeholder = "Paste a Spotify link",
+        icon = Icons.Rounded.LibraryMusic,
+        onDismiss = onDismiss,
+        onPlaylist = onPlaylist,
+    ) { text, progress -> importSpotify(ctx, text, progress) }
 }
