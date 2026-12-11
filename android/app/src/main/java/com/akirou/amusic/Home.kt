@@ -226,7 +226,7 @@ fun HomeScreen(
                     painter = painterResource(R.drawable.amusic_logo),
                     contentDescription = "Amusic",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.height(42.dp),
+                    modifier = Modifier.height(64.dp),
                 )
                 Spacer(Modifier.weight(1f))
                 Box(
@@ -259,83 +259,58 @@ fun HomeScreen(
                 Text("Search songs, artists, albums...", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        // 2 Daily Mix hero: random songs of the day (same all day, new tomorrow), cover stack fanned out on the right
+        // 2 Daily Mix: random songs of the day (same all day, new tomorrow). Flat graphite card, 2x2 cover mosaic on the left
         item {
-            val shape = RoundedCornerShape(30.dp)
             val dayKey = remember { System.currentTimeMillis() / 86_400_000L }
             val dailyMix = remember(vm.songs, recent, dayKey) {
                 val pool = if (vm.songs.isNotEmpty()) vm.songs else recent
                 pool.shuffled(kotlin.random.Random(dayKey)).take(30)
             }
-            val today = remember(dayKey) {
-                java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.getDefault()).format(java.util.Date()).uppercase()
-            }
-            val covers = List(3) { dailyMix.getOrNull(it) }
+            val covers = List(4) { dailyMix.getOrNull(it) }
             val playMix = { if (dailyMix.isEmpty()) playSearch("trending songs") else vm.play(dailyMix, 0) }
-            Box(
+            Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .height(204.dp)
-                    .clip(shape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF4B3A8F), Color(0xFF2B2150), Color(0xFF16121F))))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
+                    .height(148.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF1B1B20)),
             ) {
-                // soft lavender glow behind the covers
-                Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .offset(x = 40.dp)
-                        .size(280.dp)
-                        .background(Brush.radialGradient(listOf(Accent.copy(alpha = 0.5f), Color.Transparent))),
-                )
-                // three covers fanned out, newest in front
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).size(150.dp)) {
-                    val rot = listOf(7f, -3f, -12f)
-                    val dx = listOf(16, -12, -34)
-                    val dy = listOf(12, -2, -16)
-                    val cs = RoundedCornerShape(18.dp)
-                    for (i in 2 downTo 0) {
-                        Box(
-                            Modifier
-                                .align(Alignment.Center)
-                                .offset(x = dx[i].dp, y = dy[i].dp)
-                                .size(98.dp)
-                                .graphicsLayer { rotationZ = rot[i] }
-                                .shadow(10.dp, cs)
-                                .clip(cs)
-                                .background(Color(0xFF3A3A44)),
-                        ) { Artwork(covers[i], Modifier.fillMaxSize(), 0.dp, 384) }
+                Column(Modifier.size(148.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (r in 0..1) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (c in 0..1) {
+                                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF2A2A31))) {
+                                    Artwork(covers[r * 2 + c], Modifier.fillMaxSize(), 0.dp, 256)
+                                }
+                            }
+                        }
                     }
                 }
-                Column(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(today, color = Color(0xFFD9CCFF), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 14.dp, top = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        Text("Daily Mix", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            if (dailyMix.isEmpty()) "Trending songs" else "${dailyMix.size} songs today",
+                            color = Color(0xFF9A9AA5),
+                            fontSize = 12.sp,
+                        )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text("Your\nDaily Mix", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 30.sp)
-                    Spacer(Modifier.height(14.dp))
-                    Row(Modifier.popClickable { playMix() }, verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(46.dp).clip(CircleShape).background(Color.White),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, "Play Mix", tint = PlayerAccent, modifier = Modifier.size(30.dp))
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Play Mix", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (dailyMix.isEmpty()) "Trending songs" else "${dailyMix.size} songs",
-                                color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 11.sp,
-                            )
-                        }
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Accent)
+                            .popClickable { playMix() }
+                            .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, tint = PlayerAccent, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Play", color = PlayerAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
