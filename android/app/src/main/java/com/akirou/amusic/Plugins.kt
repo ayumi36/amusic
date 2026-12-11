@@ -109,7 +109,9 @@ internal fun onlineSong(
     art: String = "",
     vid: String = "",
 ): Song {
-    val id = -(url.hashCode().toLong() and 0xffffffffL) - 1
+    // Stable per song: stream urls change every time they are resolved, the video id does not
+    // (and this matches PluginResult.toDisplaySong), so covers, lyrics and "now playing" marks line up.
+    val id = -(vid.ifEmpty { url }.hashCode().toLong() and 0xffffffffL) - 1
     return Song(id, title, artist, album, 0L, durationMs, Uri.parse(url), 0L, art, vid)
 }
 
@@ -166,9 +168,11 @@ private object SpotifyMetadata : MusicPlugin {
         val parsed = Uri.parse(input)
         val scheme = parsed.scheme ?: return emptyList()
         if ((scheme != "https" && scheme != "http") || parsed.host != "open.spotify.com") return emptyList()
-        val type = parsed.pathSegments.firstOrNull() ?: return emptyList()
+        // share links can carry a locale prefix: open.spotify.com/intl-de/track/<id>
+        val segments = parsed.pathSegments.dropWhile { it.startsWith("intl-") }
+        val type = segments.firstOrNull() ?: return emptyList()
         if (type !in setOf("track", "album", "playlist")) return emptyList()
-        val id = parsed.pathSegments.getOrNull(1)?.takeIf { it.matches(Regex("[A-Za-z0-9]{10,}")) }
+        val id = segments.getOrNull(1)?.takeIf { it.matches(Regex("[A-Za-z0-9]{10,}")) }
             ?: return emptyList()
         val canonicalUrl = "https://open.spotify.com/$type/$id"
         val json = JSONObject(httpGet("https://open.spotify.com/oembed?url=${Uri.encode(canonicalUrl)}"))
