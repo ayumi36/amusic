@@ -143,11 +143,27 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
         // (the profile page keeps a solid status bar, its photo starts below it)
         val homeTop = tab == 0 && !showProfile && !showSettings && !showHistory && !showFavs && !showDevice &&
             moodId == null && artistName == null && !showFollowing && playlistId == null && mixKind == null
+        // which page is on screen: a new key restarts the page-enter animation
+        val pageKey = when {
+            showProfile -> "profile"
+            showSettings -> "settings"
+            showHistory -> "history"
+            showFavs -> "favs"
+            showDevice -> "device"
+            moodId != null && artistName == null -> "mood:$moodId"
+            artistName != null -> "artist:$artistName"
+            showFollowing -> "following"
+            playlistId != null -> "playlist:$playlistId"
+            mixKind != null -> "mix:$mixKind"
+            else -> "tab$tab"
+        }
         // the Home header gradient runs under the status bar, so Home skips the status-bar padding too
         Box(Modifier.fillMaxSize().then(if (artistName == null && moodId == null && !homeTop) Modifier.statusBarsPadding() else Modifier)) {
             Box(Modifier.fillMaxSize()) {
                 // the pages scroll under the floating mini player + nav
                 Box(Modifier.fillMaxSize()) {
+                androidx.compose.runtime.key(pageKey) {
+                Box(Modifier.fillMaxSize().pageEnter(pageKey.startsWith("tab"))) {
                 when {
                     showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false })
                     showSettings -> SettingsScreen { showSettings = false }
@@ -193,13 +209,20 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                     }
                 }
                 }
+                }
+                }
                 // mini player + nav are one floating glass stack over the content (the profile page is full screen: neither)
                 if (!showProfile) {
                     Column(Modifier.align(Alignment.BottomCenter)) {
-                        MiniPlayer(vm)
+                        AnimatedVisibility(
+                            visible = vm.current != null || vm.isLoading,
+                            enter = miniPlayerEnter(),
+                            exit = miniPlayerExit(),
+                        ) { MiniPlayer(vm) }
                         GlassBottomNav(
                             tab,
                             onCreate = { showCreate = true },
+                            createOpen = showCreate,
                             onMeasured = { px -> onNavInset(with(density) { px.toDp() }) },
                         ) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null; mixKind = null }
                     }
