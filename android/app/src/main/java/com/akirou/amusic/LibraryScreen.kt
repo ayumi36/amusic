@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
@@ -128,6 +129,7 @@ fun LibraryScreen(
     var creating by remember { mutableStateOf(false) }
     var plusMenu by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
+    var importingSpotify by remember { mutableStateOf(false) }
 
     val likedCount = vm.songs.count { it.id in vm.favs } + vm.favOnline.size
     val q = query.trim().lowercase()
@@ -170,6 +172,7 @@ fun LibraryScreen(
                 DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
                     DropdownMenuItem(text = { Text("New playlist") }, onClick = { plusMenu = false; creating = true })
                     DropdownMenuItem(text = { Text("Import from YouTube") }, onClick = { plusMenu = false; importing = true })
+                    DropdownMenuItem(text = { Text("Import from Spotify") }, onClick = { plusMenu = false; importingSpotify = true })
                 }
             }
         }
@@ -249,6 +252,12 @@ fun LibraryScreen(
     if (importing) {
         ImportYouTubeDialog(onDismiss = { importing = false }) { id ->
             importing = false
+            goPlaylist(id)
+        }
+    }
+    if (importingSpotify) {
+        ImportSpotifyDialog(onDismiss = { importingSpotify = false }) { id ->
+            importingSpotify = false
             goPlaylist(id)
         }
     }
@@ -344,12 +353,14 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
         }
     }
     if (deleting) {
-        AlertDialog(
-            onDismissRequest = { deleting = false },
-            title = { Text("Delete \"${p.name}\"?") },
-            text = { Text("The songs themselves are not deleted.") },
-            confirmButton = { TextButton(onClick = { deleting = false; Playlists.delete(ctx, p.id) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        AppDialog(
+            title = "Delete \"${p.name}\"?",
+            hint = "The songs themselves are not deleted.",
+            icon = Icons.Rounded.Delete,
+            onDismiss = { deleting = false },
+            confirmText = "Delete",
+            confirmColor = Color(0xFFE5484D),
+            onConfirm = { deleting = false; Playlists.delete(ctx, p.id) },
         )
     }
 }
