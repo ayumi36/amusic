@@ -130,7 +130,7 @@ fun NowPlayingScreen(vm: AppVm) {
           Column(Modifier.fillMaxWidth().background(topFade)) {
             Spacer(Modifier.height(v * 67f))
             Box(Modifier.fillMaxWidth().height(v * 64f)) {
-                At(62f, 80f) { Tap(Icons.Rounded.ArrowBackIosNew, 30f) { vm.showPlayer = false } }
+                At(62f, 80f) { Tap(Icons.Rounded.KeyboardArrowDown, 54f) { vm.showPlayer = false } }
                 Text("Now Playing", Modifier.align(Alignment.Center), color = white, fontSize = font(31f), fontWeight = FontWeight.SemiBold)
                 At(559f, 80f) {
                     Tap(Icons.Rounded.MoreVert, 42f) { menu = true }
@@ -183,7 +183,11 @@ fun NowPlayingScreen(vm: AppVm) {
                         Modifier.size(u * 98f).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).popClickable { vm.toggle() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(u * 62f), tint = white)
+                        if (vm.isLoading) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(u * 52f), color = white, strokeWidth = u * 5f)
+                        } else {
+                            Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(u * 62f), tint = white)
+                        }
                     }
                 }
                 At(441f, 80f) { Tap(Icons.Rounded.SkipNext, 68f) { vm.next() } }
