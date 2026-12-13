@@ -168,14 +168,19 @@ object Covers {
         return BitmapFactory.decodeFile(f.path, opts)
     }
 
+    @Synchronized
     private fun trim(d: File) {
-        val files = d.listFiles()?.sortedBy { it.lastModified() } ?: return
-        var total = files.sumOf { it.length() }
+        // Snapshot time and size first: other coroutines touch these files while we sort,
+        // and a sort key that changes mid-sort makes TimSort throw.
+        val files = d.listFiles()
+            ?.map { Triple(it, it.lastModified(), it.length()) }
+            ?.sortedBy { it.second }
+            ?: return
+        var total = files.sumOf { it.third }
         if (total <= 120L * 1024 * 1024) return
-        for (f in files) {
+        for ((f, _, size) in files) {
             if (total <= 90L * 1024 * 1024) break
-            total -= f.length()
-            f.delete()
+            if (f.delete()) total -= size
         }
     }
 
