@@ -56,9 +56,9 @@ android {
     }
 }
 
-// Firestore needs com.google.type.LatLng, which only protolite-well-known-types ships.
+// Firestore needs com.google.type.LatLng and com.google.rpc.Status, which only protolite-well-known-types ships.
 // That module also duplicates com.google.protobuf.* classes that NewPipe's protobuf-javalite 4.x
-// already has, so it stays excluded below and we add back only its com/google/type/** classes.
+// already has, so it stays excluded below and we add back only its com/google/type/** and rpc classes.
 val wktAar by configurations.creating { isTransitive = false }
 val wktTypeJar = tasks.register<Zip>("wktTypeJar") {
     archiveFileName.set("wkt-type.jar")
@@ -66,7 +66,7 @@ val wktTypeJar = tasks.register<Zip>("wktTypeJar") {
     includeEmptyDirs = false
     from(provider {
         zipTree(zipTree(wktAar.singleFile).matching { include("classes.jar") }.singleFile)
-            .matching { include("com/google/type/**") }
+            .matching { include("com/google/type/**", "com/google/rpc/**") }
     })
 }
 
