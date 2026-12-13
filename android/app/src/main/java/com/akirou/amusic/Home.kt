@@ -66,10 +66,10 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 // Fixed LazyColumn positions so the quick chips can scroll to a section.
-// 0 hero, 1 quick row, 2 daily mix (only while Continue is the hero), 3 recently played, 4 trending artists,
-// 5 new releases, 6 taste, 7 most played, 8 feed, 9 favorite artists
-private const val IDX_MIXES = 5
-private const val IDX_ARTISTS = 9
+// 0 header, 1 quick cards, 2 recently played, 3 trending artists,
+// 4 new releases, 5 taste, 6 most played, 7 feed, 8 favorite artists
+private const val IDX_MIXES = 4
+private const val IDX_ARTISTS = 8
 
 @Composable
 fun HomeScreen(
@@ -136,26 +136,6 @@ fun HomeScreen(
             .take(10)
     }
 
-    // Daily Mix: random songs of the day (same all day, new tomorrow)
-    val dayKey = remember { System.currentTimeMillis() / 86_400_000L }
-    val dailyMix = remember(vm.songs, dayKey) { vm.songs.shuffled(kotlin.random.Random(dayKey)).take(30) }
-    val mixCovers = remember(dailyMix) { List(4) { dailyMix.getOrNull(it) ?: dailyMix.firstOrNull() } }
-
-    // Where the last song stopped. Continue Listening shows only while the song is not playing.
-    val resume = remember(vm.current?.id, vm.isPlaying, vm.loaded) {
-        Resume.load(ctx)?.let { r ->
-            if (r.song.vid.isNotEmpty()) r
-            else vm.songs.firstOrNull { it.id == r.song.id }?.let { r.copy(song = it) }
-        }
-    }
-    val showContinue = resume != null && !vm.isPlaying
-    // continue = unfinished song, mix = songs on the phone, discover = nothing to build a mix from yet
-    val heroMode = when {
-        showContinue -> "continue"
-        vm.songs.isNotEmpty() -> "mix"
-        else -> "discover"
-    }
-
     val isNewUser = played.isEmpty() && vm.songs.isEmpty()
     val greeting = when {
         isNewUser -> "Welcome to Amusic,"
@@ -165,58 +145,6 @@ fun HomeScreen(
         else -> "Night owl,"
     }
     val displayName = AccountPref.name?.takeIf { it.isNotBlank() } ?: "Music lover"
-    val subline = when {
-        showContinue -> "Pick up where you left off."
-        isNewUser -> "Find your next favorite."
-        hour in 5..11 -> "Start your day with music."
-        hour in 12..16 -> "Keep the good vibes going."
-        hour in 17..23 -> "Made for your taste."
-        else -> "Quiet hours, soft songs."
-    }
-    val coverSong: Song? = when {
-        showContinue -> resume?.song
-        vm.current != null -> vm.current
-        played.isNotEmpty() -> played.first()
-        else -> dailyMix.firstOrNull()
-    }
-
-    fun playSearch(q: String) {
-        scope.launch {
-            status = "Finding $q..."
-            Cloud.event("quick_search", mapOf("query" to q))
-            status = runCatching {
-                val hit = NewPipeResolver.searchSongs(q).first()
-                vm.playOnline(listOf(NewPipeResolver.resolveAudio(hit.key, hit.subtitle)!!))
-                ""
-            }.getOrElse { "Could not play: ${it.message}" }
-        }
-    }
-
-    val playMix = { if (dailyMix.isEmpty()) playSearch("trending songs") else vm.play(dailyMix, 0) }
-
-    fun resumeNow(r: Resume.Info) {
-        val s = r.song
-        val cur = vm.current
-        if (cur != null && Resume.sameSong(cur, s)) {
-            vm.toggle() // the song is still loaded in the player, just paused
-            return
-        }
-        if (s.vid.isEmpty()) {
-            vm.play(listOf(s), 0, r.posMs)
-        } else {
-            // online song: the saved stream url has expired, so resolve it again from the video id
-            scope.launch {
-                status = "Loading ${s.title}..."
-                vm.startResolving(s.vid)
-                status = runCatching {
-                    val res = NewPipeResolver.resolveAudio(s.vid, s.artist) ?: error("no stream found")
-                    vm.playOnline(listOf(res), r.posMs)
-                    ""
-                }.getOrElse { "Could not play: ${it.message}" }
-                vm.finishResolving(s.vid)
-            }
-        }
-    }
 
     fun playRecent(i: Int) {
         val s = recent[i]
@@ -240,69 +168,29 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize()) {
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
-        // 0 hero: logo, bell, profile, greeting, name and the card (Continue / Daily Mix / Discover) over the cover
+        // 0 header: profile, bell, greeting and name on the plain page background
+        item { HomeHeader(greeting, displayName, goProfile) }
+        // 1 quick cards, two in a row
         item {
-            HomeHero(coverSong, greeting, displayName, subline, goProfile) {
-                when (heroMode) {
-                    "continue" -> if (resume != null) {
-                        ContinueCard(
-                            song = resume.song,
-                            fraction = resume.fraction,
-                            loading = vm.isLoadingSong(resume.song),
-                            onClick = { resumeNow(resume) },
-                        )
-                    }
-                    "mix" -> HeroGlassCard(
-                        leading = { CoverMosaic(mixCovers, 78.dp) },
-                        title = "Your Daily Mix",
-                        subtitle = "A mix of your favorite artists and similar songs.",
-                        onClick = { goMix("daily") },
-                        onPlay = { playMix() },
-                        onMedia = true,
-                    )
-                    else -> HeroGlassCard(
-                        leading = { DiscoverTile(78.dp) },
-                        title = "Discover Music",
-                        subtitle = "Explore trending songs, popular playlists and more.",
-                        onClick = { goMix("discover") },
-                        onPlay = { playSearch("trending songs") },
-                        onMedia = true,
-                    )
-                }
-            }
-        }
-        // 1 quick row
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f).staggerIn(0)) { goFavs() }
-                QuickChip(Icons.Rounded.QueueMusic, "For You", Modifier.weight(1f).staggerIn(1)) {
-                    scope.launch { listState.animateScrollToItem(IDX_MIXES) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f).staggerIn(0)) { goFavs() }
+                    QuickChip(Icons.Rounded.QueueMusic, "For You", Modifier.weight(1f).staggerIn(1)) {
+                        scope.launch { listState.animateScrollToItem(IDX_MIXES) }
+                    }
                 }
-                QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f).staggerIn(2)) {
-                    scope.launch { listState.animateScrollToItem(IDX_ARTISTS) }
-                }
-                QuickChip(Icons.Rounded.PhoneAndroid, "Device", Modifier.weight(1f).staggerIn(3)) { goLibrary() }
-            }
-        }
-        // 2 Daily Mix below the hero while the hero is busy with Continue Listening (an empty item otherwise, so the indexes stay fixed)
-        item {
-            if (heroMode == "continue" && dailyMix.isNotEmpty()) {
-                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
-                    HeroGlassCard(
-                        leading = { CoverMosaic(mixCovers, 78.dp) },
-                        title = "Your Daily Mix",
-                        subtitle = "${dailyMix.size} songs, fresh every day",
-                        onClick = { goMix("daily") },
-                        onPlay = { playMix() },
-                        onMedia = false,
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f).staggerIn(2)) {
+                        scope.launch { listState.animateScrollToItem(IDX_ARTISTS) }
+                    }
+                    QuickChip(Icons.Rounded.PhoneAndroid, "Device", Modifier.weight(1f).staggerIn(3)) { goLibrary() }
                 }
             }
         }
-        // 3 recently played / added
+        // 2 recently played / added
         item {
             Column {
                 if (vm.loaded && recent.isEmpty()) {
@@ -682,6 +570,51 @@ private fun DiscoverTile(size: Dp) {
     }
 }
 
+/** Profile picture on the left, bell on the right, then the greeting. */
+@Composable
+private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
+    val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(46.dp).glass(CircleShape).clip(CircleShape).plainClickable(onClick = goProfile),
+                contentAlignment = Alignment.Center,
+            ) {
+                val photo = AccountPref.photo
+                if (AccountPref.name != null && photo != null) {
+                    AsyncImage(
+                        model = Auth.dpUrl(photo, 160),
+                        contentDescription = "Profile",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(Icons.Rounded.Person, "Profile", tint = colors.onSurface, modifier = Modifier.size(24.dp))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(46.dp).glass(CircleShape).popClickable { comingSoon(ctx, "Notifications") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Notifications, "Notifications", tint = colors.onSurface, modifier = Modifier.size(22.dp))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(greeting, color = colors.onBackground, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Light)
+        Text(
+            name,
+            color = colors.onBackground,
+            fontSize = 32.sp,
+            lineHeight = 36.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 private fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
     Row(
@@ -855,11 +788,11 @@ private fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Mod
         modifier
             .glass(RoundedCornerShape(26.dp))
             .rippleClickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = colors.onSurface.copy(alpha = 0.9f), modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(6.dp))
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+        Icon(icon, null, tint = colors.onSurface.copy(alpha = 0.9f), modifier = Modifier.size(34.dp))
+        Spacer(Modifier.height(10.dp))
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
     }
 }
