@@ -1,17 +1,14 @@
 package com.akirou.amusic
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,15 +23,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,7 +53,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -80,7 +73,6 @@ fun HomeScreen(
     goProfile: () -> Unit,
     goArtist: (String) -> Unit,
     goMood: (String) -> Unit,
-    goMix: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -317,258 +309,6 @@ fun HomeScreen(
 }
 
 // ---------------------------------------------------------------- hero
-
-/** Cover of the song behind the header, then logo + bell + profile, the greeting and the card. */
-@Composable
-private fun HomeHero(
-    cover: Song?,
-    greeting: String,
-    name: String,
-    sub: String,
-    goProfile: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Box(Modifier.fillMaxWidth()) {
-        CoverBackdrop(cover, underStatusBar = true)
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 18.dp)) {
-            HeroHeader(goProfile)
-            Spacer(Modifier.height(26.dp))
-            Text(
-                greeting,
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 30.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.Light,
-            )
-            Text(
-                name,
-                color = Color.White,
-                fontSize = 32.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(sub, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp)
-            Spacer(Modifier.height(20.dp))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun HeroHeader(goProfile: () -> Unit) {
-    val ctx = LocalContext.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // decoded by hand so a bad image can never crash the app: it falls back to plain text
-        val logo = remember {
-            runCatching {
-                android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.amusic_logo)?.asImageBitmap()
-            }.getOrNull()
-        }
-        if (logo != null) {
-            Image(
-                bitmap = logo,
-                contentDescription = "Amusic",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.height(46.dp),
-            )
-        } else {
-            Text("Amusic", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.weight(1f))
-        Box(
-            Modifier.size(42.dp).glassOnMedia(CircleShape).popClickable { comingSoon(ctx, "Notifications") },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Notifications, "Notifications", tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f))
-                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                .plainClickable(onClick = goProfile),
-            contentAlignment = Alignment.Center,
-        ) {
-            val photo = AccountPref.photo
-            if (AccountPref.name != null && photo != null) {
-                AsyncImage(
-                    model = Auth.dpUrl(photo, 160),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(Icons.Rounded.Person, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(24.dp))
-            }
-        }
-    }
-}
-
-/** "Continue Listening": cover, title, artist and how far the song got. Tap = pick up where it stopped. */
-@Composable
-private fun ContinueCard(song: Song, fraction: Float, loading: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(30.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .glassOnMedia(shape)
-            .rippleClickable(onClick = onClick)
-            .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 16.dp),
-    ) {
-        Text("Continue Listening", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Artwork(song, Modifier.size(64.dp), 16.dp, 256)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    song.title,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    song.artist,
-                    color = Color.White.copy(alpha = 0.66f),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.16f)),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(fraction.coerceIn(0.03f, 1f))
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(50))
-                            .background(Accent),
-                    )
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            PlayOrb(onMedia = true, loading = loading, onClick = null)
-        }
-    }
-}
-
-/** Glass card with a leading picture, two lines of text and a round play button. */
-@Composable
-private fun HeroGlassCard(
-    leading: @Composable () -> Unit,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    onPlay: () -> Unit,
-    onMedia: Boolean,
-) {
-    val shape = RoundedCornerShape(30.dp)
-    val titleColor = if (onMedia) Color.White else MaterialTheme.colorScheme.onSurface
-    val subColor = if (onMedia) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (onMedia) Modifier.glassOnMedia(shape) else Modifier.glass(shape))
-            .rippleClickable(onClick = onClick)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leading()
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                color = titleColor,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                color = subColor,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        PlayOrb(onMedia = onMedia, loading = false, onClick = onPlay)
-    }
-}
-
-@Composable
-private fun PlayOrb(onMedia: Boolean, loading: Boolean, onClick: (() -> Unit)?) {
-    val base = Modifier.size(44.dp).clip(CircleShape)
-    val styled = if (onMedia) {
-        base
-            .background(Color.White.copy(alpha = 0.16f))
-            .border(0.75.dp, Color.White.copy(alpha = 0.3f), CircleShape)
-    } else {
-        base.background(Accent)
-    }
-    Box(
-        if (onClick != null) styled.popClickable(onClick = onClick) else styled,
-        contentAlignment = Alignment.Center,
-    ) {
-        if (loading) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-        } else {
-            Icon(
-                Icons.Rounded.PlayArrow,
-                contentDescription = "Play",
-                tint = if (onMedia) Color.White else PlayerAccent,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-    }
-}
-
-/** 2x2 mosaic of the mix covers. */
-@Composable
-private fun CoverMosaic(covers: List<Song?>, size: Dp) {
-    Column(
-        Modifier.size(size).clip(RoundedCornerShape(18.dp)),
-        verticalArrangement = Arrangement.spacedBy(1.5.dp),
-    ) {
-        for (r in 0..1) {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
-                for (c in 0..1) {
-                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF2A2A31))) {
-                        Artwork(covers.getOrNull(r * 2 + c), Modifier.fillMaxSize(), 0.dp, 160)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiscoverTile(size: Dp) {
-    Box(
-        Modifier
-            .size(size)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF7A72E0), Color(0xFF24204A)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(34.dp))
-    }
-}
 
 /** Profile picture on the left, bell on the right, then the greeting. */
 @Composable
