@@ -93,7 +93,6 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
-    var mixKind by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var artistName by rememberSaveable { mutableStateOf<String?>(null) }
     var moodId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -126,7 +125,6 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     val playerOpen = vm.showPlayer && vm.current != null
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
     BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && artistName == null && tab != 0) { tab = 0 }
-    BackHandler(enabled = !playerOpen && !showLogin && mixKind != null) { mixKind = null }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
     BackHandler(enabled = !playerOpen && showDevice) { showDevice = false }
     BackHandler(enabled = !playerOpen && !showLogin && showFollowing && artistName == null) { showFollowing = false }
@@ -142,7 +140,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
         // the artist page draws its picture under the status bar, so it skips the status-bar padding
         // (the profile page keeps a solid status bar, its photo starts below it)
         val homeTop = tab == 0 && !showProfile && !showSettings && !showHistory && !showFavs && !showDevice &&
-            moodId == null && artistName == null && !showFollowing && playlistId == null && mixKind == null
+            moodId == null && artistName == null && !showFollowing && playlistId == null
         // which page is on screen: a new key restarts the page-enter animation
         val pageKey = when {
             showProfile -> "profile"
@@ -154,7 +152,6 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
             artistName != null -> "artist:$artistName"
             showFollowing -> "following"
             playlistId != null -> "playlist:$playlistId"
-            mixKind != null -> "mix:$mixKind"
             else -> "tab$tab"
         }
         // the Home header gradient runs under the status bar, so Home skips the status-bar padding too
@@ -179,13 +176,6 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                     artistName != null -> ArtistScreen(vm, artistName.orEmpty()) { artistName = null }
                     showFollowing -> FollowingScreen(onBack = { showFollowing = false }, goArtist = { artistName = it })
                     playlistId != null -> PlaylistScreen(vm, playlistId.orEmpty()) { playlistId = null }
-                    mixKind != null -> MixScreen(
-                        vm,
-                        mixKind.orEmpty(),
-                        onBack = { mixKind = null },
-                        goArtist = { artistName = it },
-                        goMood = { moodId = it },
-                    )
                     else -> when (tab) {
                         0 -> HomeScreen(
                             vm,
@@ -195,7 +185,6 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                             goProfile = { showMenu = true },
                             goArtist = { artistName = it },
                             goMood = { moodId = it },
-                            goMix = { mixKind = it },
                         )
                         1 -> OnlineSearchScreen(vm, goArtist = { artistName = it }, openMenu = { showMenu = true })
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
@@ -224,7 +213,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                             onCreate = { showCreate = true },
                             createOpen = showCreate,
                             onMeasured = { px -> onNavInset(with(density) { px.toDp() }) },
-                        ) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null; mixKind = null }
+                        ) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
                     }
                 }
             }
