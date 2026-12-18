@@ -121,7 +121,46 @@ private fun appFontFamily(ctx: android.content.Context): FontFamily? {
         val id = ctx.resources.getIdentifier(name, "font", ctx.packageName)
         if (id != 0 && runCatching { ctx.resources.getFont(id) }.isSuccess) Font(id, weight) else null
     }
-    return if (fonts.isEmpty()) null else FontFamily(fonts)
+    return if (fonts.isEmpty()) variableGoogleSans() else FontFamily(fonts)
+}
+
+/** The bundled variable font (res/font/google_sans.ttf), one file for every weight. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun variableGoogleSans(): FontFamily = FontFamily(
+    listOf(300 to FontWeight.Light, 400 to FontWeight.Normal, 500 to FontWeight.Medium, 600 to FontWeight.SemiBold, 700 to FontWeight.Bold)
+        .map { (w, fw) ->
+            Font(R.font.google_sans, fw, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+        }
+)
+
+/** Named type scale. Use `style = AmType.x` instead of loose fontSize / fontWeight values. */
+object AmType {
+    val greetingLight = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Light, letterSpacing = (-0.5).sp)
+    val greetingName = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+    val section = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+    val tile = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+    val artistName = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+    val cardTitle = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val cardSub = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.2.sp)
+    val listTitle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+    val listSub = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal)
+    val button = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+    val moodTitle = TextStyle(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+    val moodCaption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.2.sp)
+    val nav = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
+}
+
+private fun amTypography(f: FontFamily?): Typography {
+    val base = Typography()
+    val fam = f ?: FontFamily.Default
+    fun TextStyle.u() = copy(fontFamily = fam)
+    return base.copy(
+        displayLarge = base.displayLarge.u(), displayMedium = base.displayMedium.u(), displaySmall = base.displaySmall.u(),
+        headlineLarge = AmType.greetingName.u(), headlineMedium = AmType.section.u(), headlineSmall = AmType.moodTitle.u(),
+        titleLarge = AmType.section.u(), titleMedium = AmType.artistName.u(), titleSmall = AmType.cardTitle.u(),
+        bodyLarge = AmType.listTitle.u(), bodyMedium = AmType.listSub.u(), bodySmall = AmType.cardSub.u(),
+        labelLarge = AmType.button.u(), labelMedium = AmType.cardSub.u(), labelSmall = AmType.nav.u(),
+    )
 }
 
 private fun Typography.withFont(f: FontFamily): Typography {
@@ -141,7 +180,7 @@ fun AmusicTheme(dark: Boolean = false, content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val typography = remember {
         val family = appFontFamily(ctx)
-        if (family == null) Typography() else Typography().withFont(family)
+        amTypography(family)
     }
     MaterialTheme(colorScheme = scheme, typography = typography) {
         CompositionLocalProvider(
