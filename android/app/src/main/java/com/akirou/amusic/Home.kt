@@ -59,8 +59,8 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 // Fixed LazyColumn positions so the quick chips can scroll to a section.
-// 0 header, 1 quick cards, 2 recently played, 3 trending artists,
-// 4 new releases, 5 taste, 6 most played, 7 feed, 8 favorite artists
+// 0 header, 1 shortcuts, 2 new releases (hero), 3 recently played, 4 taste,
+// 5 most played, 6 feed, 7 trending artists, 8 favorite artists, 9 moods, 10 albums
 private const val IDX_MIXES = 4
 private const val IDX_ARTISTS = 8
 
@@ -162,19 +162,19 @@ fun HomeScreen(
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         // 0 header: profile, bell, greeting and name on the plain page background
         item { HomeHeader(greeting, displayName, goProfile) }
-        // 1 quick cards, two in a row
+        // 1 compact shortcuts, two in a row
         item {
             Column(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f).staggerIn(0)) { goFavs() }
                     QuickChip(Icons.Rounded.QueueMusic, "For You", Modifier.weight(1f).staggerIn(1)) {
                         scope.launch { listState.animateScrollToItem(IDX_MIXES) }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f).staggerIn(2)) {
                         scope.launch { listState.animateScrollToItem(IDX_ARTISTS) }
                     }
@@ -182,9 +182,11 @@ fun HomeScreen(
                 }
             }
         }
-        // 2 recently played / added
+        // 2 the big featured carousel
+        item { NewReleasesRow(vm) }
+        // 3 recently played / added
         item {
-            Column {
+            Column(Modifier.padding(top = 28.dp).reveal()) {
                 if (vm.loaded && recent.isEmpty()) {
                     SectionHeader("Recently Added", goLibrary)
                     EmptyState(
@@ -197,32 +199,35 @@ fun HomeScreen(
                     SectionHeader(recentTitle, goLibrary)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(bottom = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         itemsIndexed(recent, key = { _, s -> "${s.vid}#${s.id}" }) { i, s ->
-                            Column(Modifier.width(112.dp).clickable { playRecent(i) }) {
+                            Column(Modifier.width(120.dp).clickable { playRecent(i) }) {
                                 Box {
-                                    Artwork(s, Modifier.size(112.dp), 18.dp, 384)
+                                    Artwork(s, Modifier.size(120.dp), 16.dp, 384)
                                     PlayBadge(Modifier.align(Alignment.BottomEnd).padding(8.dp), loading = vm.isLoadingSong(s))
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text(s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(8.dp))
+                                Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AmType.cardTitle)
+                                Text(cleanArtist(s.artist), maxLines = 1, overflow = TextOverflow.Ellipsis, style = AmType.cardSub, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
             }
         }
-        // 4 trending artists (below Recently Played)
+        // 4-6 personal rows: taste, most played, feed
+        item { TasteRow(vm) }
+        item { MostPlayedRow(vm) }
+        item { FeedSection(vm, goArtist) }
+        // 7 trending artists
         item {
-            Column(Modifier.padding(bottom = 20.dp)) {
+            Column(Modifier.padding(top = 28.dp).reveal()) {
                 if (trending.isNotEmpty()) {
                     SectionHeader("Trending Artists")
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         itemsIndexed(trending, key = { _, a -> a.id }) { _, a ->
                             TrendingCard(a) { goArtist(a.name) }
@@ -230,19 +235,13 @@ fun HomeScreen(
                     }
                 } else if (!trendingLoaded) {
                     SectionHeader("Trending Artists")
-                    CardRowSkeleton(160.dp)
+                    CardRowSkeleton(112.dp)
                 }
             }
         }
-        // 5-7 personal rows: new releases, taste, most played
-        item { NewReleasesRow(vm) }
-        item { TasteRow(vm) }
-        item { MostPlayedRow(vm) }
-        // 8 based on your listening (existing feed)
-        item { FeedSection(vm, goArtist) }
-        // 9 favourite artists
+        // 8 favourite artists
         item {
-            Column(Modifier.padding(bottom = 20.dp)) {
+            Column(Modifier.padding(top = 28.dp).reveal()) {
                 if (artists.isNotEmpty()) {
                     SectionHeader("Your Favorite Artists", goLibrary)
                     LazyRow(
@@ -266,9 +265,9 @@ fun HomeScreen(
                 }
             }
         }
-        // 10 mood
+        // 9 mood
         item {
-            Column(Modifier.padding(bottom = 12.dp)) {
+            Column(Modifier.padding(top = 28.dp).reveal()) {
                 SectionHeader("For Your Mood")
                 MoodGrid { goMood(it.id) }
                 if (status.isNotEmpty()) {
@@ -281,9 +280,9 @@ fun HomeScreen(
                 }
             }
         }
-        // 11 albums
+        // 10 albums
         item {
-            Column(Modifier.padding(bottom = 20.dp)) {
+            Column(Modifier.padding(top = 28.dp).reveal()) {
                 if (albums.isNotEmpty()) {
                     SectionHeader("Your Albums", goLibrary)
                     LazyRow(
@@ -315,8 +314,8 @@ fun HomeScreen(
 private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 20.dp)) {
+        Row(Modifier.fillMaxWidth().staggerIn(0), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(46.dp).glass(CircleShape).clip(CircleShape).plainClickable(onClick = goProfile),
                 contentAlignment = Alignment.Center,
@@ -333,7 +332,12 @@ private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
                     Icon(Icons.Rounded.Person, "Profile", tint = colors.onSurface, modifier = Modifier.size(24.dp))
                 }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(greeting.removeSuffix(","), style = AmType.listSub, color = colors.onSurfaceVariant, maxLines = 1)
+                Text(name, style = AmType.greetingName, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(12.dp))
             Box(
                 Modifier.size(46.dp).glass(CircleShape).popClickable { comingSoon(ctx, "Notifications") },
                 contentAlignment = Alignment.Center,
@@ -341,28 +345,31 @@ private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
                 Icon(Icons.Rounded.Notifications, "Notifications", tint = colors.onSurface, modifier = Modifier.size(22.dp))
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Text(greeting, color = colors.onBackground, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Light)
-        Text(
-            name,
-            color = colors.onBackground,
-            fontSize = 32.sp,
-            lineHeight = 36.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    }
+}
+
+/** A section fades and rises the first time it is seen (not again when scrolled back). */
+internal fun Modifier.reveal(): Modifier = composed {
+    var seen by rememberSaveable { mutableStateOf(false) }
+    val p = remember { Animatable(if (seen) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        seen = true
+        p.animateTo(1f, tween(420, easing = Motion.EaseOut))
+    }
+    graphicsLayer {
+        alpha = p.value
+        translationY = (1f - p.value) * 24.dp.toPx()
     }
 }
 
 @Composable
-private fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
+internal fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.weight(1f), style = AmType.section.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp))
         if (onMore != null) {
             Icon(
                 Icons.Rounded.ChevronRight,
@@ -372,7 +379,7 @@ private fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
             )
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(14.dp))
 }
 
 /** Square artist card: the artist's own picture, name below. */
@@ -384,8 +391,8 @@ private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
         value = ArtistRepo.find(ctx, name) ?: value
     }
     val image = info?.image.orEmpty()
-    Column(Modifier.width(160.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)) {
-        Box(Modifier.size(160.dp).clip(RoundedCornerShape(24.dp)).background(colors.primaryContainer)) {
+    Column(Modifier.width(112.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(112.dp).clip(CircleShape).background(colors.primaryContainer)) {
             when {
                 image.isNotBlank() -> AsyncImage(
                     model = image,
@@ -402,22 +409,9 @@ private fun ArtistCard(name: String, songs: List<Song>, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            name,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
+        Text(name, style = AmType.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         val sub = if (songs.size >= 2) "${songs.size} songs" else "Artist"
-        Text(
-            sub,
-            fontSize = 12.sp,
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
+        Text(sub, style = AmType.cardSub, color = colors.onSurfaceVariant, maxLines = 1)
     }
 }
 
