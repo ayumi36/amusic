@@ -217,7 +217,7 @@ fun HomeScreen(
                                     PlayBadge(Modifier.align(Alignment.BottomEnd).padding(8.dp), loading = vm.isLoadingSong(s))
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AmType.cardTitle)
+                                NowTitle(s.title, vid = s.vid, artist = s.artist, style = AmType.cardTitle)
                                 Text(cleanArtist(s.artist), maxLines = 1, overflow = TextOverflow.Ellipsis, style = AmType.cardSub, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
