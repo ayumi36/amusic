@@ -256,22 +256,6 @@ private fun SuggestionRow(text: String, icon: ImageVector, onClick: () -> Unit, 
     }
 }
 
-/** Placeholder in the artist's slot while the artist lookup runs. */
-@Composable
-private fun ArtistRowSkeleton() {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(56.dp).clip(CircleShape).shimmer())
-        Column(Modifier.padding(start = 12.dp)) {
-            Box(Modifier.size(width = 120.dp, height = 14.dp).clip(RoundedCornerShape(7.dp)).shimmer())
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.size(width = 56.dp, height = 11.dp).clip(RoundedCornerShape(6.dp)).shimmer())
-        }
-    }
-}
-
 /** Set by the Home search pill: the Search tab then opens with its field focused and the keyboard up. */
 internal var searchFocusPending = false
 
@@ -402,7 +386,6 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
     val colors = MaterialTheme.colorScheme
     val active = remember { Plugins.all.filter { it.canInstall && it.id in Plugins.installed(context) } }
     var searching by remember { mutableStateOf(false) }
-    var artistPending by remember { mutableStateOf(false) }
     var loadingKey by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<Pair<MusicPlugin, PluginResult>?>(null) }
@@ -477,22 +460,18 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
             SearchState.artist = null
             SearchState.searchedFor = ""
             searching = false
-            artistPending = false
             message = ""
             return@LaunchedEffect
         }
         if (q == SearchState.searchedFor) return@LaunchedEffect // coming back to the tab: keep what we have
         if (active.isEmpty()) return@LaunchedEffect
-        // loading state shows from the first moment, so nothing pops in unannounced
-        SearchState.artist = null
-        artistPending = q.length >= 3 && !q.startsWith("http")
         searching = true
         message = ""
         delay(300)
         var failed = ""
-        // the artist is looked up on its own and shown as soon as it is known, without waiting for the songs
-        val artistJob = launch {
-            if (!artistPending) return@launch
+        // looked up alongside the songs; both are shown together so nothing gets inserted or removed later
+        val artistJob = async {
+            if (q.length < 3 || q.startsWith("http")) return@async null
             val hit = try {
                 NewPipeResolver.searchArtists(q).firstOrNull()
             } catch (e: CancellationException) {
@@ -500,11 +479,8 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
             } catch (e: Exception) {
                 null
             }
-            // big artists are shown at once; small ones only when they really have songs
-            if (hit != null && (hit.subs >= 100_000L || ArtistRepo.songs(cleanArtist(hit.name)).isNotEmpty())) {
-                SearchState.artist = hit
-            }
-            artistPending = false
+            // big artists are trusted; small ones only when they really have songs
+            if (hit != null && (hit.subs >= 100_000L || ArtistRepo.songs(cleanArtist(hit.name)).isNotEmpty())) hit else null
         }
         val res = active.flatMap { p ->
             try {
@@ -516,10 +492,13 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 emptyList()
             }
         }
+        // a slow artist lookup is dropped after a moment instead of holding the songs back
+        val artist = kotlinx.coroutines.withTimeoutOrNull(1500L) { artistJob.await() }
+        artistJob.cancel()
+        SearchState.artist = artist
         SearchState.results = res
-        searching = false
-        artistJob.join()
         SearchState.searchedFor = q
+        searching = false
         message = when {
             failed.isNotEmpty() -> failed
             res.isEmpty() -> "No results"
@@ -675,7 +654,6 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 items(SearchState.suggestions) { s ->
                     SuggestionRow(s, Icons.Rounded.Search, onClick = { searchFor(s) }, onFill = { SearchState.query = s })
                 }
-                if (artistPending && SearchState.artist == null) item { ArtistRowSkeleton() }
                 SearchState.artist?.let { a ->
                     item {
                         Row(
