@@ -275,7 +275,7 @@ private fun MoodSongCard(r: PluginResult, onClick: () -> Unit) {
             MoodCoverImg(r.art, 400)
         }
         Spacer(Modifier.height(8.dp))
-        Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        NowTitle(r.title, artist = r.subtitle, style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
         Text(
             r.subtitle.removeSuffix(" - Topic"),
             maxLines = 2,
