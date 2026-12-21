@@ -8,9 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,7 +31,7 @@ object NowPlayingState {
     }
 }
 
-/** A song title: accent colour with the bouncing bars while it is the one playing. */
+/** A song title. While it is the one playing, square bars as tall as the letters sit on its baseline. */
 @Composable
 internal fun NowTitle(
     title: String,
@@ -39,14 +41,20 @@ internal fun NowTitle(
     style: TextStyle = LocalTextStyle.current,
     color: Color = Color.Unspecified,
     maxLines: Int = 1,
+    bars: Boolean = true,
+    active: Boolean = NowPlayingState.matches(vid, title, artist),
 ) {
-    val active = NowPlayingState.matches(vid, title, artist)
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (active) EqBars(NowPlayingState.playing, Modifier.padding(end = 6.dp))
+    val fontSize = if (style.fontSize.isSpecified) style.fontSize else 14.sp
+    val side = with(LocalDensity.current) { (fontSize * 0.75f).toDp() }
+    Row(modifier) {
+        if (bars && active) {
+            EqBars(NowPlayingState.playing, Modifier.alignBy { it.measuredHeight }.padding(end = 6.dp), side = side)
+        }
         Text(
             title,
+            modifier = Modifier.alignByBaseline(),
             style = style,
-            color = if (active) Accent else color,
+            color = color,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
