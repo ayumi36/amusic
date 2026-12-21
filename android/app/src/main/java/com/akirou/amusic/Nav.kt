@@ -90,7 +90,7 @@ fun GlassBottomNav(
             .onSizeChanged { onMeasured(it.height) }
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = gap, end = gap, bottom = gap),
+            .padding(start = gap, end = gap, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BoxWithConstraints(
