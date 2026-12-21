@@ -1,0 +1,334 @@
+package com.akirou.amusic
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import java.util.Calendar
+
+private const val PREVIEW_MS = 30_000L
+
+private fun PluginResult.asSong(): Song = onlineSong(key, title, subtitle, "", art = art)
+
+private fun AppVm.playPick(list: List<PluginResult>, r: PluginResult) {
+    val ctx = getApplication<android.app.Application>()
+    playOnlineQueue(list, list.indexOf(r).coerceAtLeast(0)) { toast(ctx, it) }
+}
+
+// ---------------------------------------------------------------- swipe feed
+
+/** Big card on Home that opens the swipe feed. */
+@Composable
+fun DiscoverCard(vm: AppVm) {
+    val ctx = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Feed.refresh(ctx) }
+    val items = Feed.items
+    if (items.isEmpty()) return
+    Row(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp)
+            .fillMaxWidth()
+            .height(116.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF5B2BD6), Color(0xFF1F6FE5))))
+            .popClickable { open = true }
+            .padding(start = 18.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Swipe & Discover", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("30 sec of songs picked for you", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+        }
+        // three covers fanned like cards
+        Box(Modifier.width(112.dp).height(84.dp), contentAlignment = Alignment.Center) {
+            items.take(3).reversed().forEachIndexed { i, r ->
+                Artwork(r.asSong(), Modifier.offset(x = (i * 18 - 18).dp).rotate(i * 10f - 10f).size(68.dp), 12.dp, 256)
+            }
+        }
+    }
+    if (open) SwipeFeed(vm, items) { open = false }
+}
+
+/** Full-screen vertical pager: each page plays a short preview of one song. */
+@Composable
+private fun SwipeFeed(vm: AppVm, items: List<PluginResult>, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val ctx = LocalContext.current
+        val pager = rememberPagerState(pageCount = { items.size })
+        val cache = remember { HashMap<String, Song>() }
+        var progress by remember { mutableStateOf(0f) }
+        var note by remember { mutableStateOf("") }
+        var paused by remember { mutableStateOf(false) }
+        var adding by remember { mutableStateOf<PluginResult?>(null) }
+        // its own player, so previews never touch the queue or the listening history
+        val player = remember {
+            ExoPlayer.Builder(ctx).build().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                    true,
+                )
+            }
+        }
+        val owner = LocalLifecycleOwner.current
+        DisposableEffect(Unit) {
+            if (vm.isPlaying) vm.toggle()
+            val observer = LifecycleEventObserver { _, e ->
+                if (e == Lifecycle.Event.ON_STOP) {
+                    paused = true
+                    player.pause()
+                }
+            }
+            owner.lifecycle.addObserver(observer)
+            onDispose {
+                owner.lifecycle.removeObserver(observer)
+                player.release()
+            }
+        }
+
+        suspend fun resolve(r: PluginResult): Song? =
+            cache[r.key] ?: runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull()
+                ?.also { cache[r.key] = it }
+
+        LaunchedEffect(pager.settledPage) {
+            val page = pager.settledPage
+            player.stop()
+            progress = 0f
+            paused = false
+            note = "Loading…"
+            val song = resolve(items[page])
+            if (song == null) {
+                note = "Preview not available"
+                return@LaunchedEffect
+            }
+            note = ""
+            // start around 40% in, where the hook usually is
+            val start = if (song.durationMs > PREVIEW_MS * 2) song.durationMs * 2 / 5 else 0L
+            player.setMediaItem(MediaItem.fromUri(song.uri), start)
+            player.prepare()
+            if (!paused) player.play()
+            // get the next two ready so swiping does not lag
+            for (i in page + 1..page + 2) items.getOrNull(i)?.let { resolve(it) }
+            while (true) {
+                val played = (player.currentPosition - start).coerceAtLeast(0L)
+                progress = (played.toFloat() / PREVIEW_MS).coerceIn(0f, 1f)
+                if (played >= PREVIEW_MS) player.seekTo(start)
+                delay(100)
+            }
+        }
+
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                val r = items[page]
+                val fav = vm.isFavOnline(YT_PLUGIN, r.key)
+                Box(
+                    Modifier.fillMaxSize().plainClickable {
+                        paused = !paused
+                        if (paused) player.pause() else player.play()
+                    },
+                ) {
+                    AsyncImage(r.art, null, Modifier.fillMaxSize(), alpha = 0.35f, contentScale = ContentScale.Crop)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent, Color.Black))))
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                        verticalArrangement = Arrangement.Bottom,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Artwork(r.asSong(), Modifier.fillMaxWidth().aspectRatio(1f), 28.dp, 720)
+                        Spacer(Modifier.height(28.dp))
+                        Text(r.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        Text(cleanArtist(r.subtitle), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1)
+                        Spacer(Modifier.height(10.dp))
+                        val state = if (page != pager.settledPage) "" else if (paused) "Paused, tap to play" else note
+                        Text(state, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { if (page == pager.settledPage) progress else 0f },
+                            modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                            color = Accent,
+                            trackColor = Color.White.copy(alpha = 0.15f),
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            RoundAction(Color.White.copy(alpha = 0.14f), { vm.toggleFavOnline(YT_PLUGIN, r) }) {
+                                Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Like", tint = if (fav) Accent else Color.White)
+                            }
+                            Row(
+                                Modifier.height(54.dp).clip(CircleShape).background(Color.White)
+                                    .popClickable {
+                                        player.stop()
+                                        vm.playPick(items, r)
+                                        onClose()
+                                    }
+                                    .padding(horizontal = 24.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Full song", color = Color.Black, fontWeight = FontWeight.Bold)
+                            }
+                            RoundAction(Color.White.copy(alpha = 0.14f), { adding = r }) {
+                                Icon(Icons.Rounded.PlaylistAdd, "Add to playlist", tint = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+            Box(Modifier.padding(16.dp)) {
+                RoundAction(Color.Black.copy(alpha = 0.4f), onClose) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
+            }
+        }
+        adding?.let { r -> AddToPlaylistSheet(r) { adding = null } }
+    }
+}
+
+@Composable
+private fun RoundAction(color: Color, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(50.dp).clip(CircleShape).background(color).popClickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+// ---------------------------------------------------------------- Home sections
+
+/** One wide picture card that changes every day. */
+@Composable
+fun SongOfTheDay(vm: AppVm) {
+    val items = Feed.items
+    if (items.isEmpty()) return
+    val r = items[Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % items.size]
+    Column(Modifier.padding(top = 28.dp)) {
+        SectionHeader("Song of the Day")
+        Box(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(200.dp)
+                .clip(RoundedCornerShape(26.dp)).popClickable { vm.playPick(items, r) },
+        ) {
+            AsyncImage(r.art, r.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
+            Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text(r.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cleanArtist(r.subtitle), color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1)
+                }
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.PlayArrow, "Play", tint = Charcoal)
+                }
+            }
+        }
+    }
+}
+
+/** Poster row with oversized rank numbers. */
+@Composable
+fun NumberedPicks(vm: AppVm) {
+    val items = Feed.items
+    if (items.size < 3) return
+    Column(Modifier.padding(top = 28.dp)) {
+        SectionHeader("Top Picks For You")
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            itemsIndexed(items.take(8), key = { _, r -> r.key }) { i, r ->
+                Box(Modifier.width(168.dp).height(150.dp).popClickable { vm.playPick(items, r) }) {
+                    Artwork(r.asSong(), Modifier.align(Alignment.TopEnd).size(132.dp), 18.dp, 384)
+                    Text(
+                        "${i + 1}",
+                        Modifier.align(Alignment.BottomStart),
+                        fontSize = 96.sp,
+                        lineHeight = 96.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Accent,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Covers as vinyl records. */
+@Composable
+fun VinylRow(vm: AppVm) {
+    val items = Feed.items
+    val picks = items.drop(8).ifEmpty { items.reversed() }.take(10)
+    if (picks.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.padding(top = 28.dp)) {
+        SectionHeader("Spin Something New")
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            itemsIndexed(picks, key = { _, r -> r.key }) { _, r ->
+                Column(Modifier.width(128.dp).popClickable { vm.playPick(items, r) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(128.dp).clip(CircleShape).background(Color(0xFF141418))
+                            .border(10.dp, Color(0xFF1F1F26), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Artwork(r.asSong(), Modifier.size(84.dp), 42.dp, 256)
+                        Box(Modifier.size(14.dp).clip(CircleShape).background(colors.background))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(r.title, style = AmType.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cleanArtist(r.subtitle), style = AmType.cardSub, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
