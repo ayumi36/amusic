@@ -246,7 +246,7 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
 
 /** Little equalizer beside the playing song: the bars bounce while playing and rest when paused. */
 @Composable
-fun EqBars(playing: Boolean, modifier: Modifier = Modifier, color: Color = Accent) {
+fun EqBars(playing: Boolean, modifier: Modifier = Modifier, color: Color = Accent, side: androidx.compose.ui.unit.Dp = 13.dp) {
     val levels = if (playing) {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
         listOf(420, 310, 520).map { ms ->
@@ -260,7 +260,7 @@ fun EqBars(playing: Boolean, modifier: Modifier = Modifier, color: Color = Accen
             )
         }
     } else null
-    androidx.compose.foundation.Canvas(modifier.size(14.dp, 13.dp)) {
+    androidx.compose.foundation.Canvas(modifier.size(side)) {
         val w = size.width / 5f // 3 bars with 2 gaps of the same width
         for (i in 0 until 3) {
             val h = size.height * (levels?.get(i)?.value ?: listOf(0.7f, 1f, 0.5f)[i])
@@ -293,17 +293,12 @@ fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult
         Artwork(song, Modifier.size(52.dp), 12.dp, 160)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (active) EqBars(vm?.isPlaying == true, Modifier.padding(end = 8.dp))
-                Text(
-                    song.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            NowTitle(
+                song.title,
+                style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                active = active,
+            )
             Text(
                 if (number != null) fmt(song.durationMs) else song.artist,
                 maxLines = 1,
