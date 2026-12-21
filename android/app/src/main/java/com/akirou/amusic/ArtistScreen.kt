@@ -105,7 +105,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
         // hero: picture, fade into the page colour, name on top of the fade
         item {
-            Box(Modifier.fillMaxWidth().height(380.dp)) {
+            Box(Modifier.fillMaxWidth().height(340.dp)) {
                 when {
                     image.isNotBlank() -> AsyncImage(
                         model = image,
@@ -133,59 +133,50 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp)) {
-                    Text(name, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle, fontSize = 14.sp, color = colors.onSurfaceVariant)
+                    Text(name, fontSize = 46.sp, lineHeight = 50.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, fontSize = 13.sp, color = colors.onSurfaceVariant)
                 }
             }
         }
-        // actions: Play (accent) + Follow at the left, the rest at the right
+        // actions: Follow and the quiet ones at the left, one big Play at the right
         item {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(60.dp)
-                        .clip(CircleShape)
-                        .background(Accent)
-                        .popClickable(enabled = total > 0) { playAll(false) },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Charcoal, modifier = Modifier.size(36.dp)) }
-                Spacer(Modifier.width(10.dp))
                 val pill = RoundedCornerShape(50)
                 Box(
                     Modifier
-                        .height(40.dp)
+                        .height(38.dp)
                         .clip(pill)
-                        .then(
-                            if (followed) Modifier.border(1.5.dp, colors.onBackground, pill)
-                            else Modifier.background(colors.onBackground)
-                        )
+                        .background(colors.onBackground.copy(alpha = if (followed) 0.06f else 0.14f))
                         .clickable { Cloud.toggleFollow(info ?: ArtistInfo(name)) }
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        if (followed) "Following" else "Follow",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (followed) colors.onBackground else colors.background,
-                    )
+                    Text(if (followed) "Following" else "Follow", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Spacer(Modifier.weight(1f))
-                RoundAction(Icons.Rounded.Shuffle, "Shuffle") { playAll(true) }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(6.dp))
                 RoundAction(if (allLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Like all") {
                     // like every song on the phone, or un-like them all when they are all liked already
                     deviceSongs.filter { (it.id in vm.favs) == allLiked }.forEach { vm.toggleFav(it.id) }
                 }
-                Spacer(Modifier.width(10.dp))
                 RoundAction(Icons.Rounded.Share, "Share") {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, "$name - $total songs on Amusic")
                     ctx.startActivity(Intent.createChooser(send, "Share artist"))
                 }
+                Spacer(Modifier.weight(1f))
+                RoundAction(Icons.Rounded.Shuffle, "Shuffle") { playAll(true) }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(58.dp)
+                        .clip(CircleShape)
+                        .background(Accent)
+                        .popClickable(enabled = total > 0) { playAll(false) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Charcoal, modifier = Modifier.size(34.dp)) }
             }
         }
         if (loading) {
@@ -205,29 +196,36 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
             }
         }
         // on this phone
+        if (deviceSongs.isNotEmpty()) {
+            item { ListHeading("On this phone") }
+        }
         itemsIndexed(deviceSongs, key = { _, s -> "d${s.id}" }) { i, s ->
             SongRow(s, active = vm.current?.id == s.id, vm = vm) { vm.play(deviceSongs, i) }
         }
-        // the rest of their songs, from YouTube Music
+        // the rest of their songs, from YouTube Music: the top 5 ranked, then everything else
         if (onlineSongs.isNotEmpty()) {
-            if (deviceSongs.isNotEmpty()) {
-                item {
-                    Text(
-                        "More from ${name}",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
-                    )
-                }
-            }
+            item { ListHeading("Popular") }
             itemsIndexed(onlineSongs, key = { _, r -> "o${r.key}" }) { i, r ->
-                SongRow(r.toDisplaySong(name), active = vm.current?.vid == r.key, vm = vm, online = r) {
-                    status = ""
-                    vm.playOnlineQueue(onlineSongs, i) { status = it }
+                Column {
+                    if (i == 5) ListHeading("More songs")
+                    SongRow(r.toDisplaySong(name), active = vm.current?.vid == r.key, vm = vm, online = r, number = if (i < 5) i + 1 else null) {
+                        status = ""
+                        vm.playOnlineQueue(onlineSongs, i) { status = it }
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ListHeading(text: String) {
+    Text(
+        text,
+        fontSize = 19.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+    )
 }
 
 @Composable
@@ -236,7 +234,6 @@ private fun RoundAction(icon: ImageVector, label: String, onClick: () -> Unit) {
         Modifier
             .size(42.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
             .popClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
