@@ -179,7 +179,7 @@ fun MoreFromArtist(vm: AppVm, song: Song) {
                     Column(Modifier.width(120.dp).clickable { vm.playOnlineQueue(list, i) }) {
                         Artwork(r.toDisplaySong(name), Modifier.size(120.dp), 16.dp, 384)
                         Spacer(Modifier.height(6.dp))
-                        Text(r.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        NowTitle(r.title, artist = r.subtitle, color = Color.White, style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
                     }
                 }
             }
