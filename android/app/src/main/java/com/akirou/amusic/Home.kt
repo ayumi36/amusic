@@ -169,7 +169,21 @@ fun HomeScreen(
         }
     }
 
+    val wash = MaterialTheme.colorScheme.primary
     Box(Modifier.fillMaxSize()) {
+    // colour fade from the top: fades away as the header scrolls off (state is read only while drawing)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(420.dp)
+            .graphicsLayer {
+                val header = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 1
+                alpha = if (listState.firstVisibleItemIndex == 0) {
+                    (1f - listState.firstVisibleItemScrollOffset.toFloat() / header.coerceAtLeast(1)).coerceIn(0f, 1f)
+                } else 0f
+            }
+            .background(Brush.verticalGradient(listOf(wash.copy(alpha = 0.34f), wash.copy(alpha = 0.10f), Color.Transparent))),
+    )
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         // 0 header: profile, bell, greeting and name on the plain page background
         item { HomeHeader(greeting, displayName, goProfile) }
@@ -315,8 +329,7 @@ fun HomeScreen(
 private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val wash = Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.18f), Color.Transparent))
-    Column(Modifier.fillMaxWidth().background(wash).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().staggerIn(0), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(46.dp).glass(CircleShape).clip(CircleShape).plainClickable(onClick = goProfile),
@@ -535,7 +548,11 @@ private fun QuickAccess(
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // one segmented bar instead of three separate buttons
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+        ) {
             ShortcutPill("For You", Icons.Rounded.QueueMusic, Modifier.weight(1f), goForYou)
             ShortcutPill("Artists", Icons.Rounded.Person, Modifier.weight(1f), goArtists)
             ShortcutPill("On device", Icons.Rounded.PhoneAndroid, Modifier.weight(1f), goDevice)
@@ -557,7 +574,7 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
     val create = icon == Icons.Rounded.Add
     // three looks: Liked is solid colour, playlists are flat with an inset cover, "New" is a dashed outline
     val surface = when {
-        liked -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF7B5CD6), Color(0xFF3E2A7A))))
+        liked -> Modifier.background(Brush.linearGradient(listOf(Color(0xFFFFC542), Color(0xFFE8820C))))
         create -> Modifier.drawBehind {
             drawRoundRect(
                 color = colors.onSurface.copy(alpha = 0.28f),
@@ -567,7 +584,7 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
         }
         else -> Modifier.background(colors.onSurface.copy(alpha = 0.10f))
     }
-    val content = if (liked) Color.White else colors.onSurface
+    val content = if (liked) Color(0xFF1C1204) else colors.onSurface
     Row(
         modifier.height(60.dp).clip(shape).then(surface).rippleClickable(onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -583,15 +600,17 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
     }
 }
 
-/** No box: a round icon button with its name under it. */
+/** One cell of the shortcut bar: small accent icon beside its name. */
 @Composable
 private fun ShortcutPill(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier.clip(RoundedCornerShape(16.dp)).rippleClickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(52.dp).background(colors.primary.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = colors.primary, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(label, maxLines = 1, style = AmType.cardSub, color = colors.onSurface)
+    Row(
+        modifier.height(48.dp).rippleClickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, maxLines = 1, style = AmType.cardTitle, color = colors.onSurface)
     }
 }
