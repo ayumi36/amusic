@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.animation.core.animateFloat
 import kotlinx.coroutines.withContext
 
 // ---------- Theme: AMOLED black + graphite, periwinkle (8B7CFF, from the logo) only as an accent ----------
@@ -263,9 +264,42 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
     }
 }
 
-/** Song row. Pass [vm] to get the heart and 3-dots; [online] is set for YouTube Music results. */
+/** Little equalizer beside the playing song: the bars bounce while playing and rest when paused. */
 @Composable
-fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult? = null, onClick: () -> Unit) {
+fun EqBars(playing: Boolean, modifier: Modifier = Modifier) {
+    val levels = if (playing) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
+        listOf(420, 310, 520, 370).map { ms ->
+            t.animateFloat(
+                0.2f, 1f,
+                androidx.compose.animation.core.infiniteRepeatable(
+                    androidx.compose.animation.core.tween(ms),
+                    androidx.compose.animation.core.RepeatMode.Reverse,
+                ),
+                label = "eqBar",
+            )
+        }
+    } else null
+    androidx.compose.foundation.Canvas(modifier.size(16.dp, 14.dp)) {
+        val w = size.width / 7f // 4 bars with 3 gaps of the same width
+        for (i in 0 until 4) {
+            val h = size.height * (levels?.get(i)?.value ?: 0.25f)
+            drawRoundRect(
+                Accent,
+                topLeft = androidx.compose.ui.geometry.Offset(i * 2 * w, size.height - h),
+                size = androidx.compose.ui.geometry.Size(w, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2),
+            )
+        }
+    }
+}
+
+/**
+ * Song row. Pass [vm] to get the heart and 3-dots; [online] is set for YouTube Music results.
+ * With a [number] the row is the quiet ranked style: number, cover, title, length and only the 3-dots.
+ */
+@Composable
+fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult? = null, number: Int? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -273,19 +307,25 @@ fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult
             .padding(start = 16.dp, end = if (vm != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (number != null) {
+            Text("$number", Modifier.width(28.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Artwork(song, Modifier.size(52.dp), 12.dp, 160)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (active) EqBars(vm?.isPlaying == true, Modifier.padding(end = 8.dp))
+                Text(
+                    song.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
             Text(
-                song.title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                song.artist,
+                if (number != null) fmt(song.durationMs) else song.artist,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = 13.sp,
@@ -293,10 +333,10 @@ fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult
             )
         }
         Spacer(Modifier.width(8.dp))
-        Text(fmt(song.durationMs), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (number == null) Text(fmt(song.durationMs), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (vm != null) {
-            if (online != null) OnlineSongActions(vm, online, onPlay = onClick)
-            else LocalSongActions(vm, song, onPlay = onClick)
+            if (online != null) OnlineSongActions(vm, online, onPlay = onClick, heart = number == null)
+            else LocalSongActions(vm, song, onPlay = onClick, heart = number == null)
         }
     }
 }
