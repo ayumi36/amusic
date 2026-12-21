@@ -175,21 +175,7 @@ fun HomeScreen(
         }
     }
 
-    val page = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize()) {
-    // colour fade from the top: fades away as the header scrolls off (state is read only while drawing)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(340.dp)
-            .graphicsLayer {
-                val header = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 1
-                alpha = if (listState.firstVisibleItemIndex == 0) {
-                    (1f - listState.firstVisibleItemScrollOffset.toFloat() / header.coerceAtLeast(1)).coerceIn(0f, 1f)
-                } else 0f
-            }
-            .aurora(page),
-    )
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         // 0 header: profile, bell, greeting and name on the plain page background
         item { HomeHeader(greeting, displayName, goProfile, goSearch) }
@@ -329,6 +315,7 @@ fun HomeScreen(
             }
         }
     }
+    HomeStatusScrim(listState, Modifier.align(Alignment.TopStart))
     }
 }
 
