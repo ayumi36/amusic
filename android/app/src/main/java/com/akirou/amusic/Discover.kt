@@ -76,45 +76,51 @@ private fun AppVm.playPick(list: List<PluginResult>, r: PluginResult) {
 
 // ---------------------------------------------------------------- swipe feed
 
-/** Big card on Home that opens the swipe feed. */
+/** Three tall preview tiles on Home; tapping one opens the swipe feed on that song. */
 @Composable
 fun DiscoverCard(vm: AppVm) {
     val ctx = LocalContext.current
-    var open by remember { mutableStateOf(false) }
+    var start by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) { Feed.refresh(ctx) }
     val items = Feed.items
     if (items.isEmpty()) return
-    Row(
-        Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp)
-            .fillMaxWidth()
-            .height(116.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF5B2BD6), Color(0xFF1F6FE5))))
-            .popClickable { open = true }
-            .padding(start = 18.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Swipe & Discover", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("30 sec of songs picked for you", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-        }
-        // three covers fanned like cards
-        Box(Modifier.width(112.dp).height(84.dp), contentAlignment = Alignment.Center) {
-            items.take(3).reversed().forEachIndexed { i, r ->
-                Artwork(r.asSong(), Modifier.offset(x = (i * 18 - 18).dp).rotate(i * 10f - 10f).size(68.dp), 12.dp, 256)
+    Column(Modifier.padding(top = 28.dp)) {
+        SectionHeader("Swipe & Discover") { start = 0 }
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in 0 until 3) {
+                val r = items.getOrNull(i)
+                if (r == null) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    Box(
+                        Modifier.weight(1f).aspectRatio(0.62f).clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF1A1928)).softClickable { start = i },
+                    ) {
+                        AsyncImage(r.art, r.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.9f))))
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.5f)),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+                            Text(r.title, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(cleanArtist(r.subtitle), color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
             }
         }
     }
-    if (open) SwipeFeed(vm, items) { open = false }
+    start?.let { page -> SwipeFeed(vm, items, page) { start = null } }
 }
 
 /** Full-screen vertical pager: each page plays a short preview of one song. */
 @Composable
-private fun SwipeFeed(vm: AppVm, items: List<PluginResult>, onClose: () -> Unit) {
+private fun SwipeFeed(vm: AppVm, items: List<PluginResult>, startPage: Int, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val ctx = LocalContext.current
-        val pager = rememberPagerState(pageCount = { items.size })
+        val pager = rememberPagerState(initialPage = startPage, pageCount = { items.size })
         val cache = remember { HashMap<String, Song>() }
         var progress by remember { mutableStateOf(0f) }
         var note by remember { mutableStateOf("") }
@@ -261,7 +267,7 @@ fun SongOfTheDay(vm: AppVm) {
         SectionHeader("Song of the Day")
         Box(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(200.dp)
-                .clip(RoundedCornerShape(26.dp)).popClickable { vm.playPick(items, r) },
+                .clip(RoundedCornerShape(26.dp)).softClickable { vm.playPick(items, r) },
         ) {
             AsyncImage(r.art, r.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
@@ -288,7 +294,7 @@ fun NumberedPicks(vm: AppVm) {
         SectionHeader("Top Picks For You")
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(items.take(8), key = { _, r -> r.key }) { i, r ->
-                Box(Modifier.width(168.dp).height(150.dp).popClickable { vm.playPick(items, r) }) {
+                Box(Modifier.width(168.dp).height(150.dp).softClickable { vm.playPick(items, r) }) {
                     Artwork(r.asSong(), Modifier.align(Alignment.TopEnd).size(132.dp), 18.dp, 384)
                     Text(
                         "${i + 1}",
@@ -315,7 +321,7 @@ fun VinylRow(vm: AppVm) {
         SectionHeader("Spin Something New")
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(picks, key = { _, r -> r.key }) { _, r ->
-                Column(Modifier.width(128.dp).popClickable { vm.playPick(items, r) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(128.dp).softClickable { vm.playPick(items, r) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         Modifier.size(128.dp).clip(CircleShape).background(Color(0xFF141418))
                             .border(10.dp, Color(0xFF1F1F26), CircleShape),
