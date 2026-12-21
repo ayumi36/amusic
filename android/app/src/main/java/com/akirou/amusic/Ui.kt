@@ -347,7 +347,16 @@ fun MiniPlayer(vm: AppVm) {
     val loading = vm.isLoading
     if (s == null && !loading) return
     val ctx = LocalContext.current
-    LaunchedEffect(s?.id) { if (s != null) coverHue(ctx, s) } // warm the player background colour
+    // the bar takes the colour of the song's cover
+    val dark = isDarkUi()
+    val hue by androidx.compose.runtime.produceState(floatArrayOf(0f, 0f), s?.id) { if (s != null) value = coverHue(ctx, s) }
+    val tone by androidx.compose.animation.animateColorAsState(
+        if (dark) Color.hsv(hue[0].coerceIn(0f, 360f), hue[1].coerceIn(0f, 0.65f), 0.28f)
+        else Color.hsv(hue[0].coerceIn(0f, 360f), (hue[1] * 0.22f).coerceIn(0f, 1f), 0.98f),
+        androidx.compose.animation.core.tween(600),
+        label = "miniTone",
+    )
+    val bar = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
     // Outer R = Inner R + padding: 24dp pill, 8dp padding, so the cover is 16dp and the corners are concentric
     val outerR = 24.dp
     val pad = 8.dp
@@ -359,6 +368,7 @@ fun MiniPlayer(vm: AppVm) {
             .padding(horizontal = 20.dp, vertical = 5.dp)
             .fillMaxWidth()
             .barSurface(shape)
+            .background(tone)
             .plainClickable(enabled = s != null) { vm.showPlayer = true },
     ) {
         Row(
@@ -396,7 +406,7 @@ fun MiniPlayer(vm: AppVm) {
                             .fillMaxWidth(progress)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(50))
-                            .background(Accent),
+                            .background(bar),
                     )
                 }
             }
