@@ -75,6 +75,7 @@ fun HomeScreen(
     vm: AppVm,
     goFavs: () -> Unit,
     goLibrary: () -> Unit,
+    goPlaylist: (String) -> Unit,
     goSearch: () -> Unit,
     goProfile: () -> Unit,
     goArtist: (String) -> Unit,
