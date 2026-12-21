@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -42,11 +44,11 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
 @Composable
-private fun ArtSquare(url: String, size: Dp, shape: Shape = RoundedCornerShape(6.dp)) {
+private fun ArtSquare(url: String, size: Dp, shape: Shape = RoundedCornerShape(6.dp), px: Int = 240) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val bmp by produceState<Bitmap?>(null, url) {
-        value = if (url.isBlank()) null else Covers.fromUrl(ctx, url, 240)
+    val bmp by produceState<Bitmap?>(null, url, px) {
+        value = if (url.isBlank()) null else Covers.fromUrl(ctx, url, px)
     }
     Box(Modifier.size(size).clip(shape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
         bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -55,23 +57,23 @@ private fun ArtSquare(url: String, size: Dp, shape: Shape = RoundedCornerShape(6
 
 /** Playlist picture: 2x2 mosaic of its covers, a single cover, or a note icon when it is empty. */
 @Composable
-private fun PlaylistCover(p: Playlist, size: Dp) {
+private fun PlaylistCover(p: Playlist, size: Dp, corner: Dp = 6.dp, px: Int = 240) {
     val colors = MaterialTheme.colorScheme
     val arts = p.tracks.map { it.art }.filter { it.isNotBlank() }.distinct()
     when {
-        arts.size >= 4 -> Column(Modifier.size(size).clip(RoundedCornerShape(6.dp))) {
+        arts.size >= 4 -> Column(Modifier.size(size).clip(RoundedCornerShape(corner))) {
             Row {
-                ArtSquare(arts[0], size / 2, RectangleShape)
-                ArtSquare(arts[1], size / 2, RectangleShape)
+                ArtSquare(arts[0], size / 2, RectangleShape, px)
+                ArtSquare(arts[1], size / 2, RectangleShape, px)
             }
             Row {
-                ArtSquare(arts[2], size / 2, RectangleShape)
-                ArtSquare(arts[3], size / 2, RectangleShape)
+                ArtSquare(arts[2], size / 2, RectangleShape, px)
+                ArtSquare(arts[3], size / 2, RectangleShape, px)
             }
         }
-        arts.isNotEmpty() -> ArtSquare(arts[0], size)
+        arts.isNotEmpty() -> ArtSquare(arts[0], size, RoundedCornerShape(corner), px * 2)
         else -> Box(
-            Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(colors.surfaceVariant),
+            Modifier.size(size).clip(RoundedCornerShape(corner)).background(colors.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.QueueMusic, null, tint = colors.onSurfaceVariant) }
     }
@@ -263,6 +265,20 @@ fun LibraryScreen(
     }
 }
 
+/** Wide pill button under the playlist title. */
+@Composable
+private fun PlaylistAction(label: String, icon: ImageVector, fill: Color, content: Color, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(48.dp).clip(RoundedCornerShape(50)).background(fill).popClickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = content, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = content)
+    }
+}
+
 /** One playlist: Play / Shuffle and its songs. Rename or delete from the menu. */
 @Composable
 fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
@@ -296,53 +312,66 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PlaylistCover(p, 96.dp)
-            Column(Modifier.padding(start = 16.dp)) {
-                Text(p.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}",
-                    fontSize = 14.sp,
-                    color = colors.onSurfaceVariant,
-                )
+        // the header scrolls away with the songs, so a long list gets the whole screen
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
+            item(key = "header") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    PlaylistCover(p, 220.dp, 20.dp, 360)
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        p.name,
+                        fontSize = 26.sp,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val minutes = (p.tracks.sumOf { it.durationSec } / 60).toInt()
+                    val length = when {
+                        minutes >= 60 -> " \u2022 ${minutes / 60} hr ${minutes % 60} min"
+                        minutes > 0 -> " \u2022 $minutes min"
+                        else -> ""
+                    }
+                    Text(
+                        "${p.tracks.size} ${if (p.tracks.size == 1) "song" else "songs"}$length",
+                        fontSize = 13.sp,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PlaylistAction("Play", Icons.Rounded.PlayArrow, colors.primary, Color.White, Modifier.weight(1f)) { play(false) }
+                        PlaylistAction("Shuffle", Icons.Rounded.Shuffle, colors.surfaceVariant, colors.onSurface, Modifier.weight(1f)) { play(true) }
+                    }
+                    if (status.isNotEmpty()) Text(status, color = colors.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
+                }
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                Modifier.size(56.dp).clip(CircleShape).background(colors.primary).popClickable { play(false) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = colors.onPrimary, modifier = Modifier.size(32.dp)) }
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).background(colors.surfaceVariant).popClickable { play(true) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Shuffle, "Shuffle", tint = colors.onSurface) }
-        }
-        if (status.isNotEmpty()) Text(status, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-        if (p.tracks.isEmpty()) {
-            EmptyState(
-                EmptyArt.Playlist,
-                "No songs yet",
-                "In Search, tap \u22EE on a song and choose \"Add to playlist\".",
-            )
-        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp + LocalNavInset.current)) {
-            itemsIndexed(p.tracks, key = { _, t -> t.key }) { i, t ->
-                Box(Modifier.animateItem()) {
-                TrackRow(
-                    title = t.title,
-                    subtitle = t.subtitle,
-                    onClick = { play(false, i) },
-                    leading = { UrlArt(t.art) },
-                ) {
-                    OnlineSongActions(
-                        vm, t,
-                        onPlay = { play(false, i) },
-                        onRemove = { Playlists.removeTrack(ctx, p.id, t.key) },
+            if (p.tracks.isEmpty()) {
+                item(key = "empty") {
+                    EmptyState(
+                        EmptyArt.Playlist,
+                        "No songs yet",
+                        "In Search, tap \u22EE on a song and choose \"Add to playlist\".",
                     )
                 }
+            }
+            itemsIndexed(p.tracks, key = { _, t -> t.key }) { i, t ->
+                Box(Modifier.animateItem()) {
+                    TrackRow(
+                        title = t.title,
+                        subtitle = t.subtitle,
+                        onClick = { play(false, i) },
+                        leading = { UrlArt(t.art) },
+                    ) {
+                        OnlineSongActions(
+                            vm, t,
+                            onPlay = { play(false, i) },
+                            onRemove = { Playlists.removeTrack(ctx, p.id, t.key) },
+                        )
+                    }
                 }
             }
         }
