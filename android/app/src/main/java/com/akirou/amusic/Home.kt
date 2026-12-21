@@ -1,6 +1,7 @@
 package com.akirou.amusic
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.composed
@@ -169,23 +170,13 @@ fun HomeScreen(
         item { HomeHeader(greeting, displayName, goProfile) }
         // 1 compact shortcuts, two in a row
         item {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickChip(Icons.Rounded.Favorite, "Liked", Modifier.weight(1f).staggerIn(0)) { goFavs() }
-                    QuickChip(Icons.Rounded.QueueMusic, "For You", Modifier.weight(1f).staggerIn(1)) {
-                        scope.launch { listState.animateScrollToItem(IDX_MIXES) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickChip(Icons.Rounded.Person, "Artists", Modifier.weight(1f).staggerIn(2)) {
-                        scope.launch { listState.animateScrollToItem(IDX_ARTISTS) }
-                    }
-                    QuickChip(Icons.Rounded.PhoneAndroid, "Device", Modifier.weight(1f).staggerIn(3)) { goLibrary() }
-                }
-            }
+            QuickAccess(
+                goFavs = { goFavs() },
+                goPlaylist = { goPlaylist(it) },
+                goForYou = { scope.launch { listState.animateScrollToItem(IDX_MIXES) } },
+                goArtists = { scope.launch { listState.animateScrollToItem(IDX_ARTISTS) } },
+                goDevice = { goLibrary() },
+            )
         }
         // 2 the big featured carousel
         item { NewReleasesRow(vm) }
@@ -319,7 +310,8 @@ fun HomeScreen(
 private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 20.dp)) {
+    val wash = Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.18f), Color.Transparent))
+    Column(Modifier.fillMaxWidth().background(wash).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().staggerIn(0), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(46.dp).glass(CircleShape).clip(CircleShape).plainClickable(onClick = goProfile),
@@ -520,18 +512,72 @@ internal fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
 private fun PlayBadge(modifier: Modifier = Modifier, loading: Boolean = false) =
     CoverPlayBadge(modifier, loading, adaptive = true)
 
+/** Compact hero: Liked and your playlists as small tiles, then three shortcut pills. */
 @Composable
-private fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun QuickAccess(
+    goFavs: () -> Unit,
+    goPlaylist: (String) -> Unit,
+    goForYou: () -> Unit,
+    goArtists: () -> Unit,
+    goDevice: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    var naming by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Playlists.load(ctx) }
+    val lists = Playlists.all.take(5)
+    // null = Liked, a Playlist = its tile, Unit = the "New playlist" tile
+    val tiles: List<Any?> = listOf<Any?>(null) + lists + if (lists.size < 5) listOf<Any?>(Unit) else emptyList()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEachIndexed { row, pair ->
+            Row(Modifier.staggerIn(row), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { item ->
+                    val m = Modifier.weight(1f)
+                    when (item) {
+                        null -> ShortcutTile("Liked Songs", Icons.Rounded.Favorite, null, m, goFavs)
+                        is Playlist -> ShortcutTile(item.name, Icons.Rounded.QueueMusic, item.tracks.firstOrNull(), m) { goPlaylist(item.id) }
+                        else -> ShortcutTile("New playlist", Icons.Rounded.Add, null, m) { naming = true }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShortcutPill("For You", Modifier.weight(1f), goForYou)
+            ShortcutPill("Artists", Modifier.weight(1f), goArtists)
+            ShortcutPill("On device", Modifier.weight(1f), goDevice)
+        }
+    }
+    if (naming) {
+        NamePlaylistDialog("New playlist", "", { naming = false }) {
+            naming = false
+            goPlaylist(Playlists.create(ctx, it).id)
+        }
+    }
+}
+
+@Composable
+private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier
-            .glass(RoundedCornerShape(26.dp))
-            .rippleClickable(onClick = onClick)
-            .padding(vertical = 26.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier.height(56.dp).glass(shape).clip(shape).rippleClickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = colors.onSurface.copy(alpha = 0.9f), modifier = Modifier.size(34.dp))
-        Spacer(Modifier.height(10.dp))
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+        if (cover != null) {
+            Artwork(onlineSong(cover.key, cover.title, cover.subtitle, "", art = cover.art), Modifier.size(56.dp), 0.dp, 160)
+        } else {
+            Box(Modifier.size(56.dp).background(colors.primary.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = colors.onSurface, modifier = Modifier.size(24.dp))
+            }
+        }
+        Text(label, Modifier.padding(horizontal = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = AmType.cardTitle, color = colors.onSurface)
+    }
+}
+
+@Composable
+private fun ShortcutPill(label: String, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(modifier.height(36.dp).glass(shape).clip(shape).rippleClickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, maxLines = 1, style = AmType.cardTitle, color = MaterialTheme.colorScheme.onSurface)
     }
 }
