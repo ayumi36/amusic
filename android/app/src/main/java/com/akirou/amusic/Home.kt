@@ -329,7 +329,6 @@ fun HomeScreen(
             }
         }
     }
-    HomeStatusScrim(listState, Modifier.align(Alignment.TopStart))
     }
 }
 
@@ -373,14 +372,14 @@ private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit, go
         }
         Spacer(Modifier.height(16.dp))
         Row(
-            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50))
-                .background(colors.onSurface.copy(alpha = 0.08f))
-                .rippleClickable(onClick = goSearch).padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
+                .background(colors.surfaceVariant)
+                .rippleClickable(onClick = goSearch).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Search, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Search, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text("Search songs, artists…", style = AmType.listSub, color = colors.onSurfaceVariant, maxLines = 1)
+            Text("Search songs, artists…", fontSize = 15.sp, color = colors.onSurfaceVariant, maxLines = 1)
         }
     }
 }
