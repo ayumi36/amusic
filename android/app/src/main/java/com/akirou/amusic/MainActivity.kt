@@ -14,7 +14,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
@@ -35,33 +34,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         reportCrashes()
-        ThemePref.load(applicationContext)
         AccountPref.load(applicationContext)
         Cloud.init(applicationContext)
         OnboardingPref.load(applicationContext)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            val dark = when (ThemePref.mode) {
-                "dark" -> true
-                "system" -> isSystemInDarkTheme()
-                else -> false
-            }
-            AmusicTheme(dark) {
+            AmusicTheme {
                 val vm: AppVm = viewModel()
                 var showSplash by rememberSaveable { mutableStateOf(true) }
-                val playerOpen = vm.showPlayer || showSplash || OnboardingPref.active
-                // Light status bar icons on dark backgrounds (player / dark theme), dark icons otherwise.
-                LaunchedEffect(playerOpen, dark) {
-                    val style = if (playerOpen || dark) {
-                        SystemBarStyle.dark(Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                    }
-                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-                }
                 Box {
                     AppRoot(vm)
                     if (showSplash) SplashScreen { showSplash = false }
