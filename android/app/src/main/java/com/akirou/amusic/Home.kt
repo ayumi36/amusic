@@ -103,7 +103,11 @@ fun HomeScreen(
         trendingLoaded = true
     }
     // after login / logout: sync the followed artists with Firestore
-    LaunchedEffect(AccountPref.name) { Cloud.pull() }
+    LaunchedEffect(AccountPref.name) {
+        Cloud.pull()
+        Playlists.sync(ctx)
+        vm.syncFavs()
+    }
 
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
 
