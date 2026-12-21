@@ -43,6 +43,7 @@ internal fun NowTitle(
     maxLines: Int = 1,
     bars: Boolean = true,
     active: Boolean = NowPlayingState.matches(vid, title, artist),
+    accent: Boolean = false,
 ) {
     val fontSize = if (style.fontSize.isSpecified) style.fontSize else 14.sp
     val side = with(LocalDensity.current) { (fontSize * 0.75f).toDp() }
@@ -54,7 +55,7 @@ internal fun NowTitle(
             title,
             modifier = Modifier.alignByBaseline(),
             style = style,
-            color = color,
+            color = if (accent && active) Accent else color,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
