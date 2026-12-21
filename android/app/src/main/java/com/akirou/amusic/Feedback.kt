@@ -143,6 +143,10 @@ fun Modifier.dimClickable(enabled: Boolean = true, onClick: () -> Unit): Modifie
 /** Round icon / play buttons. */
 fun Modifier.popClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(PressPop, enabled, onClick)
 
+/** Big cards and covers: only a barely visible shrink. */
+private val PressSoft: Indication = PressIndication(Kind.Scale, 0.985f, false)
+fun Modifier.softClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(PressSoft, enabled, onClick)
+
 /** Tappable with no press effect at all (the profile picture on Home). */
 fun Modifier.plainClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickableWith(null, enabled, onClick)
 
