@@ -1,6 +1,8 @@
 package com.akirou.amusic
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
@@ -97,7 +99,8 @@ fun GlassBottomNav(
             Modifier
                 .weight(1f)
                 .height(barH)
-                .barSurface(RoundedCornerShape(barH / 2)),
+                .barSurface(RoundedCornerShape(barH / 2))
+                .background(if (dark) Charcoal else Color.White),
         ) {
             val itemW = (maxWidth - pad * 2) / items.size
             val idx = items.indexOfFirst { it.first == selected }
@@ -128,11 +131,16 @@ fun GlassBottomNav(
                         tween(200),
                         label = "navTint",
                     )
-                    val iconScale by animateFloatAsState(
-                        if (on) 1.12f else 1f,
-                        spring(dampingRatio = 0.55f, stiffness = 500f),
-                        label = "navIconScale",
-                    )
+                    // each tab plays its own little move when it gets selected
+                    val anim = remember { Animatable(1f) }
+                    LaunchedEffect(on) {
+                        if (on) {
+                            anim.snapTo(0f)
+                            anim.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 300f))
+                        } else {
+                            anim.snapTo(1f)
+                        }
+                    }
                     Column(
                         Modifier
                             .weight(1f)
@@ -146,7 +154,23 @@ fun GlassBottomNav(
                             icon,
                             contentDescription = label,
                             tint = c,
-                            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                            modifier = Modifier.size(22.dp).graphicsLayer {
+                                val left = 1f - anim.value // 1 at the start of the move, 0 at rest
+                                var s = if (on) 1.12f else 1f
+                                when (tab) {
+                                    0 -> { // Home hops up
+                                        translationY = left * 9.dp.toPx()
+                                        s -= left * 0.3f
+                                    }
+                                    1 -> rotationZ = -90f * left // Search swings round
+                                    else -> { // Library tips like a record sleeve
+                                        rotationZ = 30f * left
+                                        s -= left * 0.25f
+                                    }
+                                }
+                                scaleX = s
+                                scaleY = s
+                            },
                         )
                         Spacer(Modifier.height(1.dp))
                         Text(
