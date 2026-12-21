@@ -21,6 +21,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import coil.compose.AsyncImage
@@ -255,6 +256,9 @@ private fun SuggestionRow(text: String, icon: ImageVector, onClick: () -> Unit, 
     }
 }
 
+/** Set by the Home search pill: the Search tab then opens with its field focused and the keyboard up. */
+internal var searchFocusPending = false
+
 /** Slim search pill (the stock TextField is always 56dp tall). */
 @Composable
 internal fun CompactSearchField(
@@ -262,6 +266,7 @@ internal fun CompactSearchField(
     onChange: (String) -> Unit,
     placeholder: String = "Search songs or paste a Spotify link",
     startPadding: Dp = 16.dp,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     onFocusChange: (Boolean) -> Unit = {},
     onSearch: () -> Unit = {},
 ) {
@@ -284,7 +289,9 @@ internal fun CompactSearchField(
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
+                modifier = Modifier.fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .onFocusChanged { onFocusChange(it.isFocused) },
             )
         }
         if (value.isNotEmpty()) {
@@ -411,9 +418,20 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
         wobble.snapTo(0.94f)
         wobble.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
     }
-    val popularTop = remember(popularArtists) {
-        popularArtists.take(5).map { cleanArtist(it.name) }
+    // Popular searches are fixed when the screen opens (saved list, instantly), so they never swap under the finger
+    val popularTop = remember {
+        ArtistRepo.cachedTrending(context).take(5).map { cleanArtist(it.name) }
             .ifEmpty { listOf("Arijit Singh", "Pritam", "Diljit Dosanjh", "The Weeknd", "Taylor Swift") }
+    }
+    val fieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        if (searchFocusPending) {
+            searchFocusPending = false
+            delay(120) // let the tab settle first
+            runCatching { fieldFocus.requestFocus() }
+            keyboard?.show()
+        }
     }
     BackHandler(enabled = fullscreen) { focus.clearFocus(); SearchState.query = "" }
 
@@ -550,6 +568,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                     { SearchState.query = it },
                     onFocusChange = { focused = it },
                     startPadding = fieldStart,
+                    focusRequester = fieldFocus,
                 ) { focus.clearFocus() }
             }
         }
