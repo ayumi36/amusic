@@ -273,7 +273,7 @@ fun SongOfTheDay(vm: AppVm) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
             Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Text(r.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    NowTitle(r.title, artist = r.subtitle, color = Color.White, style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold))
                     Text(cleanArtist(r.subtitle), color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -335,7 +335,7 @@ fun VinylRow(vm: AppVm) {
                         Box(Modifier.size(14.dp).clip(CircleShape).background(colors.background))
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(r.title, style = AmType.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    NowTitle(r.title, artist = r.subtitle, style = AmType.cardTitle)
                     Text(cleanArtist(r.subtitle), style = AmType.cardSub, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
