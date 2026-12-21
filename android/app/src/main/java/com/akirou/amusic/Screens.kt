@@ -458,7 +458,7 @@ private fun LegacyHome(vm: AppVm, goFavs: () -> Unit, goSongs: () -> Unit) {
                             }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        NowTitle(s.title, vid = s.vid, artist = s.artist, style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
                         Text(
                             s.artist,
                             maxLines = 1,
@@ -692,7 +692,7 @@ internal fun QueueList(vm: AppVm) {
                 Artwork(s, Modifier.size(44.dp), 10.dp, 160)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(s.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    NowTitle(s.title, vid = s.vid, artist = s.artist, color = Color.White, style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
                     Text(s.artist, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                 }
                 Text(fmt(s.durationMs), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
