@@ -356,6 +356,13 @@ fun MiniPlayer(vm: AppVm) {
         androidx.compose.animation.core.tween(600),
         label = "miniTone",
     )
+    // a second, deeper shade with a shifted hue, so the bar is a gradient and not one flat colour
+    val toneEnd by androidx.compose.animation.animateColorAsState(
+        if (dark) Color.hsv((hue[0] + 40f) % 360f, hue[1].coerceIn(0f, 0.7f), 0.15f)
+        else Color.hsv((hue[0] + 40f) % 360f, (hue[1] * 0.35f).coerceIn(0f, 1f), 0.92f),
+        androidx.compose.animation.core.tween(600),
+        label = "miniToneEnd",
+    )
     val bar = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
     // Outer R = Inner R + padding: 24dp pill, 8dp padding, so the cover is 16dp and the corners are concentric
     val outerR = 24.dp
@@ -368,8 +375,7 @@ fun MiniPlayer(vm: AppVm) {
             .padding(horizontal = 20.dp, vertical = 5.dp)
             .fillMaxWidth()
             .barSurface(shape)
-            .background(tone)
-            .plainClickable(enabled = s != null) { vm.showPlayer = true },
+            .background(Brush.horizontalGradient(listOf(tone, toneEnd)))            .plainClickable(enabled = s != null) { vm.showPlayer = true },
     ) {
         Row(
             Modifier.padding(pad),
