@@ -181,6 +181,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                             vm,
                             goFavs = { showFavs = true },
                             goLibrary = { showDevice = true },
+                            goPlaylist = { playlistId = it },
                             goSearch = { tab = 1 },
                             goProfile = { showMenu = true },
                             goArtist = { artistName = it },
