@@ -23,7 +23,15 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Prepare signing key
-        run: openssl pkcs12 -export -inkey android/signing/key.pem -in android/signing/cert.pem -name androiddebugkey -passout pass:android -out android/app/debug.keystore
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          KEY=android/signing/key.pem
+          if [ -n "$SIGNING_KEY" ]; then
+            KEY="$RUNNER_TEMP/key.pem"
+            printf '%s\n' "$SIGNING_KEY" > "$KEY"
+          fi
+          openssl pkcs12 -export -inkey "$KEY" -in android/signing/cert.pem -name androiddebugkey -passout pass:android -out android/app/debug.keystore
       - name: Build APK
         working-directory: android
         run: gradle --no-daemon assembleRelease
