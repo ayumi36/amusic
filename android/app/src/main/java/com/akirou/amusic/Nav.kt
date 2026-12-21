@@ -165,7 +165,6 @@ fun GlassBottomNav(
                 .size(barH)
                 .clip(CircleShape)
                 .background(if (dark) Color.White else Charcoal)
-                .border(0.5.dp, if (dark) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f), CircleShape)
                 .popClickable(onClick = onCreate),
             contentAlignment = Alignment.Center,
         ) {
