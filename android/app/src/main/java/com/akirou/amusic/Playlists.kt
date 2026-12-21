@@ -77,6 +77,24 @@ object Playlists {
     }
 
     private fun update(ctx: Context, list: List<Playlist>) {
+        val before = all.associateBy { it.id }
+        save(ctx, list)
+        val ids = list.map { it.id }.toSet()
+        before.keys.filter { it !in ids }.forEach { LibrarySync.removePlaylist(it) }
+        list.filter { before[it.id] != it }.forEach { LibrarySync.putPlaylist(it) }
+    }
+
+    /** After login: bring the account's playlists here and upload the ones only this phone has. */
+    suspend fun sync(ctx: Context) {
+        load(ctx)
+        val remote = LibrarySync.playlists() ?: return
+        val there = remote.map { it.id }.toSet()
+        val onlyHere = all.filter { it.id !in there }
+        onlyHere.forEach { LibrarySync.putPlaylist(it) }
+        save(ctx, (remote + onlyHere).sortedByDescending { it.created })
+    }
+
+    private fun save(ctx: Context, list: List<Playlist>) {
         all = list
         val a = JSONArray()
         list.forEach { p ->
