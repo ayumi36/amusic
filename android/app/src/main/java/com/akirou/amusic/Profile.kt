@@ -58,21 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** App theme choice: "light" (default), "dark" or "system". Saved in SharedPreferences. */
-object ThemePref {
-    var mode by mutableStateOf("light")
-        private set
-
-    fun load(ctx: Context) {
-        mode = ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE).getString("theme", "light") ?: "light"
-    }
-
-    fun set(ctx: Context, value: String) {
-        mode = value
-        ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE).edit().putString("theme", value).apply()
-    }
-}
-
 /** Signed-in account name, or null when logged out. Call [set] from the login flow once auth is wired in. */
 object AccountPref {
     /** Profile picture URL (not persisted; read from Firebase on start / after login). */
