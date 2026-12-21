@@ -97,6 +97,10 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_ENDED) queueRelated()
                     }
+
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        recover()
+                    }
                 })
                 controller = c
                 sync()
@@ -132,6 +136,8 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         repeat = c.repeatMode
         positionMs = c.currentPosition
         current = c.currentMediaItem?.toSong()
+        NowPlayingState.song = current
+        NowPlayingState.playing = c.isPlaying
         current?.let { s ->
             if (s.id != lastLyricsId) {
                 // a new song started: load its lyrics now (saved on the phone), so they are ready when the card shows
@@ -198,6 +204,8 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         if (list.isEmpty()) return
         playGen++
+        resolvingKey = null // a new choice: any lookup still running is out of date
+        retriedId = null
         c.setMediaItems(list.map { it.toItem() }, index.coerceIn(0, list.size - 1), startMs)
         c.prepare()
         c.play()
@@ -216,7 +224,12 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val key = items[i].key
             startResolving(key)
-            val first = runCatching { NewPipeResolver.resolveAudio(key, items[i].subtitle) }.getOrNull()
+            var first = runCatching { NewPipeResolver.resolveAudio(key, items[i].subtitle) }.getOrNull()
+            if (first == null && resolvingKey == key) { // one more try: lookups often fail just once
+                delay(700)
+                first = runCatching { NewPipeResolver.resolveAudio(key, items[i].subtitle) }.getOrNull()
+            }
+            if (resolvingKey != key) return@launch // another song was picked while this one was loading
             if (first == null) {
                 finishResolving(key)
                 onError("Could not play ${items[i].title}")
@@ -344,8 +357,44 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
         c.play()
     }
 
+    /** Song already retried after a playback error (so a dead one is not retried forever). */
+    private var retriedId: Long? = null
+
+    /** The stream failed (expired or refused link): get a fresh link once, then move on to the next song. */
+    private fun recover() {
+        val c = controller ?: return
+        val s = c.currentMediaItem?.toSong() ?: return
+        val index = c.currentMediaItemIndex
+        val at = c.currentPosition
+        val gen = playGen
+        val retry = s.vid.isNotEmpty() && retriedId != s.id
+        retriedId = s.id
+        viewModelScope.launch {
+            val fresh = if (retry) runCatching { NewPipeResolver.resolveAudio(s.vid, s.artist) }.getOrNull() else null
+            if (gen != playGen || c.currentMediaItemIndex != index) return@launch
+            if (fresh != null) {
+                c.replaceMediaItem(index, s.copy(uri = fresh.uri).toItem())
+                c.seekTo(index, at)
+            } else if (c.hasNextMediaItem()) {
+                android.widget.Toast.makeText(app, "Could not play ${s.title}", android.widget.Toast.LENGTH_SHORT).show()
+                c.seekToNextMediaItem()
+            } else {
+                android.widget.Toast.makeText(app, "Could not play ${s.title}", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            c.prepare()
+            c.play()
+        }
+    }
+
     fun toggle() {
         val c = controller ?: return
+        if (c.playbackState == Player.STATE_IDLE) { // stopped by an error: play must load it again
+            retriedId = null
+            c.prepare()
+            c.play()
+            return
+        }
         if (c.isPlaying) c.pause() else c.play()
     }
 
