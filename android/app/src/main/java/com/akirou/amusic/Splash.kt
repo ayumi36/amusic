@@ -1,50 +1,68 @@
 package com.akirou.amusic
 
+import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlin.random.Random
 
-private val SplashBg = Color(0xFF000000)
-private val SplashViolet = Accent
-private val SplashBlue = Color(0xFF7B86F0)
+private const val GRID = 90
+private const val SWEEP = 0.55f // share of the animation the dissolve front needs to cross the logo
 
-/**
- * Opening animation: the logo blooms open (grows with a small turn), takes one slow breath,
- * then the screen fades into the app (~2.5s).
- */
+/** One logo cell: grid position, colour, how long it flies and where to. */
+private class Particle(val x: Int, val y: Int, val color: Color, val life: Float, val dx: Float, val dy: Float)
+
+private fun particlesOf(image: ImageBitmap): List<Particle> {
+    val small = Bitmap.createScaledBitmap(image.asAndroidBitmap(), GRID, GRID, true)
+    val random = Random(7)
+    val out = ArrayList<Particle>()
+    for (y in 0 until GRID) for (x in 0 until GRID) {
+        val argb = small.getPixel(x, y)
+        if (argb ushr 24 < 40) continue
+        out += Particle(
+            x, y, Color(argb),
+            life = 0.25f + 0.20f * random.nextFloat(),
+            dx = 30f + 120f * random.nextFloat(),
+            dy = 30f - 130f * random.nextFloat(),
+        )
+    }
+    return out
+}
+
+/** Opening animation: the logo holds, dissolves into drifting particles, then the app shows (~1.9s). */
 @Composable
 fun SplashScreen(onDone: () -> Unit) {
-    val open = remember { Animatable(0f) }
-    val breath = remember { Animatable(0f) }
+    val logo = ImageBitmap.imageResource(R.drawable.amusic_icon)
+    val particles = remember(logo) { particlesOf(logo) }
+    val dissolve = remember { Animatable(0f) }
     val exit = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
-        coroutineScope {
-            launch { open.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
-        }
-        breath.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
-        breath.animateTo(0f, tween(650, easing = FastOutSlowInEasing))
-        exit.animateTo(0f, tween(300))
+        delay(450)
+        dissolve.animateTo(1f, tween(1200, easing = LinearEasing))
+        exit.animateTo(0f, tween(250))
         onDone()
     }
 
@@ -52,37 +70,42 @@ fun SplashScreen(onDone: () -> Unit) {
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = exit.value }
-            .background(SplashBg)
+            .background(Color.Black)
             // swallow touches so nothing underneath reacts while the splash is up
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            .drawBehind {
-                val r = size.width * (0.40f + 0.17f * open.value + 0.14f * breath.value)
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(
-                            SplashViolet.copy(alpha = 0.22f * open.value + 0.22f * breath.value),
-                            SplashBlue.copy(alpha = 0.10f * open.value + 0.10f * breath.value),
-                            Color.Transparent,
-                        ),
-                        center,
-                        r,
-                    ),
-                    radius = r,
-                    center = center,
-                )
-            },
-        contentAlignment = Alignment.Center,
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
-        Image(
-            painterResource(R.drawable.amusic_icon),
-            null,
-            Modifier.size(220.dp).graphicsLayer {
-                val s = 0.4f + 0.6f * open.value + 0.08f * breath.value
-                scaleX = s
-                scaleY = s
-                rotationZ = -60f * (1f - open.value)
-                alpha = open.value
-            },
-        )
+        Canvas(Modifier.fillMaxSize()) {
+            val side = 200.dp.toPx()
+            val left = (size.width - side) / 2f
+            val top = (size.height - side) / 2f
+            val cell = side / GRID
+            val p = dissolve.value
+
+            // the part the front has not reached yet stays sharp
+            clipRect(left = left + side * (p / SWEEP).coerceAtMost(1f), top = top, right = left + side, bottom = top + side) {
+                drawImage(
+                    logo,
+                    dstOffset = IntOffset(left.toInt(), top.toInt()),
+                    dstSize = IntSize(side.toInt(), side.toInt()),
+                )
+            }
+
+            particles.forEach {
+                val start = SWEEP * it.x / GRID
+                if (p <= start) return@forEach
+                val t = ((p - start) / it.life).coerceAtMost(1f)
+                if (t >= 1f) return@forEach
+                val s = cell * 1.15f * (1f - 0.7f * t)
+                drawRect(
+                    color = it.color,
+                    topLeft = Offset(
+                        left + it.x * cell + it.dx.dp.toPx() * t * t,
+                        top + it.y * cell + it.dy.dp.toPx() * t * t,
+                    ),
+                    size = Size(s, s),
+                    alpha = 1f - t,
+                )
+            }
+        }
     }
 }
