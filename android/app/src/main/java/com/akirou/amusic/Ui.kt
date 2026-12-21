@@ -375,7 +375,8 @@ fun MiniPlayer(vm: AppVm) {
             .padding(horizontal = 20.dp, vertical = 5.dp)
             .fillMaxWidth()
             .barSurface(shape)
-            .background(Brush.horizontalGradient(listOf(tone, toneEnd)))            .plainClickable(enabled = s != null) { vm.showPlayer = true },
+            .background(Brush.horizontalGradient(listOf(tone, toneEnd)))
+            .plainClickable(enabled = s != null) { vm.showPlayer = true },
     ) {
         Row(
             Modifier.padding(pad),
