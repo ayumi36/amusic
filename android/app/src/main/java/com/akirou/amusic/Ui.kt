@@ -266,10 +266,10 @@ fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 16.dp, px: 
 
 /** Little equalizer beside the playing song: the bars bounce while playing and rest when paused. */
 @Composable
-fun EqBars(playing: Boolean, modifier: Modifier = Modifier) {
+fun EqBars(playing: Boolean, modifier: Modifier = Modifier, color: Color = Accent) {
     val levels = if (playing) {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
-        listOf(420, 310, 520, 370).map { ms ->
+        listOf(420, 310, 520).map { ms ->
             t.animateFloat(
                 0.2f, 1f,
                 androidx.compose.animation.core.infiniteRepeatable(
@@ -280,12 +280,12 @@ fun EqBars(playing: Boolean, modifier: Modifier = Modifier) {
             )
         }
     } else null
-    androidx.compose.foundation.Canvas(modifier.size(16.dp, 14.dp)) {
-        val w = size.width / 7f // 4 bars with 3 gaps of the same width
-        for (i in 0 until 4) {
-            val h = size.height * (levels?.get(i)?.value ?: 0.25f)
+    androidx.compose.foundation.Canvas(modifier.size(14.dp, 13.dp)) {
+        val w = size.width / 5f // 3 bars with 2 gaps of the same width
+        for (i in 0 until 3) {
+            val h = size.height * (levels?.get(i)?.value ?: listOf(0.7f, 1f, 0.5f)[i])
             drawRoundRect(
-                Accent,
+                color,
                 topLeft = androidx.compose.ui.geometry.Offset(i * 2 * w, size.height - h),
                 size = androidx.compose.ui.geometry.Size(w, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2),
@@ -423,7 +423,7 @@ fun MiniPlayer(vm: AppVm) {
                 contentAlignment = Alignment.Center,
             ) {
                 if (loading) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp)
+                    EqBars(true, color = bar)
                 } else {
                     Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
                 }
