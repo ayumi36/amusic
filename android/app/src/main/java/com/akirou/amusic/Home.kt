@@ -192,12 +192,15 @@ fun HomeScreen(
         item { HomeHeader(greeting, displayName, goProfile, goSearch) }
         // 1 compact shortcuts, two in a row
         item {
+          Column {
             QuickAccess(
                 goFavs = { goFavs() },
                 goPlaylist = { goPlaylist(it) },
                 goForYou = { scope.launch { listState.animateScrollToItem(IDX_MIXES) } },
                 goDevice = { goLibrary() },
             )
+            DiscoverCard(vm)
+          }
         }
         // 2 the big featured carousel
         item { NewReleasesRow(vm) }
@@ -236,7 +239,10 @@ fun HomeScreen(
         // 4-6 personal rows: taste, most played, feed
         item { TasteRow(vm) }
         item { MostPlayedRow(vm) }
+        item { SongOfTheDay(vm) }
         item { FeedSection(vm, goArtist) }
+        item { NumberedPicks(vm) }
+        item { VinylRow(vm) }
         // 7 trending artists
         item {
             Column(Modifier.padding(top = 28.dp).reveal()) {
