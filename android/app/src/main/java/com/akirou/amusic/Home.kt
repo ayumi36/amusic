@@ -1,6 +1,10 @@
 package com.akirou.amusic
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
@@ -171,21 +175,20 @@ fun HomeScreen(
         }
     }
 
-    val wash = MaterialTheme.colorScheme.primary
     val page = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize()) {
     // colour fade from the top: fades away as the header scrolls off (state is read only while drawing)
     Box(
         Modifier
             .fillMaxWidth()
-            .height(420.dp)
+            .height(340.dp)
             .graphicsLayer {
                 val header = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 1
                 alpha = if (listState.firstVisibleItemIndex == 0) {
                     (1f - listState.firstVisibleItemScrollOffset.toFloat() / header.coerceAtLeast(1)).coerceIn(0f, 1f)
                 } else 0f
             }
-            .smoothWash(wash, page),
+            .aurora(page),
     )
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         // 0 header: profile, bell, greeting and name on the plain page background
@@ -564,6 +567,42 @@ private fun Modifier.smoothWash(tint: Color, page: Color): Modifier = drawWithCa
     onDrawBehind { drawRect(brush) }
 }
 
+/**
+ * Top glow: blue from the left and violet from the right (the logo's colours), melting into the page.
+ * Drawn into a dithered bitmap so it has no colour-step lines.
+ */
+private fun Modifier.aurora(page: Color): Modifier = drawWithCache {
+    val w = (size.width / 2).toInt().coerceAtLeast(2)
+    val h = (size.height / 2).toInt().coerceAtLeast(2)
+    val strength = if (page.red + page.green + page.blue < 1.5f) 0.42f else 0.22f
+    val blue = Color(0xFF1F5BFF)
+    val violet = Color(0xFF8B2FF0)
+    val random = java.util.Random(3)
+    fun ease(t: Float): Float = t.coerceIn(0f, 1f).let { 1f - it * it * (3f - 2f * it) }
+    val pixels = IntArray(w * h)
+    for (y in 0 until h) {
+        val fade = ease(y / (h - 1f))
+        for (x in 0 until w) {
+            val a = strength * fade * ease(kotlin.math.hypot(x - 0.05f * w, y.toFloat()) / (0.85f * w))
+            val b = strength * fade * ease(kotlin.math.hypot(x - 0.95f * w, y - 0.12f * h) / (0.85f * w))
+            val noise = ((a + b) * 20f).coerceAtMost(1f)
+            fun channel(base: Float, one: Float, two: Float): Int {
+                val first = base + (one - base) * a
+                val mixed = first + (two - first) * b
+                return (mixed * 255f + (random.nextFloat() - random.nextFloat()) * noise + 0.5f).toInt().coerceIn(0, 255)
+            }
+            pixels[y * w + x] = android.graphics.Color.rgb(
+                channel(page.red, blue.red, violet.red),
+                channel(page.green, blue.green, violet.green),
+                channel(page.blue, blue.blue, violet.blue),
+            )
+        }
+    }
+    val image = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+    val full = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())
+    onDrawBehind { drawImage(image, dstSize = full) }
+}
+
 /** Compact hero: Liked, For You, On device and your playlists as small tiles. */
 @Composable
 private fun QuickAccess(
@@ -612,7 +651,13 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
     // three looks: Liked is solid colour, the rest are soft flat fills, "New" is the faintest
     val surface = when {
         liked -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF2F8CFF), Color(0xFF8B45F5))))
-        create -> Modifier.background(colors.onSurface.copy(alpha = 0.05f))
+        create -> Modifier.drawBehind {
+            drawRoundRect(
+                color = colors.onSurface.copy(alpha = 0.28f),
+                style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
+                cornerRadius = CornerRadius(14.dp.toPx()),
+            )
+        }
         else -> Modifier.background(colors.onSurface.copy(alpha = 0.10f))
     }
     val content = if (liked) Color.White else colors.onSurface
@@ -624,7 +669,7 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
             Artwork(onlineSong(cover.key, cover.title, cover.subtitle, "", art = cover.art), Modifier.size(44.dp), 22.dp, 160)
         } else {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = if (liked || create) content else colors.primary, modifier = Modifier.size(24.dp))
+                Icon(icon, null, tint = content, modifier = Modifier.size(24.dp))
             }
         }
         Text(label, Modifier.padding(start = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = AmType.cardTitle, color = content)
