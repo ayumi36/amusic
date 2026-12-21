@@ -67,11 +67,11 @@ val Charcoal = Color(0xFF121214)
 
 private val AmusicColors = lightColorScheme(
     primary = Accent,
-    onPrimary = Charcoal,
+    onPrimary = Color.White,
     primaryContainer = Color(0xFFEAE6FF),
     onPrimaryContainer = Color(0xFF2A2A30),
     secondary = Accent,
-    onSecondary = Charcoal,
+    onSecondary = Color.White,
     secondaryContainer = Color(0xFFEAE6FF),
     onSecondaryContainer = Color(0xFF2A2A30),
     background = Color(0xFFF5F2FF), // soft lavender tint instead of pure white
@@ -86,11 +86,11 @@ private val AmusicColors = lightColorScheme(
 
 private val AmusicDarkColors = darkColorScheme(
     primary = Accent,
-    onPrimary = Charcoal,
+    onPrimary = Color.White,
     primaryContainer = Color(0xFF1B1B1F),
     onPrimaryContainer = Color(0xFFE8E6EC),
     secondary = Accent,
-    onSecondary = Charcoal,
+    onSecondary = Color.White,
     secondaryContainer = Color(0xFF1B1B1F),
     onSecondaryContainer = Color(0xFFE8E6EC),
     background = Color(0xFF000000),
