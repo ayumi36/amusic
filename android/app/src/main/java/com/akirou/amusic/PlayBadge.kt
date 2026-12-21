@@ -38,7 +38,7 @@ fun CoverPlayBadge(
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
-            CircularProgressIndicator(Modifier.size(size * 0.55f), color = fg, strokeWidth = 2.dp)
+            EqBars(true, color = fg)
         } else {
             Icon(Icons.Rounded.PlayArrow, null, tint = fg, modifier = Modifier.size(size * 0.62f))
         }
