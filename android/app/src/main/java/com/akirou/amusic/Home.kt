@@ -1,10 +1,13 @@
 package com.akirou.amusic
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,7 +75,6 @@ import java.util.Calendar
 // 0 header, 1 shortcuts, 2 new releases (hero), 3 recently played, 4 taste,
 // 5 most played, 6 feed, 7 trending artists, 8 favorite artists, 9 moods, 10 albums
 private const val IDX_MIXES = 4
-private const val IDX_ARTISTS = 8
 
 @Composable
 fun HomeScreen(
@@ -170,6 +172,7 @@ fun HomeScreen(
     }
 
     val wash = MaterialTheme.colorScheme.primary
+    val page = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize()) {
     // colour fade from the top: fades away as the header scrolls off (state is read only while drawing)
     Box(
@@ -182,18 +185,17 @@ fun HomeScreen(
                     (1f - listState.firstVisibleItemScrollOffset.toFloat() / header.coerceAtLeast(1)).coerceIn(0f, 1f)
                 } else 0f
             }
-            .background(Brush.verticalGradient(listOf(wash.copy(alpha = 0.34f), wash.copy(alpha = 0.10f), Color.Transparent))),
+            .smoothWash(wash, page),
     )
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         // 0 header: profile, bell, greeting and name on the plain page background
-        item { HomeHeader(greeting, displayName, goProfile) }
+        item { HomeHeader(greeting, displayName, goProfile, goSearch) }
         // 1 compact shortcuts, two in a row
         item {
             QuickAccess(
                 goFavs = { goFavs() },
                 goPlaylist = { goPlaylist(it) },
                 goForYou = { scope.launch { listState.animateScrollToItem(IDX_MIXES) } },
-                goArtists = { scope.launch { listState.animateScrollToItem(IDX_ARTISTS) } },
                 goDevice = { goLibrary() },
             )
         }
@@ -326,7 +328,7 @@ fun HomeScreen(
 
 /** Profile picture on the left, bell on the right, then the greeting. */
 @Composable
-private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
+private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit, goSearch: () -> Unit) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
@@ -359,6 +361,17 @@ private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
             ) {
                 Icon(Icons.Rounded.Notifications, "Notifications", tint = colors.onSurface, modifier = Modifier.size(22.dp))
             }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50))
+                .background(colors.onSurface.copy(alpha = 0.08f))
+                .rippleClickable(onClick = goSearch).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Search songs, artists…", style = AmType.listSub, color = colors.onSurfaceVariant, maxLines = 1)
         }
     }
 }
@@ -519,21 +532,46 @@ internal fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
 private fun PlayBadge(modifier: Modifier = Modifier, loading: Boolean = false) =
     CoverPlayBadge(modifier, loading, adaptive = true)
 
-/** Compact hero: Liked and your playlists as small tiles, then three shortcut pills. */
+/**
+ * Top fade without banding: an eased ramp drawn into a small dithered bitmap, because a plain gradient
+ * over near-black has so few colour steps that they show up as lines.
+ */
+private fun Modifier.smoothWash(tint: Color, page: Color): Modifier = drawWithCache {
+    val w = 128
+    val h = size.height.toInt().coerceAtLeast(2)
+    val random = java.util.Random(3)
+    val pixels = IntArray(w * h)
+    for (y in 0 until h) {
+        val t = y / (h - 1f)
+        val a = 0.34f * (1f - t * t * (3f - 2f * t))
+        val noise = (a * 20f).coerceAtMost(1f)
+        fun channel(from: Float, to: Float): Int =
+            ((from + (to - from) * a) * 255f + (random.nextFloat() - random.nextFloat()) * noise + 0.5f).toInt().coerceIn(0, 255)
+        for (x in 0 until w) {
+            pixels[y * w + x] = android.graphics.Color.rgb(
+                channel(page.red, tint.red), channel(page.green, tint.green), channel(page.blue, tint.blue),
+            )
+        }
+    }
+    val bitmap = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val brush = ShaderBrush(ImageShader(bitmap.asImageBitmap(), TileMode.Repeated, TileMode.Clamp))
+    onDrawBehind { drawRect(brush) }
+}
+
+/** Compact hero: Liked, For You, On device and your playlists as small tiles. */
 @Composable
 private fun QuickAccess(
     goFavs: () -> Unit,
     goPlaylist: (String) -> Unit,
     goForYou: () -> Unit,
-    goArtists: () -> Unit,
     goDevice: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var naming by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Playlists.load(ctx) }
     val lists = Playlists.all.take(5)
-    // null = Liked, a Playlist = its tile, Unit = the "New playlist" tile
-    val tiles: List<Any?> = listOf<Any?>(null) + lists + if (lists.size < 5) listOf<Any?>(Unit) else emptyList()
+    // null = Liked, "you" / "device" = shortcuts, a Playlist = its tile, Unit = the "New playlist" tile
+    val tiles: List<Any?> = listOf<Any?>(null, "you", "device") + lists + if (lists.size < 5) listOf<Any?>(Unit) else emptyList()
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -541,21 +579,14 @@ private fun QuickAccess(
                     val m = Modifier.weight(1f)
                     when (item) {
                         null -> ShortcutTile("Liked Songs", Icons.Rounded.Favorite, null, m, goFavs)
+                        "you" -> ShortcutTile("For You", Icons.Rounded.AutoAwesome, null, m, goForYou)
+                        "device" -> ShortcutTile("On device", Icons.Rounded.PhoneAndroid, null, m, goDevice)
                         is Playlist -> ShortcutTile(item.name, Icons.Rounded.QueueMusic, item.tracks.firstOrNull(), m) { goPlaylist(item.id) }
                         else -> ShortcutTile("New playlist", Icons.Rounded.Add, null, m) { naming = true }
                     }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
-        }
-        // one segmented bar instead of three separate buttons
-        Row(
-            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        ) {
-            ShortcutPill("For You", Icons.Rounded.QueueMusic, Modifier.weight(1f), goForYou)
-            ShortcutPill("Artists", Icons.Rounded.Person, Modifier.weight(1f), goArtists)
-            ShortcutPill("On device", Icons.Rounded.PhoneAndroid, Modifier.weight(1f), goDevice)
         }
     }
     if (naming) {
@@ -572,16 +603,10 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
     val shape = RoundedCornerShape(14.dp)
     val liked = icon == Icons.Rounded.Favorite
     val create = icon == Icons.Rounded.Add
-    // three looks: Liked is solid colour, playlists are flat with an inset cover, "New" is a dashed outline
+    // three looks: Liked is solid colour, the rest are soft flat fills, "New" is the faintest
     val surface = when {
         liked -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF2F8CFF), Color(0xFF8B45F5))))
-        create -> Modifier.drawBehind {
-            drawRoundRect(
-                color = colors.onSurface.copy(alpha = 0.28f),
-                style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
-                cornerRadius = CornerRadius(14.dp.toPx()),
-            )
-        }
+        create -> Modifier.background(colors.onSurface.copy(alpha = 0.05f))
         else -> Modifier.background(colors.onSurface.copy(alpha = 0.10f))
     }
     val content = if (liked) Color.White else colors.onSurface
@@ -593,24 +618,10 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
             Artwork(onlineSong(cover.key, cover.title, cover.subtitle, "", art = cover.art), Modifier.size(44.dp), 22.dp, 160)
         } else {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = content, modifier = Modifier.size(24.dp))
+                Icon(icon, null, tint = if (liked || create) content else colors.primary, modifier = Modifier.size(24.dp))
             }
         }
         Text(label, Modifier.padding(start = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = AmType.cardTitle, color = content)
     }
 }
 
-/** One cell of the shortcut bar: small accent icon beside its name. */
-@Composable
-private fun ShortcutPill(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier.height(48.dp).rippleClickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = colors.primary, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, maxLines = 1, style = AmType.cardTitle, color = colors.onSurface)
-    }
-}
