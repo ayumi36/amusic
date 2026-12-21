@@ -32,7 +32,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
@@ -64,25 +63,6 @@ import kotlinx.coroutines.withContext
 
 val Accent = Color(0xFF8B7CFF)
 val Charcoal = Color(0xFF121214)
-
-private val AmusicColors = lightColorScheme(
-    primary = Accent,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEAE6FF),
-    onPrimaryContainer = Color(0xFF2A2A30),
-    secondary = Accent,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFEAE6FF),
-    onSecondaryContainer = Color(0xFF2A2A30),
-    background = Color(0xFFF5F2FF), // soft lavender tint instead of pure white
-    onBackground = Color(0xFF16161A),
-    surface = Color(0xFFFDFBFF),
-    onSurface = Color(0xFF16161A),
-    surfaceVariant = Color(0xFFEAE5F8),
-    onSurfaceVariant = Color(0xFF6B6B75),
-    outline = Color(0xFFD8D2EA),
-    outlineVariant = Color(0xFFE4DFF2),
-)
 
 private val AmusicDarkColors = darkColorScheme(
     primary = Accent,
@@ -176,8 +156,8 @@ private fun Typography.withFont(f: FontFamily): Typography {
 }
 
 @Composable
-fun AmusicTheme(dark: Boolean = false, content: @Composable () -> Unit) {
-    val scheme = if (dark) AmusicDarkColors else AmusicColors
+fun AmusicTheme(content: @Composable () -> Unit) {
+    val scheme = AmusicDarkColors // dark only, whatever the device is set to
     val ctx = LocalContext.current
     val typography = remember {
         val family = appFontFamily(ctx)
