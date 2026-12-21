@@ -194,27 +194,22 @@ object ForYou {
     }
 }
 
+/** Song card. The hero size is used only for New Releases, so it reads as the lead section. */
 @Composable
-private fun RowHeader(title: String) {
-    Text(title, Modifier.padding(horizontal = 20.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(12.dp))
-}
-
-/** Song card, a bit bigger than the Recently Played one. */
-@Composable
-private fun BigCard(song: Song, title: String, subtitle: String, loading: Boolean = false, onClick: () -> Unit) {
-    Column(Modifier.width(140.dp).clickable(onClick = onClick)) {
+private fun BigCard(song: Song, title: String, subtitle: String, loading: Boolean = false, hero: Boolean = false, onClick: () -> Unit) {
+    val side = if (hero) 264.dp else 148.dp
+    Column(Modifier.width(side).clickable(onClick = onClick)) {
         Box {
-            Artwork(song, Modifier.size(140.dp), 20.dp, 384)
-            CoverPlayBadge(Modifier.align(Alignment.BottomStart).padding(8.dp), loading, 32.dp)
+            Artwork(song, Modifier.size(side), if (hero) 24.dp else 18.dp, if (hero) 720 else 384)
+            CoverPlayBadge(Modifier.align(Alignment.BottomEnd).padding(if (hero) 14.dp else 8.dp), loading, if (hero) 48.dp else 32.dp)
         }
-        Spacer(Modifier.height(8.dp))
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(if (hero) 12.dp else 8.dp))
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (hero) AmType.section else AmType.cardTitle)
         Text(
             subtitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            fontSize = 12.sp,
+            style = if (hero) AmType.listSub else AmType.cardSub,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -227,17 +222,19 @@ private fun OnlineSongsRow(
     items: List<PluginResult>,
     loading: Boolean,
     empty: (@Composable () -> Unit)? = null,
+    hero: Boolean = false,
 ) {
     var status by remember { mutableStateOf("") }
-    Column(Modifier.padding(bottom = 20.dp)) {
+    if (items.isEmpty() && !loading && empty == null) return
+    Column(Modifier.padding(top = 28.dp).reveal()) {
         if (items.isNotEmpty()) {
-            RowHeader(title)
+            SectionHeader(title)
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 itemsIndexed(items, key = { _, r -> r.key }) { i, r ->
-                    BigCard(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), r.title, cleanArtist(r.subtitle), vm.isLoadingKey(r.key)) {
+                    BigCard(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), r.title, cleanArtist(r.subtitle), vm.isLoadingKey(r.key), hero) {
                         status = ""
                         vm.playOnlineQueue(items, i) { status = it }
                     }
@@ -252,10 +249,10 @@ private fun OnlineSongsRow(
                 )
             }
         } else if (loading) {
-            RowHeader(title)
-            CardRowSkeleton(140.dp)
+            SectionHeader(title)
+            CardRowSkeleton(if (hero) 264.dp else 148.dp)
         } else if (empty != null) {
-            RowHeader(title)
+            SectionHeader(title)
             empty()
         }
     }
@@ -265,14 +262,17 @@ private fun OnlineSongsRow(
 fun NewReleasesRow(vm: AppVm) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { ForYou.refresh(ctx) }
-    OnlineSongsRow(vm, "New Releases For You", ForYou.newReleases, ForYou.loading) {
-        EmptyState(
-            EmptyArt.Sparkle,
-            "No new releases yet",
-            "Play songs or follow artists and their latest releases will show up here.",
-            compact = true,
-        )
-    }
+    OnlineSongsRow(
+        vm, "New Releases For You", ForYou.newReleases, ForYou.loading, hero = true,
+        empty = {
+            EmptyState(
+                EmptyArt.Sparkle,
+                "No new releases yet",
+                "Play songs or follow artists and their latest releases will show up here.",
+                compact = true,
+            )
+        },
+    )
 }
 
 @Composable
@@ -293,14 +293,14 @@ fun MostPlayedRow(vm: AppVm) {
         }
     }
     if (top.isEmpty()) return
-    Column(Modifier.padding(bottom = 20.dp)) {
-        RowHeader("Most Played")
+    Column(Modifier.padding(top = 28.dp).reveal()) {
+        SectionHeader("Most Played")
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(top, key = { _, s -> "${s.vid}#${s.id}" }) { _, s ->
-                BigCard(s, s.title, s.artist, vm.isLoadingSong(s)) {
+                BigCard(s, s.title, cleanArtist(s.artist), vm.isLoadingSong(s)) {
                     if (s.id >= 0) {
                         val dev = top.filter { it.id >= 0 }
                         vm.play(dev, dev.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
