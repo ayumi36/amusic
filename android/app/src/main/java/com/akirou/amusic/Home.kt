@@ -1,6 +1,10 @@
 package com.akirou.amusic
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -346,19 +350,8 @@ private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit) {
     }
 }
 
-/** A section fades and rises the first time it is seen (not again when scrolled back). */
-internal fun Modifier.reveal(): Modifier = composed {
-    var seen by rememberSaveable { mutableStateOf(false) }
-    val p = remember { Animatable(if (seen) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        seen = true
-        p.animateTo(1f, tween(420, easing = Motion.EaseOut))
-    }
-    graphicsLayer {
-        alpha = p.value
-        translationY = (1f - p.value) * 24.dp.toPx()
-    }
-}
+/** No entry animation on scroll: it cost frames on mid-range phones. */
+internal fun Modifier.reveal(): Modifier = this
 
 @Composable
 internal fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
@@ -529,8 +522,8 @@ private fun QuickAccess(
     // null = Liked, a Playlist = its tile, Unit = the "New playlist" tile
     val tiles: List<Any?> = listOf<Any?>(null) + lists + if (lists.size < 5) listOf<Any?>(Unit) else emptyList()
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(2).forEachIndexed { row, pair ->
-            Row(Modifier.staggerIn(row), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { item ->
                     val m = Modifier.weight(1f)
                     when (item) {
@@ -543,9 +536,9 @@ private fun QuickAccess(
             }
         }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ShortcutPill("For You", Modifier.weight(1f), goForYou)
-            ShortcutPill("Artists", Modifier.weight(1f), goArtists)
-            ShortcutPill("On device", Modifier.weight(1f), goDevice)
+            ShortcutPill("For You", Icons.Rounded.QueueMusic, Modifier.weight(1f), goForYou)
+            ShortcutPill("Artists", Icons.Rounded.Person, Modifier.weight(1f), goArtists)
+            ShortcutPill("On device", Icons.Rounded.PhoneAndroid, Modifier.weight(1f), goDevice)
         }
     }
     if (naming) {
@@ -559,26 +552,46 @@ private fun QuickAccess(
 @Composable
 private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
+    val liked = icon == Icons.Rounded.Favorite
+    val create = icon == Icons.Rounded.Add
+    // three looks: Liked is solid colour, playlists are flat with an inset cover, "New" is a dashed outline
+    val surface = when {
+        liked -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF7B5CD6), Color(0xFF3E2A7A))))
+        create -> Modifier.drawBehind {
+            drawRoundRect(
+                color = colors.onSurface.copy(alpha = 0.28f),
+                style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
+                cornerRadius = CornerRadius(14.dp.toPx()),
+            )
+        }
+        else -> Modifier.background(colors.onSurface.copy(alpha = 0.10f))
+    }
+    val content = if (liked) Color.White else colors.onSurface
     Row(
-        modifier.height(56.dp).glass(shape).clip(shape).rippleClickable(onClick = onClick),
+        modifier.height(60.dp).clip(shape).then(surface).rippleClickable(onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (cover != null) {
-            Artwork(onlineSong(cover.key, cover.title, cover.subtitle, "", art = cover.art), Modifier.size(56.dp), 0.dp, 160)
+            Artwork(onlineSong(cover.key, cover.title, cover.subtitle, "", art = cover.art), Modifier.size(44.dp), 22.dp, 160)
         } else {
-            Box(Modifier.size(56.dp).background(colors.primary.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = colors.onSurface, modifier = Modifier.size(24.dp))
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = content, modifier = Modifier.size(24.dp))
             }
         }
-        Text(label, Modifier.padding(horizontal = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = AmType.cardTitle, color = colors.onSurface)
+        Text(label, Modifier.padding(start = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = AmType.cardTitle, color = content)
     }
 }
 
+/** No box: a round icon button with its name under it. */
 @Composable
-private fun ShortcutPill(label: String, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    Box(modifier.height(36.dp).glass(shape).clip(shape).rippleClickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, maxLines = 1, style = AmType.cardTitle, color = MaterialTheme.colorScheme.onSurface)
+private fun ShortcutPill(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.clip(RoundedCornerShape(16.dp)).rippleClickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(52.dp).background(colors.primary.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = colors.primary, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, maxLines = 1, style = AmType.cardSub, color = colors.onSurface)
     }
 }
