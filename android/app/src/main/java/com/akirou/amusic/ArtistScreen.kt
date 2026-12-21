@@ -176,7 +176,7 @@ fun ArtistScreen(vm: AppVm, name: String, onBack: () -> Unit) {
                         .background(Accent)
                         .popClickable(enabled = total > 0) { playAll(false) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Charcoal, modifier = Modifier.size(34.dp)) }
+                ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(34.dp)) }
             }
         }
         if (loading) {
