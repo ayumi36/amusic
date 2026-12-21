@@ -568,15 +568,15 @@ private fun Modifier.smoothWash(tint: Color, page: Color): Modifier = drawWithCa
 }
 
 /**
- * Top glow: blue from the left and violet from the right (the logo's colours), melting into the page.
+ * Top glow: deep ocean teal on the left melting into midnight blue on the right, then into the page.
  * Drawn into a dithered bitmap so it has no colour-step lines.
  */
 private fun Modifier.aurora(page: Color): Modifier = drawWithCache {
     val w = (size.width / 2).toInt().coerceAtLeast(2)
     val h = (size.height / 2).toInt().coerceAtLeast(2)
     val strength = if (page.red + page.green + page.blue < 1.5f) 0.42f else 0.22f
-    val blue = Color(0xFF1F5BFF)
-    val violet = Color(0xFF8B2FF0)
+    val blue = Color(0xFF0C8C8C)
+    val violet = Color(0xFF0B4F9E)
     val random = java.util.Random(3)
     fun ease(t: Float): Float = t.coerceIn(0f, 1f).let { 1f - it * it * (3f - 2f * it) }
     val pixels = IntArray(w * h)
