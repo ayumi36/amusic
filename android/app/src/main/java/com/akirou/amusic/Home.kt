@@ -327,7 +327,7 @@ private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit, go
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
-        Row(Modifier.fillMaxWidth().staggerIn(0), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(46.dp).glass(CircleShape).clip(CircleShape).plainClickable(onClick = goProfile),
                 contentAlignment = Alignment.Center,
@@ -347,7 +347,7 @@ private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit, go
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(greeting.removeSuffix(","), style = AmType.listSub, color = colors.onSurfaceVariant, maxLines = 1)
-                Text(name, style = AmType.greetingName, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, style = AmType.greetingName.copy(fontSize = 21.sp, lineHeight = 26.sp), color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
             Box(
@@ -644,7 +644,7 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
                 cornerRadius = CornerRadius(14.dp.toPx()),
             )
         }
-        else -> Modifier.background(colors.onSurface.copy(alpha = 0.10f))
+        else -> Modifier.background(colors.onSurface.copy(alpha = 0.06f))
     }
     val content = if (liked) Color.White else colors.onSurface
     Row(
