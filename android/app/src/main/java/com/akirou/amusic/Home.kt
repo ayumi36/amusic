@@ -214,10 +214,10 @@ fun HomeScreen(
                             Column(Modifier.width(120.dp).clickable { playRecent(i) }) {
                                 Box {
                                     Artwork(s, Modifier.size(120.dp), 16.dp, 384)
-                                    PlayBadge(Modifier.align(Alignment.BottomEnd).padding(8.dp), loading = vm.isLoadingSong(s))
+                                    PlayBadge(Modifier.align(Alignment.BottomEnd).padding(8.dp), loading = vm.isLoadingSong(s), current = NowPlayingState.matches(s.vid, s.title, s.artist))
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                NowTitle(s.title, vid = s.vid, artist = s.artist, style = AmType.cardTitle)
+                                NowTitle(s.title, vid = s.vid, artist = s.artist, style = AmType.cardTitle, bars = false)
                                 Text(cleanArtist(s.artist), maxLines = 1, overflow = TextOverflow.Ellipsis, style = AmType.cardSub, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -524,8 +524,8 @@ internal fun TrendingCard(a: ArtistInfo, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun PlayBadge(modifier: Modifier = Modifier, loading: Boolean = false) =
-    CoverPlayBadge(modifier, loading, adaptive = true)
+private fun PlayBadge(modifier: Modifier = Modifier, loading: Boolean = false, current: Boolean = false) =
+    CoverPlayBadge(modifier, loading, adaptive = true, current = current)
 
 /**
  * Top fade without banding: an eased ramp drawn into a small dithered bitmap, because a plain gradient
