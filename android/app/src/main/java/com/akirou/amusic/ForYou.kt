@@ -204,7 +204,7 @@ private fun BigCard(song: Song, title: String, subtitle: String, loading: Boolea
             CoverPlayBadge(Modifier.align(Alignment.BottomEnd).padding(if (hero) 14.dp else 8.dp), loading, if (hero) 48.dp else 32.dp)
         }
         Spacer(Modifier.height(if (hero) 12.dp else 8.dp))
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (hero) AmType.section else AmType.cardTitle)
+        NowTitle(title, vid = song.vid, artist = song.artist, style = if (hero) AmType.section else AmType.cardTitle)
         Text(
             subtitle,
             maxLines = 1,
