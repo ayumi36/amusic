@@ -35,9 +35,9 @@ internal fun TrackRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    vid: String = "",
     leading: @Composable () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {},
-    vid: String = "",
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
