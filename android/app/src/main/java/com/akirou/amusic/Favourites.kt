@@ -37,6 +37,7 @@ internal fun TrackRow(
     onClick: () -> Unit,
     leading: @Composable () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {},
+    vid: String = "",
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -45,7 +46,7 @@ internal fun TrackRow(
     ) {
         leading()
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            NowTitle(title, artist = subtitle, style = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
+            NowTitle(title, vid = vid, artist = subtitle, style = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
             Text(subtitle, fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing()
@@ -139,6 +140,7 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                     subtitle = listOf("Song", f.result.subtitle).filter { it.isNotBlank() }.joinToString(" \u2022 "),
                     onClick = { playOnlineFav(f) },
                     leading = { UrlArt(f.result.art) },
+                    vid = if (f.pluginId == YT_PLUGIN) f.result.key else "",
                 ) {
                     if (loadingKey == f.pluginId + f.result.key) {
                         CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
