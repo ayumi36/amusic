@@ -352,6 +352,7 @@ private fun LazyListScope.recentSection(
             TrackRow(
                 title = r.title,
                 subtitle = subtitleOf(plugin, r),
+                vid = if (plugin.id == YT_PLUGIN) r.key else "",
                 onClick = { onOpen(plugin, r) },
                 leading = { UrlArt(r.art) },
             ) {
@@ -692,6 +693,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                             TrackRow(
                                 title = result.title,
                                 subtitle = subtitleOf(plugin, result),
+                                vid = if (plugin.id == YT_PLUGIN) result.key else "",
                                 onClick = { open(plugin, result) },
                                 leading = { UrlArt(result.art) },
                             ) {
