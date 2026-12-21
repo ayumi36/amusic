@@ -454,6 +454,31 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
             favOnline + FavOnline(pluginId, r)
         }
         favOnline = next
+        saveFavOnline(next)
+        if (next.any { it.pluginId == pluginId && it.result.key == r.key }) LibrarySync.putFav(pluginId, r)
+        else LibrarySync.removeFav(pluginId, r.key)
+    }
+
+    /** Heart state for any song: online songs are kept by video id, phone songs by their media id. */
+    fun isFav(s: Song): Boolean = if (s.vid.isNotEmpty()) isFavOnline(YT_PLUGIN, s.vid) else s.id in favs
+
+    fun toggleFav(s: Song) {
+        if (s.vid.isEmpty()) toggleFav(s.id)
+        else toggleFavOnline(YT_PLUGIN, PluginResult(s.title, s.artist, s.vid, s.album, s.art, s.durationMs / 1000))
+    }
+
+    /** After login: merge the account's favourites with the ones on this phone. */
+    suspend fun syncFavs() {
+        val remote = LibrarySync.favs() ?: return
+        val have = favOnline.map { it.pluginId + it.result.key }.toSet()
+        val there = remote.map { it.pluginId + it.result.key }.toSet()
+        favOnline.filter { it.pluginId + it.result.key !in there }.forEach { LibrarySync.putFav(it.pluginId, it.result) }
+        val next = favOnline + remote.filter { it.pluginId + it.result.key !in have }
+        favOnline = next
+        saveFavOnline(next)
+    }
+
+    private fun saveFavOnline(next: List<FavOnline>) {
         val arr = org.json.JSONArray()
         next.forEach { f ->
             arr.put(
