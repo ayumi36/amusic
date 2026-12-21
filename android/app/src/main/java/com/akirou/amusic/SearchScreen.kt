@@ -386,6 +386,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
     val colors = MaterialTheme.colorScheme
     val active = remember { Plugins.all.filter { it.canInstall && it.id in Plugins.installed(context) } }
     var searching by remember { mutableStateOf(false) }
+    val searchCache = remember { HashMap<String, Pair<List<Pair<MusicPlugin, PluginResult>>, ArtistHit?>>() }
     var loadingKey by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<Pair<MusicPlugin, PluginResult>?>(null) }
@@ -465,39 +466,55 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
         }
         if (q == SearchState.searchedFor) return@LaunchedEffect // coming back to the tab: keep what we have
         if (active.isEmpty()) return@LaunchedEffect
+        val cached = searchCache[q]
+        if (cached != null) { // typed before (backspacing): swap back at once
+            SearchState.results = cached.first
+            SearchState.artist = cached.second
+            SearchState.searchedFor = q
+            searching = false
+            message = ""
+            return@LaunchedEffect
+        }
+        // the old results stay on screen until the new ones are ready, then they cross-fade
         searching = true
         message = ""
-        delay(300)
+        delay(120)
         var failed = ""
-        // looked up alongside the songs; both are shown together so nothing gets inserted or removed later
+        // looked up alongside the songs; both are swapped in together
         val artistJob = async {
-            if (q.length < 3 || q.startsWith("http")) return@async null
-            val hit = try {
-                NewPipeResolver.searchArtists(q).firstOrNull()
+            if (q.length < 2 || q.startsWith("http")) return@async null
+            try {
+                // no song check here: fetching an artist's songs is what made this slow
+                NewPipeResolver.searchArtists(q).firstOrNull()?.takeIf { it.subs >= 10_000L }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 null
             }
-            // big artists are trusted; small ones only when they really have songs
-            if (hit != null && (hit.subs >= 100_000L || ArtistRepo.songs(cleanArtist(hit.name)).isNotEmpty())) hit else null
         }
-        val res = active.flatMap { p ->
-            try {
-                p.search(q).map { p to it }
-            } catch (e: CancellationException) {
-                throw e // a newer keystroke replaced this search: not an error
-            } catch (e: Exception) {
-                failed = "${p.name}: ${e.javaClass.simpleName} ${e.message.orEmpty().take(150)}"
-                emptyList()
+        // all sources at the same time, not one after another
+        val res = active.map { p ->
+            async {
+                try {
+                    p.search(q).map { p to it }
+                } catch (e: CancellationException) {
+                    throw e // a newer keystroke replaced this search: not an error
+                } catch (e: Exception) {
+                    failed = "${p.name}: ${e.javaClass.simpleName} ${e.message.orEmpty().take(150)}"
+                    emptyList()
+                }
             }
-        }
-        // a slow artist lookup is dropped after a moment instead of holding the songs back
-        val artist = kotlinx.coroutines.withTimeoutOrNull(1500L) { artistJob.await() }
+        }.flatMap { it.await() }.distinctBy { it.first.id + it.second.key }
+        // a slow artist lookup is dropped instead of holding the songs back
+        val artist = kotlinx.coroutines.withTimeoutOrNull(600L) { artistJob.await() }
         artistJob.cancel()
         SearchState.artist = artist
         SearchState.results = res
         SearchState.searchedFor = q
+        if (failed.isEmpty() && res.isNotEmpty()) {
+            if (searchCache.size >= 30) searchCache.clear()
+            searchCache[q] = res to artist
+        }
         searching = false
         message = when {
             failed.isNotEmpty() -> failed
@@ -654,6 +671,51 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                 items(SearchState.suggestions) { s ->
                     SuggestionRow(s, Icons.Rounded.Search, onClick = { searchFor(s) }, onFill = { SearchState.query = s })
                 }
+                // the artist sits just above their first song, or on top when none of the songs is theirs
+                val artistHit = SearchState.artist
+                val artistAt = if (artistHit == null) 0 else {
+                    val name = cleanArtist(artistHit.name)
+                    if (name.equals(SearchState.searchedFor, ignoreCase = true)) 0
+                    else shown.indexOfFirst { it.second.subtitle.contains(name, ignoreCase = true) }.coerceAtLeast(0)
+                }
+                fun songRows(list: List<Pair<MusicPlugin, PluginResult>>) {
+                    items(list, key = { "song:" + it.first.id + it.second.key }) { (plugin, result) ->
+                        val meta = plugin.category == "Metadata"
+                        val fav = vm.isFavOnline(plugin.id, result.key)
+                        Box(
+                            Modifier.animateItem(
+                                fadeInSpec = androidx.compose.animation.core.tween(140),
+                                placementSpec = null,
+                                fadeOutSpec = androidx.compose.animation.core.tween(90),
+                            ),
+                        ) {
+                            TrackRow(
+                                title = result.title,
+                                subtitle = subtitleOf(plugin, result),
+                                onClick = { open(plugin, result) },
+                                leading = { UrlArt(result.art) },
+                            ) {
+                                if (loadingKey == plugin.id + result.key) {
+                                    CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
+                                } else {
+                                    if (!meta) {
+                                        IconButton(onClick = { vm.toggleFavOnline(plugin.id, result) }) {
+                                            Icon(
+                                                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                if (fav) "Remove from Favourites" else "Add to Favourites",
+                                                tint = if (fav) colors.primary else colors.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    IconButton(onClick = { sheet = plugin to result }) {
+                                        Icon(Icons.Rounded.MoreVert, "More", tint = colors.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                songRows(shown.take(artistAt))
                 SearchState.artist?.let { a ->
                     item {
                         Row(
@@ -683,34 +745,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                         }
                     }
                 }
-                if (searching && shown.isEmpty()) item { TrackRowsSkeleton(6, 68.dp) }
-                items(shown) { (plugin, result) ->
-                    val meta = plugin.category == "Metadata"
-                    val fav = vm.isFavOnline(plugin.id, result.key)
-                    TrackRow(
-                        title = result.title,
-                        subtitle = subtitleOf(plugin, result),
-                        onClick = { open(plugin, result) },
-                        leading = { UrlArt(result.art) },
-                    ) {
-                        if (loadingKey == plugin.id + result.key) {
-                            CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
-                        } else {
-                            if (!meta) {
-                                IconButton(onClick = { vm.toggleFavOnline(plugin.id, result) }) {
-                                    Icon(
-                                        if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                        if (fav) "Remove from Favourites" else "Add to Favourites",
-                                        tint = if (fav) colors.primary else colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            IconButton(onClick = { sheet = plugin to result }) {
-                                Icon(Icons.Rounded.MoreVert, "More", tint = colors.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
+                songRows(shown.drop(artistAt))
             }
         }
     }
