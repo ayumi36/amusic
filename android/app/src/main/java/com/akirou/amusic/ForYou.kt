@@ -200,7 +200,7 @@ private fun BigCard(song: Song, title: String, subtitle: String, loading: Boolea
     val side = if (hero) 264.dp else 148.dp
     Column(Modifier.width(side).clickable(onClick = onClick)) {
         Box {
-            Artwork(song, Modifier.size(side), if (hero) 24.dp else 18.dp, if (hero) 720 else 384)
+            Artwork(song, Modifier.size(side), if (hero) 24.dp else 18.dp, if (hero) 512 else 320)
             CoverPlayBadge(Modifier.align(Alignment.BottomEnd).padding(if (hero) 14.dp else 8.dp), loading, if (hero) 48.dp else 32.dp)
         }
         Spacer(Modifier.height(if (hero) 12.dp else 8.dp))
