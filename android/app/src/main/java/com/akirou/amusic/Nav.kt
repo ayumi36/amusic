@@ -136,7 +136,10 @@ fun GlassBottomNav(
                     LaunchedEffect(on) {
                         if (on) {
                             anim.snapTo(0f)
-                            anim.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 300f))
+                            anim.animateTo(
+                                1f,
+                                if (tab == 1) tween(650) else spring(dampingRatio = 0.35f, stiffness = 300f),
+                            )
                         } else {
                             anim.snapTo(1f)
                         }
@@ -162,14 +165,19 @@ fun GlassBottomNav(
                                         translationY = left * 9.dp.toPx()
                                         s -= left * 0.3f
                                     }
-                                    1 -> rotationZ = -90f * left // Search swings round
-                                    else -> { // Library tips like a record sleeve
-                                        rotationZ = 30f * left
-                                        s -= left * 0.25f
+                                    1 -> { // Search looks around in a circle and zooms in
+                                        val turn = (1f - left) * 2f * Math.PI.toFloat()
+                                        val reach = 4.dp.toPx() * left.coerceAtLeast(0f)
+                                        translationX = kotlin.math.sin(turn) * reach
+                                        translationY = -kotlin.math.cos(turn) * reach
+                                        s += kotlin.math.sin(turn / 2f) * 0.2f
                                     }
+                                    else -> translationY = -left * 10.dp.toPx() // Library drops onto the shelf
                                 }
-                                scaleX = s
-                                scaleY = s
+                                // and squashes as it lands
+                                val squash = if (tab == 3) left * 0.3f else 0f
+                                scaleX = s * (1f + squash)
+                                scaleY = s * (1f - squash)
                             },
                         )
                         Spacer(Modifier.height(1.dp))
