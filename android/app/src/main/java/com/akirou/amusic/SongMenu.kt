@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -89,8 +90,8 @@ internal fun SheetRow(op: SheetOp) {
 }
 
 /**
- * A song's menu. Top: cover, title and artist with the heart at the right end. Under it three quick cards
- * ([quick]: the actions used most), then the remaining [ops] as plain rows.
+ * A song's menu. A header card (cover, title, artist, heart), then round quick actions ([quick]: the actions
+ * used most, Play filled with the accent), then the remaining [ops] grouped in one soft card.
  * Leave [fav] null to hide the heart.
  */
 @Composable
@@ -105,15 +106,18 @@ internal fun SongSheet(
     art: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val card = colors.onSurface.copy(alpha = 0.05f)
     MinimalSheet(onDismiss) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = if (fav != null) 12.dp else 24.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp)).background(card)
+                .padding(start = 12.dp, end = if (fav != null) 4.dp else 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             art()
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -125,37 +129,42 @@ internal fun SongSheet(
             }
         }
         if (quick.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                quick.take(3).forEachIndexed { i, op -> QuickCard(op, Modifier.weight(1f).staggerIn(i)) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                quick.take(3).forEach { op -> QuickAction(op, Modifier.weight(1f)) }
+            }
+        } else {
+            Spacer(Modifier.height(10.dp))
+        }
+        if (ops.isNotEmpty()) {
+            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(card)) {
+                ops.forEach { SheetRow(it) }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        ops.forEach { SheetRow(it) }
     }
 }
 
-/** One of the three quick cards under the song: a big icon over a short label. */
+/** A round button with its label under it. */
 @Composable
-private fun QuickCard(op: SheetOp, modifier: Modifier = Modifier) {
+private fun QuickAction(op: SheetOp, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val primary = op.label == "Play"
     Column(
-        modifier
-            .glass(RoundedCornerShape(22.dp))
-            .rippleClickable(onClick = op.onClick)
-            .padding(horizontal = 6.dp, vertical = 16.dp),
+        modifier.rippleClickable(onClick = op.onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(op.icon, null, tint = op.tint ?: colors.onSurface.copy(alpha = 0.9f), modifier = Modifier.size(24.dp))
+        Box(
+            Modifier.size(60.dp).clip(CircleShape)
+                .background(if (primary) colors.primary else colors.onSurface.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(op.icon, null, tint = if (primary) Color.White else op.tint ?: colors.onSurface, modifier = Modifier.size(26.dp))
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             op.label,
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.onSurface,
+            fontWeight = FontWeight.Medium,
+            color = colors.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
