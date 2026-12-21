@@ -20,7 +20,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The small play badge on top of a cover. Blackish tint with a white icon; with [adaptive] it turns white
- * (dark icon) in the light theme only. While [loading] the icon becomes a spinner.
+ * (dark icon) in the light theme only. While [loading] the icon becomes a spinner, and on the song that is
+ * in the player it becomes square bars.
  */
 @Composable
 fun CoverPlayBadge(
@@ -28,6 +29,7 @@ fun CoverPlayBadge(
     loading: Boolean = false,
     size: Dp = 30.dp,
     adaptive: Boolean = false,
+    current: Boolean = false,
 ) {
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val white = adaptive && light
@@ -38,7 +40,9 @@ fun CoverPlayBadge(
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
-            EqBars(true, color = fg)
+            EqBars(true, color = fg, side = size * 0.4f)
+        } else if (current) {
+            EqBars(NowPlayingState.playing, color = fg, side = size * 0.4f)
         } else {
             Icon(Icons.Rounded.PlayArrow, null, tint = fg, modifier = Modifier.size(size * 0.62f))
         }
