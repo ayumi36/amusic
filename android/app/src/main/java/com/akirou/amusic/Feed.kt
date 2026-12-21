@@ -365,14 +365,8 @@ fun FeedSection(vm: AppVm, goArtist: ((String) -> Unit)? = null) {
     }
 
     val items = Feed.items
-    Column(Modifier.padding(bottom = 16.dp)) {
-        Text(
-            "Based on your listening",
-            Modifier.padding(horizontal = 20.dp),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(8.dp))
+    Column(Modifier.padding(top = 28.dp).reveal()) {
+        SectionHeader("Based on your listening")
         when {
             items.isNotEmpty() -> {
                 val pages = items.chunked(4)
