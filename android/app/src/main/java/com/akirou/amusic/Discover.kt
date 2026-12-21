@@ -278,7 +278,7 @@ fun SongOfTheDay(vm: AppVm) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.size(48.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, "Play", tint = Charcoal)
+                    Icon(Icons.Rounded.PlayArrow, "Play", tint = Color.White)
                 }
             }
         }
@@ -302,7 +302,11 @@ fun NumberedPicks(vm: AppVm) {
                         fontSize = 96.sp,
                         lineHeight = 96.sp,
                         fontWeight = FontWeight.Black,
-                        color = Accent,
+                        color = Color.White,
+                        // the digit overlaps the cover: a soft shadow keeps it readable on light art
+                        style = androidx.compose.material3.LocalTextStyle.current.copy(
+                            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 18f),
+                        ),
                     )
                 }
             }
