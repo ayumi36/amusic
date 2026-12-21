@@ -46,7 +46,7 @@ internal fun TrackRow(
     ) {
         leading()
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            NowTitle(title, vid = vid, artist = subtitle, style = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
+            NowTitle(title, vid = vid, artist = subtitle, style = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), accent = true)
             Text(subtitle, fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing()
@@ -79,6 +79,9 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
     val online = vm.favOnline
     var loadingKey by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    val shownLocal = local.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
+    val shownOnline = online.filter { it.result.title.contains(query, true) || it.result.subtitle.contains(query, true) }
 
     fun playOnlineFav(f: FavOnline) {
         if (loadingKey != null) return
@@ -93,14 +96,8 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Back") }
-            Column {
-                Text("Favourites", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("${local.size + online.size} songs", fontSize = 13.sp, color = colors.onSurfaceVariant)
-            }
-        }
-        if (local.isNotEmpty()) {
+        PageHeader("Favourites", onBack, query, { query = it })
+        if (local.isNotEmpty() && query.isEmpty()) {
             Button(
                 onClick = { vm.play(local, 0) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -119,9 +116,12 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                 "No favourites yet",
                 "Tap the heart on a song in Search or Now Playing and it will show up here.",
             )
+        } else if (shownLocal.isEmpty() && shownOnline.isEmpty()) {
+            EmptyState(EmptyArt.Search, "No matches", "Nothing in Favourites matches \"$query\".")
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(local, key = { _, s -> s.id }) { i, s ->
+            itemsIndexed(shownLocal, key = { _, s -> s.id }) { _, s ->
+                val i = local.indexOf(s)
                 TrackRow(
                     title = s.title,
                     subtitle = "Song \u2022 ${s.artist}",
@@ -134,7 +134,7 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                     LocalSongActions(vm, s, onPlay = { vm.play(local, i) }, heart = false)
                 }
             }
-            items(online, key = { it.pluginId + it.result.key }) { f ->
+            items(shownOnline, key = { it.pluginId + it.result.key }) { f ->
                 TrackRow(
                     title = f.result.title,
                     subtitle = listOf("Song", f.result.subtitle).filter { it.isNotBlank() }.joinToString(" \u2022 "),
@@ -143,7 +143,7 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                     vid = if (f.pluginId == YT_PLUGIN) f.result.key else "",
                 ) {
                     if (loadingKey == f.pluginId + f.result.key) {
-                        CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
+                        DotsLoader(Modifier.padding(end = 12.dp))
                     }
                     IconButton(onClick = { vm.toggleFavOnline(f.pluginId, f.result) }) {
                         Icon(Icons.Rounded.Favorite, "Remove from Favourites", tint = colors.primary)
