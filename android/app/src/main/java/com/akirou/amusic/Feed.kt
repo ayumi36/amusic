@@ -200,6 +200,7 @@ fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () ->
                     overflow = TextOverflow.Ellipsis,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
+                    color = if (vm.current?.vid == r.key) colors.primary else colors.onSurface,
                 )
             }
             Text(
