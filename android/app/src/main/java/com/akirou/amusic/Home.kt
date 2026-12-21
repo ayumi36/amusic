@@ -574,7 +574,7 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
     val create = icon == Icons.Rounded.Add
     // three looks: Liked is solid colour, playlists are flat with an inset cover, "New" is a dashed outline
     val surface = when {
-        liked -> Modifier.background(Brush.linearGradient(listOf(Color(0xFFFFC542), Color(0xFFE8820C))))
+        liked -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF2F8CFF), Color(0xFF8B45F5))))
         create -> Modifier.drawBehind {
             drawRoundRect(
                 color = colors.onSurface.copy(alpha = 0.28f),
@@ -584,7 +584,7 @@ private fun ShortcutTile(label: String, icon: ImageVector, cover: PluginResult?,
         }
         else -> Modifier.background(colors.onSurface.copy(alpha = 0.10f))
     }
-    val content = if (liked) Color(0xFF1C1204) else colors.onSurface
+    val content = if (liked) Color.White else colors.onSurface
     Row(
         modifier.height(60.dp).clip(shape).then(surface).rippleClickable(onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
