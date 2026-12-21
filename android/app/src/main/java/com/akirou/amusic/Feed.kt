@@ -192,17 +192,12 @@ fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () ->
         Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp, 160)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (vm.current?.vid == r.key) EqBars(vm.isPlaying, Modifier.padding(end = 8.dp))
-                Text(
-                    r.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (vm.current?.vid == r.key) colors.primary else colors.onSurface,
-                )
-            }
+            NowTitle(
+                r.title,
+                style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                color = colors.onSurface,
+                active = vm.current?.vid == r.key,
+            )
             Text(
                 cleanArtist(r.subtitle),
                 maxLines = 1,
