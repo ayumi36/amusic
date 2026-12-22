@@ -50,7 +50,13 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,45 +85,141 @@ object OnboardingPref {
 
     fun load(ctx: Context) {
         active = needsLogin(ctx) || needsPicks(ctx)
+        flush(ctx)
     }
 
     private fun styleDoc(uid: String) =
         FirebaseFirestore.getInstance().collection("users").document(uid).collection("style").document("picks")
 
-    /** True when the account can really be read from the server: without that, saved picks must not be replaced. */
-    suspend fun reachAccount(): Boolean {
-        val u = FirebaseAuth.getInstance().currentUser?.uid ?: return true
-        return try {
-            withTimeout(12_000) { styleDoc(u).get(Source.SERVER).await() }
-            true
-        } catch (e: TimeoutCancellationException) {
-            false
-        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            false
-        }
+    // ---- picks are kept on the phone first; sending them to the database is retried quietly until it works
+
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var syncJob: Job? = null
+
+    private fun uid(): String? = FirebaseAuth.getInstance().currentUser?.uid
+
+    fun draftArtists(ctx: Context): List<ArtistInfo> {
+        val p = prefs(ctx)
+        if (p.getString("pick_uid", null) != uid()) return emptyList()
+        return runCatching {
+            val a = JSONArray(p.getString("pick_artists", "[]") ?: "[]")
+            (0 until a.length()).map { a.getJSONObject(it) }
+                .map { ArtistInfo(it.getString("name"), it.optString("image"), it.optLong("subs")) }
+        }.getOrDefault(emptyList())
     }
 
-    private fun upload(field: String, values: List<String>) {
-        val u = FirebaseAuth.getInstance().currentUser?.uid ?: return
-        styleDoc(u).set(mapOf(field to values), SetOptions.merge())
+    fun keepArtists(ctx: Context, list: List<ArtistInfo>, done: Boolean = false) {
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("name", it.name).put("image", it.image).put("subs", it.subs)) }
+        prefs(ctx).edit().putString("pick_artists", a.toString()).putString("pick_uid", uid())
+            .putBoolean("artists_done", done).apply()
+    }
+
+    fun keepGenres(ctx: Context, ids: Set<String>) {
+        prefs(ctx).edit().putStringSet("genres", ids.toSet()).putString("picks_uid", uid()).apply()
+    }
+
+    fun hasLocalPicks(ctx: Context): Boolean =
+        prefs(ctx).getString("picks_uid", null) == uid() && genres(ctx).isNotEmpty()
+
+    /** Followed artists that may not be on the server yet: a pull must not drop them. */
+    fun pendingFollows(ctx: Context): Set<String> {
+        val p = prefs(ctx)
+        if (p.getString("sync_pending", null) != uid() || !p.getBoolean("artists_done", false)) return emptySet()
+        return draftArtists(ctx).map { it.id }.toSet()
     }
 
     fun saveGenres(ctx: Context, ids: Set<String>) {
-        prefs(ctx).edit().putStringSet("genres", ids.toSet()).apply()
-        upload("genres", ids.toList())
+        keepGenres(ctx, ids)
+        markPending(ctx)
     }
 
-    fun saveArtists(names: List<String>) = upload("artists", names)
+    fun saveArtists(ctx: Context, list: List<ArtistInfo>) {
+        keepArtists(ctx, list, done = true)
+        markPending(ctx)
+    }
+
+    private fun markPending(ctx: Context) {
+        val u = uid() ?: return
+        prefs(ctx).edit().putString("sync_pending", u).apply()
+        flush(ctx)
+    }
+
+    private fun pendingData(ctx: Context): Pair<Map<String, Any>, List<ArtistInfo>> {
+        val artists = if (prefs(ctx).getBoolean("artists_done", false)) draftArtists(ctx).take(200) else emptyList()
+        val data = mutableMapOf<String, Any>()
+        val g = genres(ctx).sorted()
+        if (g.isNotEmpty()) data["genres"] = g
+        if (artists.isNotEmpty()) data["artists"] = artists.map { it.name }
+        return data to artists
+    }
+
+    /** Sends whatever is still waiting. Silent: waits longer after each failure and also runs again on app start. */
+    fun flush(ctx: Context) {
+        if (syncJob?.isActive == true) return
+        val app = ctx.applicationContext
+        syncJob = syncScope.launch {
+            var wait = 5_000L
+            while (true) {
+                val u = uid() ?: break
+                if (prefs(app).getString("sync_pending", null) != u) break
+                val (data, artists) = pendingData(app)
+                if (data.isEmpty()) break
+                val sent = try {
+                    styleDoc(u).set(data, SetOptions.merge()).await()
+                    val following = FirebaseFirestore.getInstance().collection("users").document(u).collection("following")
+                    artists.filter { Cloud.isFollowing(it.name) }.forEach { a ->
+                        following.document(a.id).set(
+                            mapOf(
+                                "name" to a.name.take(80), "image" to a.image, "subs" to a.subs,
+                                "ts" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                            ),
+                        ).await()
+                    }
+                    true
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    false
+                }
+                // something may have changed while sending: only clear when what was sent is still current
+                if (sent && pendingData(app).first == data) {
+                    prefs(app).edit().remove("sync_pending").apply()
+                    break
+                }
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(5 * 60_000L)
+            }
+        }
+    }
+
+    /** Null when the account can be read from the server, otherwise what went wrong. */
+    suspend fun reachAccount(): Throwable? {
+        val u = uid() ?: return null
+        return try {
+            withTimeout(12_000) { styleDoc(u).get(Source.SERVER).await() }
+            null
+        } catch (e: TimeoutCancellationException) {
+            e
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+    }
 
     /** After login: the account's saved picks win. [legacy] = genres saved on the user document by older builds. */
     suspend fun syncStyle(ctx: Context, uid: String, legacy: List<String>) {
+        // newer picks are still waiting on this phone: don't replace them with the older server copy
+        if (prefs(ctx).getString("sync_pending", null) == uid) {
+            flush(ctx)
+            return
+        }
         val doc = runCatching { styleDoc(uid).get().await() }.getOrNull()
         val saved = (doc?.get("genres") as? List<*>)?.filterIsInstance<String>().orEmpty()
         val remote = saved.ifEmpty { legacy }
         if (remote.isEmpty()) {
-            genres(ctx).takeIf { it.isNotEmpty() }?.let { upload("genres", it.toList()) }
+            genres(ctx).takeIf { it.isNotEmpty() }?.let { saveGenres(ctx, it) }
             return
         }
         val done = legacy.isNotEmpty() || !(doc?.get("artists") as? List<*>).isNullOrEmpty()
@@ -309,7 +411,7 @@ fun OnboardingFlow() {
                 BackHandler { stage = "genres" }
                 ArtistStep(genres = genres) { picked ->
                     picked.forEach { a -> if (!Cloud.isFollowing(a.name)) Cloud.toggleFollow(a) }
-                    OnboardingPref.saveArtists(picked.map { it.name })
+                    OnboardingPref.saveArtists(ctx, picked)
                     stage = "building"
                 }
             }
@@ -322,20 +424,24 @@ fun OnboardingFlow() {
 
 @Composable
 private fun SyncStep(onReady: () -> Unit) {
+    val ctx = LocalContext.current
     var attempt by remember { mutableIntStateOf(0) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<Throwable?>(null) }
     LaunchedEffect(attempt) {
-        failed = false
-        if (OnboardingPref.reachAccount()) {
+        failure = null
+        // picks already on this phone: carry on even offline, they are sent later
+        val problem = if (OnboardingPref.hasLocalPicks(ctx)) null else OnboardingPref.reachAccount()
+        if (problem == null) {
             runCatching { Cloud.pull() }
             onReady()
         } else {
-            failed = true
+            failure = problem
         }
     }
     Box(Modifier.fillMaxSize().background(Ink), contentAlignment = Alignment.Center) {
-        if (failed) {
-            ErrorScreen("Can't reach your account", "Check your internet connection. Your saved picks are safe.") { attempt++ }
+        val f = failure
+        if (f != null) {
+            ErrorScreen(f) { attempt++ }
         } else {
             DotsLoader(color = Color.White)
         }
@@ -405,7 +511,10 @@ private fun GenreStep(initial: Set<String>, onNext: (Set<String>) -> Unit) {
             ) {
                 items(Genres, key = { it.id }) { genre ->
                     val on = genre.id in sel
-                    fun toggle() { sel = if (on) sel - genre.id else sel + genre.id }
+                    fun toggle() {
+                        sel = if (on) sel - genre.id else sel + genre.id
+                        OnboardingPref.keepGenres(ctx, sel)
+                    }
                     Box {
                         MoodTile(genre.card, Modifier.fillMaxWidth(), rotate = false) { toggle() }
                         if (on) {
@@ -429,13 +538,12 @@ private fun GenreStep(initial: Set<String>, onNext: (Set<String>) -> Unit) {
 private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
-    var picked by remember { mutableStateOf<Map<String, ArtistInfo>>(emptyMap()) }
+    val ctx = LocalContext.current
+    var picked by remember { mutableStateOf(OnboardingPref.draftArtists(ctx).associateBy { slug(it.name) }) }
     var hits by remember { mutableStateOf<List<ArtistHit>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
+    var failure by remember { mutableStateOf<Throwable?>(null) }
 
-    LaunchedEffect(query, attempt) {
         val q = query.trim()
         failed = false
         if (q.length < 2) {
