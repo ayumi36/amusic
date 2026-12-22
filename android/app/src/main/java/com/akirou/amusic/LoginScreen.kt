@@ -200,12 +200,10 @@ fun LoginScreen(
                 .fillMaxSize()
                 .navigationBarsPadding()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.height(260.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (logoRes != 0) {
                     Image(painterResource(logoRes), null, Modifier.size(34.dp))
@@ -285,7 +283,7 @@ fun LoginScreen(
                 Text("Privacy policy", color = Muted, fontSize = 13.sp, modifier = Modifier.dimClickable { onPrivacy() })
                 Text("Terms of service", color = Muted, fontSize = 13.sp, modifier = Modifier.dimClickable { onTerms() })
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(40.dp))
         }
     }
 }
