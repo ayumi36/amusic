@@ -45,8 +45,14 @@ class MainActivity : ComponentActivity() {
             AmusicTheme {
                 val vm: AppVm = viewModel()
                 var showSplash by rememberSaveable { mutableStateOf(true) }
+                // signed-out users get the sunrise from the login page itself
+                var showSunrise by rememberSaveable { mutableStateOf(!OnboardingPref.active) }
+                LaunchedEffect(showSplash) { if (!showSplash) Intro.splashDone = true }
                 Box {
                     AppRoot(vm)
+                    if (showSunrise) {
+                        LoginScreen(firstLaunch = true, onBack = { showSunrise = false }, onIntroEnd = { showSunrise = false })
+                    }
                     if (showSplash) SplashScreen { showSplash = false }
                 }
             }
