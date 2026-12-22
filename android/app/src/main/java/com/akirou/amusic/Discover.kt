@@ -1,5 +1,12 @@
 package com.akirou.amusic
 
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -76,14 +83,93 @@ private fun AppVm.playPick(list: List<PluginResult>, r: PluginResult) {
 
 // ---------------------------------------------------------------- swipe feed
 
+/**
+ * Songs for Swipe & Discover: related to what you play, but by artists you don't already follow or play a lot,
+ * and never one you have heard or already swiped past. Rebuilt after 12 hours or when few unseen songs are left.
+ */
+object Discover {
+    private const val KEY = "discover_cache"
+    private const val SEEN = "discover_seen"
+    private const val TTL_MS = 12L * 60 * 60 * 1000
+
+    var items by mutableStateOf<List<PluginResult>>(emptyList())
+        private set
+    var loading by mutableStateOf(true)
+        private set
+
+    fun reset() {
+        items = emptyList()
+        loading = true
+    }
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE)
+
+    private fun seen(ctx: Context): List<String> = prefs(ctx).getString(SEEN, "").orEmpty().split(',').filter { it.isNotEmpty() }
+
+    fun markSeen(ctx: Context, key: String) {
+        val old = seen(ctx)
+        if (key !in old) prefs(ctx).edit().putString(SEEN, (old + key).takeLast(500).joinToString(",")).apply()
+    }
+
+    suspend fun refresh(ctx: Context, isFav: (String) -> Boolean) {
+        val swiped = seen(ctx).toHashSet()
+        val cached = ResultCache.read(ctx, KEY)
+        val unseen = cached?.second.orEmpty().filter { it.key !in swiped }
+        if (unseen.size >= 6 && System.currentTimeMillis() - cached!!.first < TTL_MS) {
+            items = unseen
+            loading = false
+            return
+        }
+        loading = items.isEmpty()
+        try {
+            val heard = Feed.history(ctx)
+            val mine = (Cloud.following.values.map { it.name } + Cloud.tasteTop(20))
+                .map { cleanArtist(it).lowercase() }.toHashSet()
+            val seeds = heard.shuffled().take(4)
+                .ifEmpty { mine.shuffled().take(3) }
+                .ifEmpty { OnboardingPref.genreTerms(ctx).shuffled().take(3) }
+            val lists = coroutineScope {
+                seeds.map { seed ->
+                    async { runCatching { NewPipeResolver.related(NewPipeResolver.searchSongs(seed).first().key) }.getOrDefault(emptyList()) }
+                }.awaitAll()
+            }
+            val next = lists.flatten().shuffled().distinctBy { it.key }
+                .filter { r ->
+                    r.key !in swiped && !isFav(r.key) &&
+                        cleanArtist(r.subtitle).lowercase() !in mine &&
+                        heard.none { it.startsWith(r.title, ignoreCase = true) }
+                }
+                .distinctBy { cleanArtist(it.subtitle).lowercase() } // one song per artist
+                .take(20)
+            if (next.isNotEmpty()) {
+                items = next
+                ResultCache.write(ctx, KEY, next)
+            } else {
+                items = unseen // offline: keep what we have
+            }
+        } finally {
+            loading = false
+        }
+    }
+}
+
 /** Three tall preview tiles on Home; tapping one opens the swipe feed on that song. */
 @Composable
 fun DiscoverCard(vm: AppVm) {
     val ctx = LocalContext.current
     var start by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(Unit) { Feed.refresh(ctx) }
-    val items = Feed.items
-    if (items.isEmpty()) return
+    val signature = AccountData.signature(ctx)
+    LaunchedEffect(signature) { Discover.refresh(ctx) { vm.isFavOnline(YT_PLUGIN, it) } }
+    val items = Discover.items
+    if (items.isEmpty()) {
+        if (Discover.loading) Column(Modifier.padding(top = 28.dp)) {
+            SectionHeader("Swipe & Discover")
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) { SkeletonBox(Modifier.weight(1f).aspectRatio(0.62f), 18.dp) }
+            }
+        }
+        return
+    }
     Column(Modifier.padding(top = 28.dp)) {
         SectionHeader("Swipe & Discover") { start = 0 }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,6 +246,7 @@ private fun SwipeFeed(vm: AppVm, items: List<PluginResult>, startPage: Int, onCl
             player.stop()
             progress = 0f
             paused = false
+            Discover.markSeen(ctx, items[page].key)
             note = "Loading…"
             val song = resolve(items[page])
             if (song == null) {
