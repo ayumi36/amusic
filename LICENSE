@@ -1,0 +1,12 @@
+AMusic is licensed under the GNU General Public License, version 3 or
+(at your option) any later version.
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+The complete, unmodified license text is published by the Free Software
+Foundation at:
+
+https://www.gnu.org/licenses/gpl-3.0.txt
+
+This project uses NewPipeExtractor, which is also licensed under
+GPL-3.0-or-later. See THIRD_PARTY_NOTICES.md for dependency details.

@@ -1,0 +1,57 @@
+name: Claude check
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["android/**", "tools/**", ".github/workflows/claude-check.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: claude-check-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # login planet: rendered with Blender, cached until the script changes
+      - uses: actions/cache@v4
+        id: planet
+        with:
+          path: android/app/src/main/res/drawable-nodpi/login_globe.webp
+          key: planet-${{ hashFiles('tools/render_planet.py') }}
+      - uses: actions/setup-python@v5
+        if: steps.planet.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.11"
+      - name: Render planet (Blender)
+        if: steps.planet.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxkbcommon0 libsm6 libxrender1 libxxf86vm1 libxfixes3
+          pip install -q bpy==4.2.0
+          python tools/render_planet.py "$PWD/android/app/src/main/res/drawable-nodpi/login_globe.webp"
+          test -s android/app/src/main/res/drawable-nodpi/login_globe.webp
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Prepare signing key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then echo "::error::SIGNING_KEY secret is missing"; exit 1; fi
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+          openssl pkcs12 -export -inkey "$RUNNER_TEMP/key.pem" -in android/signing/cert.pem -name androiddebugkey -passout pass:android -out android/app/debug.keystore
+      - name: Build APK
+        working-directory: android
+        run: gradle --no-daemon assembleRelease
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: amusic-apk
+          path: android/app/build/outputs/apk/release/*.apk

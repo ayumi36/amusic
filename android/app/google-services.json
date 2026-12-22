@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "176974466221",
+    "project_id": "amusic0",
+    "storage_bucket": "amusic0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:176974466221:android:67414cee15fbcfd0158a24",
+        "android_client_info": {
+          "package_name": "com.akr.amusic"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "176974466221-nhkuf2e7tsfegfpt8q14h1aqurm1qa3a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.akr.amusic",
+            "certificate_hash": "05c7de659fffc3de3f878302af5902a3224f33a1"
+          }
+        },
+        {
+          "client_id": "176974466221-8bfl7glj9cc8qi40vj12qhnip1otk8ff.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD23JF5u0pSogAAc_AV_d7LRNWtTjRu3VI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "176974466221-8bfl7glj9cc8qi40vj12qhnip1otk8ff.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
