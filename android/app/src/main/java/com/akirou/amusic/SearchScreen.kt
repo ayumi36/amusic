@@ -210,7 +210,7 @@ private suspend fun fetchSuggestions(q: String): List<String> = withContext(Disp
 
 private fun subtitleOf(plugin: MusicPlugin, result: PluginResult): String =
     if (plugin.category == "Metadata") result.subtitle
-    else listOf("Song", result.subtitle).filter { it.isNotBlank() }.joinToString(" \u2022 ")
+    else artistMeta(cleanArtist(result.subtitle), result.durationSec)
 
 @Composable
 private fun SearchCircleArt(url: String, size: Dp) {
