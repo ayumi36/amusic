@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -122,14 +124,33 @@ object MoodCovers {
     val urls = mutableStateMapOf<String, List<String>>()
     private val lock = Mutex()
 
-    /** Covers for one card that is not on Home (the onboarding genres). */
+    private val slots = Semaphore(4)
+    private val perCard = HashMap<String, Mutex>()
+    private const val COVER_TTL_MS = 7L * 24 * 60 * 60 * 1000
+
+    /**
+     * One cover for a card that is not on Home (the onboarding genres). A few load at once,
+     * and the picked address is remembered for a week so the next visit is instant.
+     */
     suspend fun ensure(ctx: Context, m: Mood) {
         if (urls[m.id] != null) return
-        lock.withLock {
+        perCard.getOrPut(m.id) { Mutex() }.withLock {
             if (urls[m.id] != null) return
-            val songs = runCatching { MoodRepo.songs(ctx.applicationContext, m) }.getOrDefault(emptyList())
-            val arts = songs.map { it.art }.filter { it.isNotBlank() }.distinct().take(15)
-            if (arts.isNotEmpty()) urls[m.id] = arts
+            val app = ctx.applicationContext
+            val saved = app.getSharedPreferences("amusic_covers", Context.MODE_PRIVATE)
+            val old = saved.getString(m.id, null)
+            if (old != null && System.currentTimeMillis() - saved.getLong("${m.id}_at", 0L) < COVER_TTL_MS) {
+                urls[m.id] = listOf(old)
+                return
+            }
+            slots.withPermit {
+                val songs = runCatching { MoodRepo.songs(app, m) }.getOrDefault(emptyList())
+                val art = songs.firstOrNull { it.art.isNotBlank() }?.art
+                if (art != null) {
+                    urls[m.id] = listOf(art)
+                    saved.edit().putString(m.id, art).putLong("${m.id}_at", System.currentTimeMillis()).apply()
+                }
+            }
         }
     }
 
@@ -154,18 +175,19 @@ private fun rotationSlot(offset: Long = 0L): Int = ((System.currentTimeMillis() 
 
 /** The cover shown for [m] right now. It moves to the next picture every few seconds (each mood on its own beat). */
 @Composable
-private fun rotatingMoodCover(m: Mood): String {
+private fun rotatingMoodCover(m: Mood, rotate: Boolean = true): String {
     val ctx = LocalContext.current
     LaunchedEffect(m.id) { if (m in MoodList) MoodCovers.ensureAll(ctx) else MoodCovers.ensure(ctx, m) }
     val stagger = MoodList.indexOf(m).coerceAtLeast(0) * STAGGER_MS
     val slot by produceState(rotationSlot(stagger)) {
-        while (true) {
+        while (rotate) {
             delay(ROTATE_MS - (System.currentTimeMillis() - stagger) % ROTATE_MS)
             value = rotationSlot(stagger)
         }
     }
     val list = MoodCovers.urls[m.id].orEmpty()
     if (list.isEmpty()) return ""
+    if (!rotate) return list.first()
     val beat = MoodList.indexOf(m).coerceAtLeast(0) * 5
     return list[(slot + beat) % list.size]
 }
@@ -238,9 +260,9 @@ fun MoodGrid(onOpen: (Mood) -> Unit) {
  * a tilted cover tucked in the bottom-right corner that changes from time to time.
  */
 @Composable
-internal fun MoodTile(m: Mood, modifier: Modifier = Modifier, height: Dp = 100.dp, onClick: () -> Unit) {
+internal fun MoodTile(m: Mood, modifier: Modifier = Modifier, height: Dp = 100.dp, rotate: Boolean = true, onClick: () -> Unit) {
     val ctx = LocalContext.current
-    val cover = rotatingMoodCover(m)
+    val cover = rotatingMoodCover(m, rotate)
     val tint by produceState<Color?>(null, cover) { value = moodCoverColor(ctx, cover) }
     val top by animateColorAsState(tint ?: m.top, tween(900), label = "moodTop")
     Box(
