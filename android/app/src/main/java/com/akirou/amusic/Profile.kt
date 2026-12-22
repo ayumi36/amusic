@@ -305,20 +305,21 @@ private fun SideSection(title: String, items: List<SideItem>) {
 fun FollowingScreen(onBack: () -> Unit, goArtist: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val list = Cloud.following.values.reversed()
+    var query by remember { mutableStateOf("") }
+    val shown = list.filter { it.name.contains(query, true) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Back") }
-            Text("Following", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        }
+        PageHeader("Following", onBack, query, { query = it })
         if (list.isEmpty()) {
             EmptyState(
                 EmptyArt.Artist,
                 "Not following anyone yet",
                 "Tap Follow on an artist page and they will show up here.",
             )
+        } else if (shown.isEmpty()) {
+            EmptyState(EmptyArt.Search, "No matches", "You don't follow anyone matching \"$query\".")
         } else {
             LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
-                itemsIndexed(list, key = { _, a -> a.id }) { _, a ->
+                itemsIndexed(shown, key = { _, a -> a.id }) { _, a ->
                     Row(
                         Modifier.fillMaxWidth().rippleClickable { goArtist(a.name) }.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -362,20 +363,21 @@ fun comingSoon(ctx: Context, what: String) {
 fun HistoryScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val items = remember { Feed.history(ctx) }
+    var query by remember { mutableStateOf("") }
+    val shown = items.filter { it.contains(query, true) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Back") }
-            Text("History", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        }
+        PageHeader("History", onBack, query, { query = it })
         if (items.isEmpty()) {
             EmptyState(
                 EmptyArt.History,
                 "Nothing played yet",
                 "Songs you listen to will be listed here.",
             )
+        } else if (shown.isEmpty()) {
+            EmptyState(EmptyArt.Search, "No matches", "Nothing in your history matches \"$query\".")
         } else {
             LazyColumn {
-                itemsIndexed(items) { _, entry ->
+                itemsIndexed(shown) { _, entry ->
                     Text(
                         entry,
                         maxLines = 1,
@@ -392,10 +394,7 @@ fun HistoryScreen(onBack: () -> Unit) {
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronLeft, "Back") }
-            Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        }
+        PageHeader("Settings", onBack)
         Text(
             "AMusic always uses the dark theme.",
             fontSize = 14.sp,
