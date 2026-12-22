@@ -298,6 +298,7 @@ fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult
                 style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 active = active,
+                accent = true,
             )
             Text(
                 if (number != null) fmt(song.durationMs) else song.artist,
