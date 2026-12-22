@@ -89,6 +89,8 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     var showFollowing by rememberSaveable { mutableStateOf(false) }
     var playlistId by rememberSaveable { mutableStateOf<String?>(null) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
+    var showAccounts by rememberSaveable { mutableStateOf(false) }
+    var loginEmail by rememberSaveable { mutableStateOf("") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
@@ -112,6 +114,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                 block()
                 AccountPref.set(ctx, Auth.currentName())
                 AccountPref.savePhoto(ctx, Auth.photoUrl())
+                AccountList.remember(ctx)
                 showLogin = false
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
@@ -229,12 +232,12 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
         SideMenu(
             visible = showMenu,
             onClose = { showMenu = false },
-            onLogin = { showMenu = false; showLogin = true },
+            onLogin = { showMenu = false; loginEmail = ""; showLogin = true },
             onProfile = { showMenu = false; showProfile = true },
             onDownloads = { showMenu = false; comingSoon(ctx, "Downloads") },
             onHistory = { showMenu = false; showHistory = true },
             onFollowing = { showMenu = false; showFollowing = true },
-            onSwitchAccount = { showMenu = false; showLogin = true },
+            onSwitchAccount = { showMenu = false; showAccounts = true },
             onSettings = { showMenu = false; showSettings = true },
             onHelp = { showMenu = false; comingSoon(ctx, "Help & Feedback") },
         )
@@ -245,7 +248,18 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                 playlistId = id
             },
         )
+        if (showAccounts) AccountSheet(
+            onClose = { showAccounts = false },
+            onPick = { acc ->
+                showAccounts = false
+                loginEmail = if (acc.method == "Google") "" else acc.email
+                showLogin = true
+                if (acc.method == "Google") runAuth { Auth.google(ctx) }
+            },
+            onAdd = { showAccounts = false; loginEmail = ""; showLogin = true },
+        )
         if (showLogin) LoginScreen(
+            initialEmail = loginEmail,
             loading = authLoading,
             error = authError,
             onCode = { e, c -> runAuth { Auth.codeLogin(e, c) } },
