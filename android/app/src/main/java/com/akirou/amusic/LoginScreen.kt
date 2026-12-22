@@ -32,6 +32,8 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.GppGood
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -177,9 +179,6 @@ fun LoginScreen(
     val emailShift by androidx.compose.animation.core.animateFloatAsState(
         if (step == STEP_EMAIL) 1f else 0f, tween(700), label = "emailShift",
     )
-    val rimPaint = remember {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
-    }
 
     val stars = remember {
         val rnd = kotlin.random.Random(11)
@@ -204,17 +203,20 @@ fun LoginScreen(
         val rnd = java.util.Random(23)
         List(26) { Star(rnd.nextFloat(), rnd.nextGaussian().toFloat() * 0.03f, 0.06f + rnd.nextFloat() * 0.10f, if (rnd.nextBoolean()) 1f else 0f) }
     }
-    val pulse by rememberInfiniteTransition(label = "sun").animateFloat(
-        0.8f, 1f,
-        infiniteRepeatable(tween(3600), RepeatMode.Reverse),
-        label = "sunPulse",
-    )
+    // no endless pulse: it redrew the whole sky on every frame
+    val pulse = 0.92f
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(LoginBg)
-            .drawBehind {
+            .background(LoginBg),
+    ) {
+        // the sky has its own cached layer, so buttons, typing and the cursor never repaint it
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawBehind {
                 val w = size.width
                 val h = size.height
                 val dp = 1.dp.toPx()
@@ -274,24 +276,24 @@ fun LoginScreen(
                     drawCircle(Color(0xFF100C0A), radius = radius, center = center)
                 }
 
-                // rim light: blurred strokes, so there are no visible lines or steps
-                drawIntoCanvas { canvas ->
-                    listOf(Triple(22f, 0.22f, 16f), Triple(7f, 0.50f, 6f), Triple(1.8f, 0.95f, 1.5f)).forEach { (wd, a, blur) ->
-                        rimPaint.strokeWidth = wd * dp
-                        rimPaint.maskFilter = android.graphics.BlurMaskFilter(blur * dp, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                        rimPaint.shader = android.graphics.RadialGradient(
-                            sun.x, sun.y, 1.1f * w,
-                            intArrayOf(
-                                Color(0xFFFFF1C8).copy(alpha = a).toArgb(),
-                                Color(0xFFFFC257).copy(alpha = a * 0.85f).toArgb(),
-                                Color(0xFFE8782C).copy(alpha = a * 0.55f).toArgb(),
-                                Color(0xFFA8522A).copy(alpha = a * 0.3f).toArgb(),
-                            ),
-                            floatArrayOf(0f, 0.3f, 0.65f, 1f),
-                            android.graphics.Shader.TileMode.CLAMP,
-                        )
-                        canvas.nativeCanvas.drawCircle(center.x, center.y, radius, rimPaint)
-                    }
+                // rim light: many faint arcs in small width steps look soft and cost far less than a blur
+                val rim = Brush.radialGradient(
+                    0f to Color(0xFFFFF1C8),
+                    0.3f to Color(0xFFFFC257).copy(alpha = 0.85f),
+                    0.65f to Color(0xFFE8782C).copy(alpha = 0.55f),
+                    1f to Color(0xFFA8522A).copy(alpha = 0.3f),
+                    center = sun, radius = 1.1f * w,
+                )
+                listOf(
+                    28f to 0.025f, 24f to 0.03f, 20f to 0.035f, 17f to 0.04f, 14f to 0.05f, 11.5f to 0.065f,
+                    9f to 0.08f, 7f to 0.1f, 5.5f to 0.13f, 4f to 0.18f, 2.8f to 0.3f, 1.5f to 0.9f,
+                ).forEach { (wd, a) ->
+                    drawArc(
+                        rim, startAngle = 245f, sweepAngle = 50f, useCenter = false,
+                        topLeft = Offset(center.x - radius, center.y - radius),
+                        size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+                        alpha = a, style = Stroke(wd * dp),
+                    )
                 }
                 // the glare spills over the planet: screen blending lights the clouds instead of covering them
                 glow(Color(0xFFD9601E), 0.34f * pulse * t, 0.85f * w, blend = BlendMode.Screen)
@@ -300,8 +302,8 @@ fun LoginScreen(
                 glow(Color(0xFFFFF6DC), t, 30f * dp, blend = BlendMode.Screen)
                 // fade to the page colour so the buttons sit on calm black
                 drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.70f to LoginBg, startY = 0f, endY = h))
-            },
-    ) {
+                },
+        )
         // no back arrow on the first screen at first launch: login is required
         if (!firstLaunch || step != STEP_START) {
             IconButton(
