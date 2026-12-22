@@ -48,6 +48,11 @@ object Playlists {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("amusic", Context.MODE_PRIVATE)
 
+    fun reset() {
+        all = emptyList()
+        loaded = false
+    }
+
     fun load(ctx: Context) {
         if (loaded) return
         loaded = true
