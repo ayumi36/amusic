@@ -28,6 +28,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.GppGood
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -61,7 +66,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
-private val LoginBg = Color(0xFF0A090B)
+private val LoginBg = Color(0xFF080A11)
 private val PillDark = Color(0xFF28282B)
 private val FieldBg = Color(0xFF1C1C1F)
 private val Muted = Color(0xFF8E8E98)
@@ -167,6 +172,25 @@ fun LoginScreen(
         val rnd = kotlin.random.Random(11)
         List(120) { Star(rnd.nextFloat(), rnd.nextFloat() * 0.36f, 0.35f + rnd.nextFloat() * 0.9f, 0.25f + rnd.nextFloat() * 0.65f) }
     }
+    // the galaxy: a diagonal band in the upper right, dense in the middle and thinning outwards
+    val galaxy = remember {
+        val rnd = java.util.Random(5)
+        List(420) {
+            val along = rnd.nextFloat()
+            val off = rnd.nextGaussian().toFloat() * 0.055f
+            Star(
+                0.42f + 0.60f * along + off * 0.7f,
+                0.25f - 0.25f * along + off * 0.35f,
+                0.2f + rnd.nextFloat() * rnd.nextFloat() * 0.9f,
+                0.15f + rnd.nextFloat() * 0.6f,
+            )
+        }
+    }
+    // soft clouds of the band: position along it, sideways shift, size, warm or cool
+    val nebula = remember {
+        val rnd = java.util.Random(23)
+        List(26) { Star(rnd.nextFloat(), rnd.nextGaussian().toFloat() * 0.03f, 0.06f + rnd.nextFloat() * 0.10f, if (rnd.nextBoolean()) 1f else 0f) }
+    }
     val pulse by rememberInfiniteTransition(label = "sun").animateFloat(
         0.8f, 1f,
         infiniteRepeatable(tween(3600), RepeatMode.Reverse),
@@ -199,16 +223,28 @@ fun LoginScreen(
                     drawCircle(Brush.radialGradient(*stops, center = at, radius = r), radius = r, center = at)
                 }
 
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF020203), Color(0xFF0B0A0C))))
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF04050B), LoginBg)))
+                nebula.forEach { n ->
+                    val at = Offset((0.45f + 0.55f * n.x + n.y) * w, (0.24f - 0.23f * n.x + n.y * 0.5f - 0.04f * p) * h)
+                    val tint = if (n.a > 0.5f) Color(0xFF9A6A55) else Color(0xFF55618F)
+                    val r = n.r * w
+                    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.11f), Color.Transparent), center = at, radius = r), r, at)
+                }
+                galaxy.forEach { s ->
+                    drawCircle(Color(0xFFE9E4F2).copy(alpha = s.a), s.r * dp, Offset(s.x * w, (s.y - 0.04f * p) * h))
+                }
+                // one shooting star, fading towards its tail
+                val head = Offset(0.13f * w, 0.155f * h)
+                val tail = Offset(0.34f * w, 0.102f * h)
+                drawLine(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.8f), Color.Transparent), head, tail), head, tail, 1.2f * dp, StrokeCap.Round)
                 stars.forEach { s ->
                     drawCircle(Color.White.copy(alpha = s.a), s.r * dp, Offset(s.x * w, (s.y - 0.04f * p * s.r) * h))
                 }
                 // everything here is behind the planet
-                glow(Ember, 0.34f * pulse * t, 1.15f * w)
-                glow(Warm, 0.28f * pulse * t, 0.55f * w)
-                val side = top + 0.12f * w
-                glow(Color(0xFFC47434), 0.32f * t, 0.8f * w, Offset(0f, side))
-                glow(Color(0xFFC47434), 0.32f * t, 0.8f * w, Offset(w, side))
+                // a soft dome around the sun, then a flat band of light that follows the horizon
+                glow(Ember, 0.30f * pulse * t, 0.75f * w)
+                glow(Warm, 0.42f * pulse * t, 0.30f * w)
+                scale(1f, 0.2f, pivot = sun) { glow(Color(0xFFE08A3C), 0.55f * pulse * t, 1.3f * w) }
 
                 if (planet != null) {
                     // render: 1.5w wide, horizon 60/1080 w below its top edge
@@ -226,14 +262,14 @@ fun LoginScreen(
                 }
 
                 // rim light around the sun: wide and faint to thin and bright
-                listOf(12f to 0.07f, 6f to 0.11f, 3.2f to 0.22f, 1.4f to 0.9f).forEach { (wd, a) ->
+                listOf(14f to 0.08f, 7f to 0.14f, 3.2f to 0.30f, 1.5f to 0.95f).forEach { (wd, a) ->
                     drawCircle(
                         Brush.radialGradient(
                             0f to Color(0xFFFFF3DC).copy(alpha = a),
-                            0.35f to Color(0xFFE2A869).copy(alpha = a * 0.8f),
-                            0.8f to Color(0xFF8A5A33).copy(alpha = a * 0.25f),
-                            1f to Color(0xFF8A5A33).copy(alpha = a * 0.18f),
-                            center = sun, radius = 0.95f * w,
+                            0.3f to Color(0xFFF0B06A).copy(alpha = a * 0.85f),
+                            0.7f to Color(0xFFB87440).copy(alpha = a * 0.55f),
+                            1f to Color(0xFF9A6238).copy(alpha = a * 0.35f),
+                            center = sun, radius = 1.1f * w,
                         ),
                         radius = radius, center = center, style = Stroke(wd * dp),
                     )
@@ -241,8 +277,9 @@ fun LoginScreen(
                 // the sun itself never shows through the planet
                 val disc = Path().apply { addOval(Rect(center, radius)) }
                 clipPath(disc, ClipOp.Difference) {
-                    glow(Color(0xFFFFE6C2), 0.7f, 55f * dp)
-                    glow(Color.White, 1f, 20f * dp)
+                    glow(Color(0xFFFFA24A), 0.55f * t, 110f * dp)
+                    glow(Color(0xFFFFE0B0), 0.9f * t, 55f * dp)
+                    glow(Color.White, 1f, 24f * dp)
                 }
                 // fade to the page colour so the buttons sit on calm black
                 drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.70f to LoginBg, startY = 0f, endY = h))
@@ -256,7 +293,7 @@ fun LoginScreen(
             ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
         }
 
-        val logoGap by animateDpAsState(if (step == STEP_START) 160.dp else 32.dp, tween(700), label = "logoGap")
+        val logoGap by animateDpAsState(if (step == STEP_START) 128.dp else 24.dp, tween(700), label = "logoGap")
         Column(
             Modifier
                 .fillMaxSize()
@@ -271,6 +308,8 @@ fun LoginScreen(
                 Spacer(Modifier.width(12.dp))
                 Text("Amusic", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
             }
+            Spacer(Modifier.height(14.dp))
+            Text("MUSIC FOR EVERY MOOD", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, letterSpacing = 5.sp, maxLines = 1)
             Spacer(Modifier.height(logoGap))
 
             val shown = sendError ?: if (step != STEP_EMAIL) error else null
@@ -340,12 +379,25 @@ fun LoginScreen(
             }
 
             Spacer(Modifier.height(24.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                Text("Privacy policy", color = Muted, fontSize = 13.sp, modifier = Modifier.dimClickable { onPrivacy() })
-                Text("Terms of service", color = Muted, fontSize = 13.sp, modifier = Modifier.dimClickable { onTerms() })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                LegalLink(Icons.Outlined.GppGood, "Privacy policy", onPrivacy)
+                Box(Modifier.width(1.dp).height(16.dp).background(Color.White.copy(alpha = 0.18f)))
+                LegalLink(Icons.Outlined.Description, "Terms of service", onTerms)
             }
             Spacer(Modifier.height(40.dp))
         }
+    }
+}
+
+@Composable
+private fun LegalLink(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.dimClickable { onClick() }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, null, tint = Muted, modifier = Modifier.size(18.dp))
+        Text(label, color = Muted, fontSize = 13.sp)
     }
 }
 
