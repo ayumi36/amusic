@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 var showSplash by rememberSaveable { mutableStateOf(true) }
                 // signed-out users get the sunrise from the login page itself
                 var showSunrise by rememberSaveable { mutableStateOf(!OnboardingPref.active) }
-                LaunchedEffect(showSplash) { if (!showSplash) Intro.splashDone = true }
+                LaunchedEffect(showSplash) { Intro.splashDone = !showSplash }
                 Box {
                     AppRoot(vm)
                     if (showSunrise) {
