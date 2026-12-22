@@ -20,16 +20,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -258,6 +258,11 @@ fun OnboardingFlow() {
         }
     }
 
+    // start on the first genre covers right away (also while the login page is up)
+    LaunchedEffect(Unit) {
+        Genres.take(12).forEach { g -> launch { MoodCovers.ensure(ctx, g.card) } }
+    }
+
     AnimatedContent(
         stage,
         modifier = Modifier.fillMaxSize().background(Ink),
@@ -359,7 +364,7 @@ private fun GenreStep(initial: Set<String>, onNext: (Set<String>) -> Unit) {
                     val on = genre.id in sel
                     fun toggle() { sel = if (on) sel - genre.id else sel + genre.id }
                     Box {
-                        MoodTile(genre.card, Modifier.fillMaxWidth()) { toggle() }
+                        MoodTile(genre.card, Modifier.fillMaxWidth(), rotate = false) { toggle() }
                         if (on) {
                             Box(Modifier.matchParentSize().border(2.5.dp, Color.White, RoundedCornerShape(18.dp)))
                             Box(
@@ -409,33 +414,37 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
         }.map { Tile(it.name) }
     }
 
-    Box(Modifier.fillMaxSize().background(Ink).imePadding()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Ink)) {
+        // only the list moves up for the keyboard: the button stays at the bottom of the screen
+        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             Header("Pick your artists", "Follow at least $MIN_PICKS to build your feed.")
-            TextField(
+            BasicTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                placeholder = { Text("Search artists", color = Muted) },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear") }
-                },
-                shape = RoundedCornerShape(27.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = CardBg,
-                    unfocusedContainerColor = CardBg,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    cursorColor = Color.White,
-                    focusedLeadingIconColor = Muted,
-                    unfocusedLeadingIconColor = Muted,
-                    focusedTrailingIconColor = Muted,
-                    unfocusedTrailingIconColor = Muted,
-                ),
+                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                cursorBrush = SolidColor(Color.White),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                decorationBox = { field ->
+                    Row(
+                        Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(CardBg)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Search, null, tint = Muted, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (query.isEmpty()) Text("Search artists", color = Muted, fontSize = 14.sp)
+                            field()
+                        }
+                        if (query.isNotEmpty()) {
+                            Icon(
+                                Icons.Rounded.Close, "Clear", tint = Muted,
+                                modifier = Modifier.clip(CircleShape).clickable { query = "" }.padding(4.dp).size(18.dp),
+                            )
+                        }
+                    }
+                },
             )
             if (query.isBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -457,7 +466,7 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 130.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
@@ -468,6 +477,8 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
                         }
                     }
                 }
+                // artists fade out under the chips instead of being cut by a hard edge
+                Box(Modifier.fillMaxWidth().height(32.dp).background(Brush.verticalGradient(listOf(Ink, Color.Transparent))))
                 if (tiles.isEmpty() && query.isNotBlank()) {
                     Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
                         if (searching) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.5.dp)
