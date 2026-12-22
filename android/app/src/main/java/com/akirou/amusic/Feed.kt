@@ -130,6 +130,11 @@ object Feed {
 
     private var cacheRead = false
 
+    fun reset() {
+        items = emptyList()
+        cacheRead = false
+    }
+
     /** Shows the saved feed right away. */
     fun readCache(ctx: Context) {
         if (cacheRead) return
@@ -141,11 +146,14 @@ object Feed {
     suspend fun refresh(ctx: Context) {
         readCache(ctx)
         val cached = ResultCache.read(ctx, KEY)
-        val fresh = cached != null && System.currentTimeMillis() - cached.first < TTL_MS
+        val signature = AccountData.signature(ctx)
+        val fresh = cached != null && System.currentTimeMillis() - cached.first < TTL_MS &&
+            prefs(ctx).getString("feed_sig", null) == signature
         if (items.isNotEmpty() && fresh) return
 
         val heard = history(ctx)
-        val artists = Cloud.tasteTop(4)
+        val followed = Cloud.following.values.map { it.name }.takeLast(3).reversed()
+        val artists = (followed + Cloud.tasteTop(3)).distinctBy { it.lowercase() }.take(4)
         if (heard.isEmpty() && artists.isEmpty()) return
 
         val lists = coroutineScope {
@@ -173,10 +181,7 @@ object Feed {
         if (next.isEmpty()) return // offline: keep what we have
         items = next
         ResultCache.write(ctx, KEY, next)
-    }
-}
-
-/** One online song row: artwork, title, artist, heart and a 3-dots menu on the right. */
+        prefs(ctx).edit().putString("feed_sig", signature).apply(): artwork, title, artist, heart and a 3-dots menu on the right. */
 @Composable
 fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () -> Unit) {
     val colors = MaterialTheme.colorScheme
