@@ -109,11 +109,12 @@ private fun Adjust(title: String, value: Int, range: IntRange, unit: String, les
 @Composable
 private fun IslandPage(onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var on by remember { mutableStateOf(IslandPref.enabled(ctx) && Settings.canDrawOverlays(ctx)) }
+    var overBar by remember { mutableStateOf(IslandService.instance != null) }
+    var on by remember { mutableStateOf(IslandPref.enabled(ctx) && (overBar || Settings.canDrawOverlays(ctx))) }
     var shape by remember { mutableStateOf(IslandPref.shape(ctx)) }
     var width by remember { mutableStateOf(IslandPref.width(ctx)) }
     var x by remember { mutableStateOf(IslandPref.x(ctx)) }
-    var y by remember { mutableStateOf(IslandPref.y(ctx).let { if (it < 0) IslandPref.statusBarDp(ctx) else it }) }
+    var y by remember { mutableStateOf(IslandPref.y(ctx).coerceAtLeast(0)) }
     var height by remember { mutableStateOf(IslandPref.height(ctx)) }
     var round by remember { mutableStateOf(IslandPref.round(ctx)) }
     var maxWidth by remember { mutableStateOf(IslandPref.maxWidth(ctx)) }
@@ -123,13 +124,23 @@ private fun IslandPage(onBack: () -> Unit) {
         on = Settings.canDrawOverlays(ctx)
         IslandPref.setEnabled(ctx, on)
     }
+    // back from the system accessibility page
+    val accessibility = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        overBar = IslandService.instance != null
+        if (overBar) {
+            on = true
+            IslandPref.setEnabled(ctx, true)
+        } else {
+            on = IslandPref.enabled(ctx) && Settings.canDrawOverlays(ctx)
+        }
+    }
     DisposableEffect(Unit) {
         IslandPref.preview = true
         onDispose { IslandPref.preview = false }
     }
 
     fun toggle(value: Boolean) {
-        if (value && !Settings.canDrawOverlays(ctx)) {
+        if (value && !overBar && !Settings.canDrawOverlays(ctx)) {
             permission.launch(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", ctx.packageName, null)),
             )
@@ -143,6 +154,13 @@ private fun IslandPage(onBack: () -> Unit) {
         PageHeader("Floating Island", onBack)
         SettingRow("Show Floating Island", "Needs \"Display over other apps\"", { toggle(!on) }) {
             Switch(checked = on, onCheckedChange = { toggle(it) })
+        }
+        SettingRow(
+            "Show over status bar",
+            if (overBar) "On" else "Turn on \"Amusic Floating Island\" in Accessibility",
+            { accessibility.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+        ) {
+            Switch(checked = overBar, onCheckedChange = { accessibility.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         }
         if (on) {
             Text("Shape", Modifier.padding(start = 20.dp, top = 12.dp), fontWeight = FontWeight.Bold)
@@ -175,7 +193,7 @@ private fun IslandPage(onBack: () -> Unit) {
                 width = IslandPref.width(ctx)
                 height = IslandPref.height(ctx)
                 x = IslandPref.x(ctx)
-                y = IslandPref.statusBarDp(ctx)
+                y = 0
                 round = IslandPref.round(ctx)
                 maxWidth = IslandPref.maxWidth(ctx)
             })
