@@ -321,9 +321,9 @@ fun LoginScreen(
                 }
                 // everything here is behind the planet
                 // a soft dome around the sun, then a flat band of light that follows the horizon
-                glow(Color(0xFFB8481C), 0.20f * pulse * wide, (0.35f + 0.65f * t) * w)
-                glow(Color(0xFFFF8A2A), 0.25f * pulse * wide, (0.15f + 0.40f * t) * w)
-                glow(Color(0xFFFFD36B), 0.34f * pulse * t, (0.07f + 0.27f * t) * w)
+                glow(Color(0xFFB8481C), 0.14f * pulse * wide, (0.20f + 0.35f * t) * w)
+                glow(Color(0xFFFF8A2A), 0.22f * pulse * wide, (0.10f + 0.23f * t) * w)
+                glow(Color(0xFFFFD36B), 0.32f * pulse * t, (0.05f + 0.15f * t) * w)
 
                 // opaque body under the picture, so no sky or glow shows through the planet
                 drawCircle(Color(0xFF100C0A), radius = radius - 1f * dp, center = center)
@@ -362,8 +362,8 @@ fun LoginScreen(
                     )
                 }
                 // a little light scatters onto the ground, the sun itself never paints over the planet
-                glow(Color(0xFFD9601E), 0.18f * pulse * wide, 0.75f * w, blend = BlendMode.Screen)
-                glow(Color(0xFFFF9A33), 0.20f * pulse * t, 0.30f * w, blend = BlendMode.Screen)
+                glow(Color(0xFFD9601E), 0.13f * pulse * wide, 0.42f * w, blend = BlendMode.Screen)
+                glow(Color(0xFFFF9A33), 0.18f * pulse * t, 0.20f * w, blend = BlendMode.Screen)
                 clipPath(limb, ClipOp.Difference) {
                     glow(Color(0xFFFFD873), 0.70f * spark, (30f + 80f * t) * dp, blend = BlendMode.Screen)
                     glow(Color(0xFFFFF6DC), 1.0f * spark, (10f + 38f * t) * dp, blend = BlendMode.Screen)
