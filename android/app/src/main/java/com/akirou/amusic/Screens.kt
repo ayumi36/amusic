@@ -513,18 +513,12 @@ fun SongsScreen(vm: AppVm, onBack: (() -> Unit)? = null) {
         else vm.songs.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = if (onBack != null) 8.dp else 20.dp, top = 12.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ChevronLeft, "Back")
-                }
-            }
-            Text(if (onBack != null) "Device songs" else "Songs", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        if (onBack != null) {
+            PageHeader("Device songs", onBack, query, { query = it })
+        } else {
+            Text("Songs", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 10.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            CompactSearchField(query, { query = it }, "Search songs")
         }
-        CompactSearchField(query, { query = it }, "Search songs")
         Spacer(Modifier.height(8.dp))
         if (vm.loaded && list.isEmpty()) {
             if (query.isBlank()) {
