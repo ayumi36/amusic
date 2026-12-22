@@ -157,6 +157,7 @@ object Cloud {
     private suspend fun pullTaste(u: String) {
         runCatching {
             val snap = db().collection("users").document(u).get().await()
+            app?.let { OnboardingPref.syncGenres(it, (snap.get("genres") as? List<*>)?.filterIsInstance<String>().orEmpty()) }
             @Suppress("UNCHECKED_CAST")
             val remote = snap.get("taste") as? Map<String, Map<String, Any?>> ?: return
             val o = tasteMap()
