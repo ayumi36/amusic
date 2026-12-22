@@ -197,6 +197,7 @@ fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () ->
                 style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                 color = colors.onSurface,
                 active = vm.current?.vid == r.key,
+                accent = true,
             )
             Text(
                 cleanArtist(r.subtitle),
