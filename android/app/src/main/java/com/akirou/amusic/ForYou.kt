@@ -142,16 +142,28 @@ object ForYou {
         return out.distinctBy { it.key }
     }
 
-    /** Keeps only songs YouTube says were published recently; songs without a date are dropped. */
-    private suspend fun onlyRecent(list: List<PluginResult>): List<PluginResult> = coroutineScope {
-        val gate = Semaphore(6)
+    /**
+     * Keeps only songs YouTube says were published recently; songs without a date are dropped.
+     * Each date needs a whole video page, so dates are remembered on the phone, and [found] gets the
+     * list after every batch so the row can fill up while the rest is still being checked.
+     */
+    private suspend fun onlyRecent(ctx: Context, list: List<PluginResult>, found: (List<PluginResult>) -> Unit): List<PluginResult> = coroutineScope {
+        val dates = ctx.getSharedPreferences("amusic_dates", Context.MODE_PRIVATE)
         val cutoff = System.currentTimeMillis() - NEW_WINDOW_MS
-        list.map { r ->
-            async {
-                val at = gate.withPermit { NewPipeResolver.publishedAt(r.key) }
-                if (at != null && at >= cutoff) r else null
-            }
-        }.awaitAll().filterNotNull()
+        val out = ArrayList<PluginResult>()
+        for (batch in list.chunked(6)) {
+            out += batch.map { r ->
+                async {
+                    val saved = dates.getLong(r.key, 0L)
+                    val at = if (saved > 0L) saved else NewPipeResolver.publishedAt(r.key)
+                        ?.also { dates.edit().putLong(r.key, it).apply() }
+                    if (at != null && at >= cutoff) r else null
+                }
+            }.awaitAll().filterNotNull()
+            if (out.isNotEmpty()) found(out.take(16))
+            if (out.size >= 16) break
+        }
+        out.take(16)
     }
 
     suspend fun refresh(ctx: Context) = gate.withLock {
@@ -189,7 +201,7 @@ object ForYou {
         try {
             val (news, tastes) = coroutineScope {
                 val n = artists.take(4).map { a ->
-                    async { runCatching { NewPipeResolver.searchSongs("$a new song 2026").take(8) }.getOrDefault(emptyList()) }
+                    async { runCatching { NewPipeResolver.searchSongs("$a new song ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)}").take(8) }.getOrDefault(emptyList()) }
                 }
                 val t = artists.map { a ->
                     async { runCatching { NewPipeResolver.searchSongs("$a best songs").take(5) }.getOrDefault(emptyList()) }
@@ -197,7 +209,11 @@ object ForYou {
                 n.awaitAll() to t.awaitAll()
             }
             val gotAnything = news.any { it.isNotEmpty() } || tastes.any { it.isNotEmpty() }
-            val newList = onlyRecent(mix(news).take(30)).take(16)
+            // the taste row needs no date checks, so show it right away
+            val early = mix(tastes).take(16)
+            if (early.isNotEmpty()) taste = early
+            val hadNews = newReleases.isNotEmpty()
+            val newList = onlyRecent(ctx, mix(news).take(30)) { if (!hadNews) newReleases = it }
             val tasteList = mix(tastes).filter { r -> newList.none { it.key == r.key } }.take(16)
             if (gotAnything) { // offline: keep what we have; online but nothing new: remember the empty result for 12 h
                 newReleases = newList
