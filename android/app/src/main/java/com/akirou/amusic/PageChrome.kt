@@ -124,6 +124,10 @@ fun PageHeader(title: String, onBack: () -> Unit, query: String = "", onQuery: (
     }
 }
 
+/** "Artist \u2022 3:14" under a song title; just the artist when the length is unknown. */
+fun artistMeta(artist: String, durationSec: Long): String =
+    listOf(artist, if (durationSec > 0) fmt(durationSec * 1000L) else "").filter { it.isNotBlank() }.joinToString(" \u2022 ")
+
 /** Loading mark for a tapped song: three dots that light up one after another. */
 @Composable
 fun DotsLoader(modifier: Modifier = Modifier, color: Color = Accent, dot: Dp = 6.dp) {
