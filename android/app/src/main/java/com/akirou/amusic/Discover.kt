@@ -171,7 +171,7 @@ fun DiscoverCard(vm: AppVm) {
         return
     }
     Column(Modifier.padding(top = 28.dp)) {
-        SectionHeader("Swipe & Discover") { start = 0 }
+        SectionHeader("Swipe & Discover")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (i in 0 until 3) {
                 val r = items.getOrNull(i)
