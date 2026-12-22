@@ -82,6 +82,7 @@ private class Star(val x: Float, val y: Float, val r: Float, val a: Float)
  */
 @Composable
 fun LoginScreen(
+    initialEmail: String = "",
     loading: Boolean = false,
     error: String? = null,
     onCode: (email: String, code: String) -> Unit = { _, _ -> },
@@ -95,7 +96,7 @@ fun LoginScreen(
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(STEP_START) }
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(initialEmail) }
     var code by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
