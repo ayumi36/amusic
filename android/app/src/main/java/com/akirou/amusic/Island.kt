@@ -93,8 +93,8 @@ object IslandPref {
 }
 
 /** Equalizer bars that dance while a song plays. Decorative: it does not read the audio. */
-private class Bars(ctx: Context, color: Int, private val playing: Boolean) : View(ctx) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+private class Bars(ctx: Context, tint: Int, private val playing: Boolean) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint }
     private val speeds = floatArrayOf(7.3f, 9.7f, 6.1f, 8.5f)
 
     override fun onDraw(canvas: Canvas) {
