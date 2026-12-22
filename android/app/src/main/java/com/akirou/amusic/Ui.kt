@@ -301,7 +301,7 @@ fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult
                 accent = true,
             )
             Text(
-                if (number != null) fmt(song.durationMs) else cleanArtist(song.artist),
+                if (number != null) fmt(song.durationMs) else artistMeta(cleanArtist(song.artist), song.durationMs / 1000L),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = 13.sp,
@@ -309,7 +309,6 @@ fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult
             )
         }
         Spacer(Modifier.width(8.dp))
-        if (number == null) Text(fmt(song.durationMs), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (vm != null) {
             if (online != null) OnlineSongActions(vm, online, onPlay = onClick, heart = number == null)
             else LocalSongActions(vm, song, onPlay = onClick, heart = number == null)
