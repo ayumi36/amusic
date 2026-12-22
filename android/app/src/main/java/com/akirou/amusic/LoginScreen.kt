@@ -116,7 +116,13 @@ fun LoginScreen(
     var googleClicked by remember { mutableStateOf(false) }
     // a wrong-code message goes away as soon as the code is edited, and can show again after the next try
     var hideError by remember { mutableStateOf(false) }
-    LaunchedEffect(loading) { if (loading) hideError = false else googleClicked = false }
+    LaunchedEffect(loading) {
+        if (loading) {
+            hideError = false
+        } else {
+            googleClicked = false
+        }
+    }
     LaunchedEffect(wait) { if (wait > 0) { delay(1000); wait-- } }
 
     val planet = remember {
