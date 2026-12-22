@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -80,18 +79,25 @@ internal fun SheetRow(op: SheetOp) {
         Modifier
             .fillMaxWidth()
             .rippleClickable(onClick = op.onClick)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 24.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(op.icon, null, tint = op.tint ?: colors.onSurface.copy(alpha = 0.75f), modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(20.dp))
-        Text(op.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(op.icon, null, tint = op.tint ?: colors.onSurface.copy(alpha = 0.75f), modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(
+            op.label,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            color = op.tint ?: colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 /**
- * A song's menu. A header card (cover, title, artist, heart), then round quick actions ([quick]: the actions
- * used most, Play filled with the accent), then the remaining [ops] grouped in one soft card.
+ * A song's menu. A plain header (cover, title, artist and length, heart), then the quick actions ([quick])
+ * as three pills in one row with Play filled in the accent, then the remaining [ops] as plain rows.
  * Leave [fav] null to hide the heart.
  */
 @Composable
@@ -106,12 +112,9 @@ internal fun SongSheet(
     art: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val card = colors.onSurface.copy(alpha = 0.05f)
     MinimalSheet(onDismiss) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp)).background(card)
-                .padding(start = 12.dp, end = if (fav != null) 4.dp else 12.dp, top = 12.dp, bottom = 12.dp),
+            Modifier.padding(start = 20.dp, end = if (fav != null) 12.dp else 20.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             art()
@@ -129,45 +132,36 @@ internal fun SongSheet(
             }
         }
         if (quick.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                quick.take(3).forEach { op -> QuickAction(op, Modifier.weight(1f)) }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                quick.take(3).forEach { op -> QuickPill(op, Modifier.weight(1f)) }
             }
         } else {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
         }
-        if (ops.isNotEmpty()) {
-            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(card)) {
-                ops.forEach { SheetRow(it) }
-            }
-        }
+        ops.forEach { SheetRow(it) }
     }
 }
 
-/** A round button with its label under it. */
+/** A pill with the icon beside its label. Play is filled with the accent. */
 @Composable
-private fun QuickAction(op: SheetOp, modifier: Modifier = Modifier) {
+private fun QuickPill(op: SheetOp, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val primary = op.label == "Play"
-    Column(
-        modifier.rippleClickable(onClick = op.onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val fg = if (primary) Color.White else colors.onSurface
+    Row(
+        modifier.height(44.dp).clip(RoundedCornerShape(22.dp))
+            .background(if (primary) colors.primary else colors.onSurface.copy(alpha = 0.08f))
+            .rippleClickable(onClick = op.onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        Box(
-            Modifier.size(60.dp).clip(CircleShape)
-                .background(if (primary) colors.primary else colors.onSurface.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(op.icon, null, tint = if (primary) Color.White else op.tint ?: colors.onSurface, modifier = Modifier.size(26.dp))
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            op.label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Icon(op.icon, null, tint = fg, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(op.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
