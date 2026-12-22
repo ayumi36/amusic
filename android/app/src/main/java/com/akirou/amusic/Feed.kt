@@ -265,9 +265,9 @@ fun OnlineTrackSheet(
             add(SheetOp(Icons.Rounded.Person, "Go to $artist") { onDismiss(); goArtist(artist) })
         }
         if (pluginId == YT_PLUGIN) add(shareOp)
-        if (onRemove != null) add(SheetOp(Icons.Rounded.Delete, "Remove from playlist") { onDismiss(); onRemove() })
+        if (onRemove != null) add(SheetOp(Icons.Rounded.Delete, "Remove from playlist", androidx.compose.ui.graphics.Color(0xFFE5484D)) { onDismiss(); onRemove() })
     }
-    SongSheet(onDismiss, r.title, artist, ops, quick, fav, { vm.toggleFavOnline(pluginId, r) }) {
+    SongSheet(onDismiss, r.title, artistMeta(artist, r.durationSec), ops, quick, fav, { vm.toggleFavOnline(pluginId, r) }) {
         Artwork(onlineSong(r.key, r.title, r.subtitle, "", art = r.art), Modifier.size(52.dp), 12.dp, 160)
     }
 }
@@ -344,7 +344,7 @@ fun LocalSongSheet(
         }
         add(SheetOp(Icons.Rounded.Share, "Share") { onDismiss(); shareText(ctx, "${song.title} - ${song.artist}") })
     }
-    SongSheet(onDismiss, song.title, artist, ops, quick, fav, { vm.toggleFav(song.id) }) { Artwork(song, Modifier.size(52.dp), 12.dp, 160) }
+    SongSheet(onDismiss, song.title, artistMeta(artist, song.durationMs / 1000L), ops, quick, fav, { vm.toggleFav(song.id) }) { Artwork(song, Modifier.size(52.dp), 12.dp, 160) }
 }
 
 @Composable
