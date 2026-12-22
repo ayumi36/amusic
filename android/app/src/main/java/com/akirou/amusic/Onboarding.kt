@@ -71,6 +71,22 @@ object OnboardingPref {
 
     fun saveGenres(ctx: Context, ids: Set<String>) {
         prefs(ctx).edit().putStringSet("genres", ids.toSet()).apply()
+        upload(ids)
+    }
+
+    private fun upload(ids: Set<String>) {
+        val u = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return
+        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(u)
+            .set(mapOf("genres" to ids.toList()), com.google.firebase.firestore.SetOptions.merge())
+    }
+
+    /** The account's saved picks win; an account with none gets the ones on this phone. */
+    fun syncGenres(ctx: Context, remote: List<String>) {
+        if (remote.isEmpty()) {
+            genres(ctx).takeIf { it.isNotEmpty() }?.let { upload(it) }
+            return
+        }
+        prefs(ctx).edit().putStringSet("genres", remote.toSet()).putBoolean("onboarded", true).apply()
     }
 
     fun genres(ctx: Context): Set<String> = prefs(ctx).getStringSet("genres", emptySet())?.toSet() ?: emptySet()
