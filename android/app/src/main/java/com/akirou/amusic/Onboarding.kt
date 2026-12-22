@@ -49,6 +49,9 @@ import coil.request.ImageRequest
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -80,6 +83,21 @@ object OnboardingPref {
 
     private fun styleDoc(uid: String) =
         FirebaseFirestore.getInstance().collection("users").document(uid).collection("style").document("picks")
+
+    /** True when the account can really be read from the server: without that, saved picks must not be replaced. */
+    suspend fun reachAccount(): Boolean {
+        val u = FirebaseAuth.getInstance().currentUser?.uid ?: return true
+        return try {
+            withTimeout(12_000) { styleDoc(u).get(Source.SERVER).await() }
+            true
+        } catch (e: TimeoutCancellationException) {
+            false
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     private fun upload(field: String, values: List<String>) {
         val u = FirebaseAuth.getInstance().currentUser?.uid ?: return
@@ -229,7 +247,7 @@ private fun thumb(url: String): String =
 fun OnboardingFlow() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var stage by rememberSaveable { mutableStateOf(if (OnboardingPref.needsLogin(ctx)) "login" else "genres") }
+    var stage by rememberSaveable { mutableStateOf(if (OnboardingPref.needsLogin(ctx)) "login" else "sync") }
     var genres by remember { mutableStateOf(OnboardingPref.genres(ctx)) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -243,10 +261,8 @@ fun OnboardingFlow() {
                 AccountPref.set(ctx, Auth.currentName())
                 AccountPref.savePhoto(ctx, Auth.photoUrl())
                 AccountList.remember(ctx)
-                // a returning user already has picks in the cloud: pull them so these pages are skipped
-                runCatching { Cloud.pull() }
-                genres = OnboardingPref.genres(ctx)
-                if (OnboardingPref.needsPicks(ctx)) stage = "genres" else OnboardingPref.finish(ctx)
+                // a returning user already has picks in the cloud: the sync page pulls them first
+                stage = "sync"
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -280,6 +296,10 @@ fun OnboardingFlow() {
                 onBack = { (ctx as? android.app.Activity)?.finish() },
                 firstLaunch = true,
             )
+            "sync" -> SyncStep {
+                genres = OnboardingPref.genres(ctx)
+                if (OnboardingPref.needsPicks(ctx)) stage = "genres" else OnboardingPref.finish(ctx)
+            }
             "genres" -> GenreStep(initial = genres) {
                 genres = it
                 OnboardingPref.saveGenres(ctx, it)
@@ -294,6 +314,30 @@ fun OnboardingFlow() {
                 }
             }
             else -> BuildingStep { OnboardingPref.finish(ctx) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- account sync
+
+@Composable
+private fun SyncStep(onReady: () -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(attempt) {
+        failed = false
+        if (OnboardingPref.reachAccount()) {
+            runCatching { Cloud.pull() }
+            onReady()
+        } else {
+            failed = true
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Ink), contentAlignment = Alignment.Center) {
+        if (failed) {
+            ErrorScreen("Can't reach your account", "Check your internet connection. Your saved picks are safe.") { attempt++ }
+        } else {
+            DotsLoader(color = Color.White)
         }
     }
 }
@@ -388,9 +432,12 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
     var picked by remember { mutableStateOf<Map<String, ArtistInfo>>(emptyMap()) }
     var hits by remember { mutableStateOf<List<ArtistHit>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(query) {
+    LaunchedEffect(query, attempt) {
         val q = query.trim()
+        failed = false
         if (q.length < 2) {
             hits = emptyList()
             searching = false
@@ -398,7 +445,14 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
         }
         searching = true
         delay(450)
-        hits = runCatching { NewPipeResolver.searchArtists(q) }.getOrDefault(emptyList())
+        hits = try {
+            NewPipeResolver.searchArtists(q)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+            emptyList()
+        }
         searching = false
     }
 
@@ -480,6 +534,7 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
                 Box(Modifier.fillMaxWidth().height(32.dp).background(Brush.verticalGradient(listOf(Ink, Color.Transparent))))
                 if (tiles.isEmpty() && query.isNotBlank()) {
                     if (searching) SearchSkeleton()
+                    else if (failed) ErrorScreen("Search didn't work", "Check your internet connection and try again.") { attempt++ }
                     else Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
                         Text("No artists found", color = Muted, fontSize = 15.sp)
                     }
