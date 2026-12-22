@@ -359,14 +359,21 @@ fun comingSoon(ctx: Context, what: String) {
     Toast.makeText(ctx, "$what is coming soon", Toast.LENGTH_SHORT).show()
 }
 
+/** History and Recently Played: the songs started lately, as normal song rows. */
 @Composable
-fun HistoryScreen(onBack: () -> Unit) {
+fun HistoryScreen(vm: AppVm, title: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val items = remember { Feed.history(ctx) }
+    val saved = remember(vm.songs) { Recent.list(ctx) }
+    val items = saved.mapNotNull { r ->
+        if (r.id >= 0) vm.songs.firstOrNull { it.id == r.id } else r.takeIf { it.vid.isNotEmpty() }
+    }
     var query by remember { mutableStateOf("") }
-    val shown = items.filter { it.contains(query, true) }
+    val shown = items.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
+    fun asResult(s: Song) = PluginResult(
+        title = s.title, subtitle = s.artist, key = s.vid, art = s.art, durationSec = s.durationMs / 1000L,
+    )
     Column(Modifier.fillMaxSize()) {
-        PageHeader("History", onBack, query, { query = it })
+        PageHeader(title, onBack, query, { query = it })
         if (items.isEmpty()) {
             EmptyState(
                 EmptyArt.History,
@@ -374,17 +381,25 @@ fun HistoryScreen(onBack: () -> Unit) {
                 "Songs you listen to will be listed here.",
             )
         } else if (shown.isEmpty()) {
-            EmptyState(EmptyArt.Search, "No matches", "Nothing in your history matches \"$query\".")
+            EmptyState(EmptyArt.Search, "No matches", "Nothing here matches \"$query\".")
         } else {
-            LazyColumn {
-                itemsIndexed(shown) { _, entry ->
-                    Text(
-                        entry,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 15.sp,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    )
+            LazyColumn(contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
+                itemsIndexed(shown, key = { _, s -> "${s.vid}#${s.id}" }) { _, s ->
+                    val device = s.id >= 0
+                    SongRow(
+                        s,
+                        active = if (device) vm.current?.id == s.id else vm.current?.vid == s.vid,
+                        vm = vm,
+                        online = if (device) null else asResult(s),
+                    ) {
+                        if (device) {
+                            val list = shown.filter { it.id >= 0 }
+                            vm.play(list, list.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
+                        } else {
+                            val list = shown.filter { it.id < 0 }
+                            vm.playOnlineQueue(list.map { asResult(it) }, list.indexOfFirst { it.vid == s.vid }.coerceAtLeast(0)) { toast(ctx, it) }
+                        }
+                    }
                 }
             }
         }
