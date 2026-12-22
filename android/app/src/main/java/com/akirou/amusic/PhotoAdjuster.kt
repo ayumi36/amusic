@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
@@ -127,6 +128,7 @@ fun PhotoAdjuster(uri: Uri, onCancel: () -> Unit, onDone: (ByteArray) -> Unit) {
             Canvas(
                 Modifier
                     .size(sideDp)
+                    .clipToBounds()
                     .pointerInput(b) {
                         detectTransformGestures { _, pan, gz, _ ->
                             val nz = (zoom * gz).coerceIn(1f, 6f)
