@@ -30,6 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.GppGood
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -168,6 +173,14 @@ fun LoginScreen(
         camera.animateTo(if (step == STEP_CODE) 1f else 0f, tween(1800, easing = CubicBezierEasing(0.65f, 0f, 0.2f, 1f)))
     }
 
+    // on the email step the keyboard is up: the horizon moves to the middle of the space above the form
+    val emailShift by androidx.compose.animation.core.animateFloatAsState(
+        if (step == STEP_EMAIL) 1f else 0f, tween(700), label = "emailShift",
+    )
+    val rimPaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+    }
+
     val stars = remember {
         val rnd = kotlin.random.Random(11)
         List(120) { Star(rnd.nextFloat(), rnd.nextFloat() * 0.36f, 0.35f + rnd.nextFloat() * 0.9f, 0.25f + rnd.nextFloat() * 0.65f) }
@@ -208,19 +221,19 @@ fun LoginScreen(
                 val p = camera.value
                 val t = rise.value
                 val zoom = 1f + 0.45f * p
-                val top = (0.31f - 0.075f * p) * h
+                val top = (0.31f - 0.10f * emailShift - 0.075f * p) * h
                 val radius = 1.7f * w * zoom
                 val center = Offset(0.5f * w, top + radius)
                 val sx = (0.72f - 0.22f * p) * w
                 val horizon = center.y - sqrt(radius * radius - (sx - center.x) * (sx - center.x))
                 val sun = Offset(sx, horizon - 3f * dp + (1f - t) * 80f * dp)
 
-                fun glow(color: Color, peak: Float, r: Float, at: Offset = sun) {
+                fun glow(color: Color, peak: Float, r: Float, at: Offset = sun, blend: BlendMode = BlendMode.SrcOver) {
                     val stops = Array(13) { i ->
                         val f = i / 12f
                         f to color.copy(alpha = if (i == 12) 0f else (peak * kotlin.math.exp(-7f * f * f)).coerceIn(0f, 1f))
                     }
-                    drawCircle(Brush.radialGradient(*stops, center = at, radius = r), radius = r, center = at)
+                    drawCircle(Brush.radialGradient(*stops, center = at, radius = r), radius = r, center = at, blendMode = blend)
                 }
 
                 drawRect(Brush.verticalGradient(listOf(Color(0xFF04050B), LoginBg)))
@@ -242,9 +255,9 @@ fun LoginScreen(
                 }
                 // everything here is behind the planet
                 // a soft dome around the sun, then a flat band of light that follows the horizon
-                glow(Ember, 0.30f * pulse * t, 0.75f * w)
-                glow(Warm, 0.42f * pulse * t, 0.30f * w)
-                scale(1f, 0.2f, pivot = sun) { glow(Color(0xFFE08A3C), 0.55f * pulse * t, 1.3f * w) }
+                glow(Color(0xFFB8481C), 0.28f * pulse * t, 1.1f * w)
+                glow(Color(0xFFFF8A2A), 0.36f * pulse * t, 0.62f * w)
+                glow(Color(0xFFFFD36B), 0.42f * pulse * t, 0.30f * w)
 
                 if (planet != null) {
                     // render: 1.5w wide, horizon 60/1080 w below its top edge
@@ -261,26 +274,30 @@ fun LoginScreen(
                     drawCircle(Color(0xFF100C0A), radius = radius, center = center)
                 }
 
-                // rim light around the sun: wide and faint to thin and bright
-                listOf(14f to 0.08f, 7f to 0.14f, 3.2f to 0.30f, 1.5f to 0.95f).forEach { (wd, a) ->
-                    drawCircle(
-                        Brush.radialGradient(
-                            0f to Color(0xFFFFF3DC).copy(alpha = a),
-                            0.3f to Color(0xFFF0B06A).copy(alpha = a * 0.85f),
-                            0.7f to Color(0xFFB87440).copy(alpha = a * 0.55f),
-                            1f to Color(0xFF9A6238).copy(alpha = a * 0.35f),
-                            center = sun, radius = 1.1f * w,
-                        ),
-                        radius = radius, center = center, style = Stroke(wd * dp),
-                    )
+                // rim light: blurred strokes, so there are no visible lines or steps
+                drawIntoCanvas { canvas ->
+                    listOf(Triple(22f, 0.22f, 16f), Triple(7f, 0.50f, 6f), Triple(1.8f, 0.95f, 1.5f)).forEach { (wd, a, blur) ->
+                        rimPaint.strokeWidth = wd * dp
+                        rimPaint.maskFilter = android.graphics.BlurMaskFilter(blur * dp, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                        rimPaint.shader = android.graphics.RadialGradient(
+                            sun.x, sun.y, 1.1f * w,
+                            intArrayOf(
+                                Color(0xFFFFF1C8).copy(alpha = a).toArgb(),
+                                Color(0xFFFFC257).copy(alpha = a * 0.85f).toArgb(),
+                                Color(0xFFE8782C).copy(alpha = a * 0.55f).toArgb(),
+                                Color(0xFFA8522A).copy(alpha = a * 0.3f).toArgb(),
+                            ),
+                            floatArrayOf(0f, 0.3f, 0.65f, 1f),
+                            android.graphics.Shader.TileMode.CLAMP,
+                        )
+                        canvas.nativeCanvas.drawCircle(center.x, center.y, radius, rimPaint)
+                    }
                 }
-                // the sun itself never shows through the planet
-                val disc = Path().apply { addOval(Rect(center, radius)) }
-                clipPath(disc, ClipOp.Difference) {
-                    glow(Color(0xFFFFA24A), 0.55f * t, 110f * dp)
-                    glow(Color(0xFFFFE0B0), 0.9f * t, 55f * dp)
-                    glow(Color.White, 1f, 24f * dp)
-                }
+                // the glare spills over the planet: screen blending lights the clouds instead of covering them
+                glow(Color(0xFFD9601E), 0.34f * pulse * t, 0.85f * w, blend = BlendMode.Screen)
+                glow(Color(0xFFFF9A33), 0.45f * pulse * t, 0.38f * w, blend = BlendMode.Screen)
+                glow(Color(0xFFFFD873), 0.70f * t, 80f * dp, blend = BlendMode.Screen)
+                glow(Color(0xFFFFF6DC), t, 30f * dp, blend = BlendMode.Screen)
                 // fade to the page colour so the buttons sit on calm black
                 drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.70f to LoginBg, startY = 0f, endY = h))
             },
@@ -293,7 +310,7 @@ fun LoginScreen(
             ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
         }
 
-        val logoGap by animateDpAsState(if (step == STEP_START) 128.dp else 24.dp, tween(700), label = "logoGap")
+        val logoGap by animateDpAsState(if (step == STEP_START) 128.dp else 20.dp, tween(700), label = "logoGap")
         Column(
             Modifier
                 .fillMaxSize()
@@ -378,13 +395,18 @@ fun LoginScreen(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                LegalLink(Icons.Outlined.GppGood, "Privacy policy", onPrivacy)
-                Box(Modifier.width(1.dp).height(16.dp).background(Color.White.copy(alpha = 0.18f)))
-                LegalLink(Icons.Outlined.Description, "Terms of service", onTerms)
+            // only on the first step: with the keyboard up the button sits right above it
+            if (step == STEP_START) {
+                Spacer(Modifier.height(24.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    LegalLink(Icons.Outlined.GppGood, "Privacy policy", onPrivacy)
+                    Box(Modifier.width(1.dp).height(16.dp).background(Color.White.copy(alpha = 0.18f)))
+                    LegalLink(Icons.Outlined.Description, "Terms of service", onTerms)
+                }
+                Spacer(Modifier.height(40.dp))
+            } else {
+                Spacer(Modifier.height(16.dp))
             }
-            Spacer(Modifier.height(40.dp))
         }
     }
 }
@@ -444,6 +466,8 @@ private fun EmailField(value: String, onChange: (String) -> Unit, onDone: () -> 
         shape = RoundedCornerShape(27.dp),
         singleLine = true,
         placeholder = { Text("Enter email") },
+        // the icon keeps the text clear of the rounded edge
+        leadingIcon = { Icon(Icons.Outlined.Email, null, tint = Muted, modifier = Modifier.padding(start = 8.dp).size(20.dp)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         colors = OutlinedTextFieldDefaults.colors(
