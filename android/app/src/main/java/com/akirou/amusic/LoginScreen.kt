@@ -114,7 +114,9 @@ fun LoginScreen(
     var sendError by remember { mutableStateOf<String?>(null) }
     var wait by remember { mutableStateOf(0) }
     var googleClicked by remember { mutableStateOf(false) }
-    LaunchedEffect(loading) { if (!loading) googleClicked = false }
+    // a wrong-code message goes away as soon as the code is edited, and can show again after the next try
+    var hideError by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) { if (loading) hideError = false else googleClicked = false }
     LaunchedEffect(wait) { if (wait > 0) { delay(1000); wait-- } }
 
     val planet = remember {
@@ -331,7 +333,8 @@ fun LoginScreen(
             Text("MUSIC FOR EVERY MOOD", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, letterSpacing = 5.sp, maxLines = 1)
             Spacer(Modifier.height(logoGap))
 
-            val shown = sendError ?: if (step != STEP_EMAIL) error else null
+            // email and code errors sit under their own input; only the first page needs one up here
+            val shown = if (step == STEP_START) sendError ?: error else null
             if (!shown.isNullOrBlank()) {
                 Text(shown, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp), textAlign = TextAlign.Center)
             }
@@ -369,7 +372,8 @@ fun LoginScreen(
                             LoginPill("Continue with email", PillDark, Color.White, enabled = !loading) { step = STEP_EMAIL }
                         }
                         STEP_EMAIL -> {
-                            EmailField(email, { email = it; sendError = null }) { send() }
+                            EmailField(email, sendError != null, { email = it; sendError = null }) { send() }
+                            InlineError(sendError)
                             LoginPill("Done", Color.White, Color.Black, enabled = !sending, loading = sending) { send() }
                         }
                         else -> {
@@ -380,10 +384,14 @@ fun LoginScreen(
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(6.dp))
-                            CodeField(code) {
+                            val codeError = sendError ?: error.takeIf { !hideError }
+                            CodeField(code, codeError != null) {
                                 code = it
+                                hideError = true
+                                sendError = null
                                 if (it.length == 6) verify()
                             }
+                            InlineError(codeError)
                             Spacer(Modifier.height(6.dp))
                             LoginPill("Log in", Color.White, Color.Black, enabled = !loading && code.length == 6, loading = loading) { verify() }
                             Text(
@@ -458,7 +466,7 @@ private fun LoginPill(
 }
 
 @Composable
-private fun EmailField(value: String, onChange: (String) -> Unit, onDone: () -> Unit) {
+private fun EmailField(value: String, isError: Boolean, onChange: (String) -> Unit, onDone: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(200); runCatching { focus.requestFocus() } }
     OutlinedTextField(
@@ -467,6 +475,7 @@ private fun EmailField(value: String, onChange: (String) -> Unit, onDone: () -> 
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
         shape = RoundedCornerShape(27.dp),
         singleLine = true,
+        isError = isError,
         placeholder = { Text("Enter email") },
         // the icon keeps the text clear of the rounded edge
         leadingIcon = { Icon(Icons.Outlined.Email, null, tint = Muted, modifier = Modifier.padding(start = 8.dp).size(20.dp)) },
@@ -480,6 +489,11 @@ private fun EmailField(value: String, onChange: (String) -> Unit, onDone: () -> 
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White,
             cursorColor = Color.White,
+            errorContainerColor = FieldBg,
+            errorBorderColor = ErrorRed,
+            errorTextColor = Color.White,
+            errorCursorColor = ErrorRed,
+            errorPlaceholderColor = Muted,
             focusedPlaceholderColor = Muted,
             unfocusedPlaceholderColor = Muted,
         ),
@@ -488,7 +502,7 @@ private fun EmailField(value: String, onChange: (String) -> Unit, onDone: () -> 
 
 /** Six boxes over one hidden text field, so paste and keyboard autofill work. */
 @Composable
-private fun CodeField(value: String, onChange: (String) -> Unit) {
+private fun CodeField(value: String, isError: Boolean, onChange: (String) -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(900); runCatching { focus.requestFocus() } }
     BasicTextField(
@@ -509,7 +523,11 @@ private fun CodeField(value: String, onChange: (String) -> Unit) {
                             .height(56.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(FieldBg)
-                            .border(1.dp, if (i == value.length) Warm.copy(alpha = 0.7f) else Color.Transparent, RoundedCornerShape(16.dp)),
+                            .border(
+                                1.dp,
+                                if (isError) ErrorRed else if (i == value.length) Warm.copy(alpha = 0.7f) else Color.Transparent,
+                                RoundedCornerShape(16.dp),
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(value.getOrNull(i)?.toString().orEmpty(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
