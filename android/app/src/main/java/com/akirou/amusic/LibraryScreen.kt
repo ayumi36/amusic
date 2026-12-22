@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -306,9 +308,9 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
-                    DropdownMenuItem(text = { Text("Delete playlist") }, onClick = { menu = false; deleting = true })
+                CompactMenu(expanded = menu, onDismiss = { menu = false }) {
+                    CompactMenuItem(Icons.Rounded.Edit, "Rename") { menu = false; renaming = true }
+                    CompactMenuItem(Icons.Rounded.DeleteOutline, "Delete playlist") { menu = false; deleting = true }
                 }
             }
         }
