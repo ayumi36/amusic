@@ -406,15 +406,3 @@ fun HistoryScreen(vm: AppVm, title: String, onBack: () -> Unit) {
     }
 }
 
-@Composable
-fun SettingsScreen(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        PageHeader("Settings", onBack)
-        Text(
-            "AMusic always uses the dark theme.",
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
-        )
-    }
-}
