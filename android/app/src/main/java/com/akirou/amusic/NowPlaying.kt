@@ -95,7 +95,7 @@ fun NowPlayingScreen(vm: AppVm) {
     // The whole page sits on a dark background, so everything below uses light colours.
     MaterialTheme(colorScheme = darkColorScheme(primary = Color.White), typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Charcoal).navigationBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Charcoal).navigationBarsPadding()) {
         val u: Dp = maxWidth / 621f
         val v: Dp = minOf(u, maxHeight / 1390f)
         val density = LocalDensity.current
@@ -132,7 +132,7 @@ fun NowPlayingScreen(vm: AppVm) {
             Spacer(Modifier.height(v * 67f))
             Box(Modifier.fillMaxWidth().height(v * 64f)) {
                 At(62f, 80f) { Tap(Icons.Rounded.KeyboardArrowDown, 54f) { vm.showPlayer = false } }
-                Text("Now Playing", Modifier.align(Alignment.Center), color = white, fontSize = font(31f), fontWeight = FontWeight.SemiBold)
+                Text("Now Playing", Modifier.align(Alignment.Center), color = white, fontSize = font(24f), fontWeight = FontWeight.SemiBold)
                 At(559f, 80f) {
                     Tap(Icons.Rounded.MoreVert, 42f) { menu = true }
                     PlayerMenu(vm, song, menu) { menu = false }
