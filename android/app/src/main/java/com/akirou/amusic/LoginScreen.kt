@@ -255,7 +255,7 @@ fun LoginScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box {
                             LoginPill("Continue with Google", Color.White, Color.Black, enabled = !loading, leading = {
-                                Image(painterResource(R.drawable.ic_google), null, Modifier.size(20.dp))
+                                Image(painterResource(R.drawable.g_logo), null, Modifier.size(20.dp))
                             }) {
                                 googleClicked = true
                                 onGoogle()
