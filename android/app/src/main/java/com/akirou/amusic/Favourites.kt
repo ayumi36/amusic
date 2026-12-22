@@ -124,7 +124,7 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
                 val i = local.indexOf(s)
                 TrackRow(
                     title = s.title,
-                    subtitle = "Song \u2022 ${s.artist}",
+                    subtitle = artistMeta(s.artist, s.durationMs / 1000L),
                     onClick = { vm.play(local, i) },
                     leading = { Artwork(s, Modifier.size(56.dp), 6.dp, 160) },
                 ) {
@@ -137,7 +137,7 @@ fun FavouritesScreen(vm: AppVm, onBack: () -> Unit) {
             items(shownOnline, key = { it.pluginId + it.result.key }) { f ->
                 TrackRow(
                     title = f.result.title,
-                    subtitle = listOf("Song", f.result.subtitle).filter { it.isNotBlank() }.joinToString(" \u2022 "),
+                    subtitle = artistMeta(cleanArtist(f.result.subtitle), f.result.durationSec),
                     onClick = { playOnlineFav(f) },
                     leading = { UrlArt(f.result.art) },
                     vid = if (f.pluginId == YT_PLUGIN) f.result.key else "",
