@@ -43,6 +43,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 
@@ -117,7 +119,14 @@ object ForYou {
         private set
 
     private var cacheRead = false
-    private var running = false
+    private val gate = Mutex()
+
+    fun reset() {
+        newReleases = emptyList()
+        taste = emptyList()
+        loading = true
+        cacheRead = false
+    }
 
     private fun readCache(ctx: Context) {
         if (cacheRead) return
@@ -145,26 +154,37 @@ object ForYou {
         }.awaitAll().filterNotNull()
     }
 
-    suspend fun refresh(ctx: Context) {
+    suspend fun refresh(ctx: Context) = gate.withLock {
+        build(ctx)
+    }
+
+    private suspend fun build(ctx: Context) {
         readCache(ctx)
-        if (running) return
+        val prefs = ctx.getSharedPreferences("amusic", Context.MODE_PRIVATE)
+        val signature = AccountData.signature(ctx)
+        val changed = prefs.getString("foryou_sig", null) != signature
         val savedAt = ResultCache.read(ctx, NEW_KEY)?.first ?: 0L
-        val fresh = System.currentTimeMillis() - savedAt < TTL_MS
+        val fresh = !changed && System.currentTimeMillis() - savedAt < TTL_MS
         if (taste.isNotEmpty() && fresh) {
             loading = false
             return
         }
-        val artists = (Cloud.tasteTop(5) + Cloud.following.values.map { it.name })
+        // newest follows first, taking turns with the artists played most
+        val followed = Cloud.following.values.map { it.name }.reversed()
+        val played = Cloud.tasteTop(5)
+        val artists = (0 until maxOf(followed.size, played.size))
+            .flatMap { listOfNotNull(followed.getOrNull(it), played.getOrNull(it)) }
             .map { cleanArtist(it) }
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase() }
             .take(6)
             .ifEmpty { OnboardingPref.genreTerms(ctx) } // nobody followed yet: build the feed from the chosen genres
         if (artists.isEmpty()) {
+            newReleases = emptyList()
+            taste = emptyList()
             loading = false
             return
         }
-        running = true
         loading = true
         try {
             val (news, tastes) = coroutineScope {
@@ -186,9 +206,9 @@ object ForYou {
             if (tasteList.isNotEmpty()) {
                 taste = tasteList
                 ResultCache.write(ctx, TASTE_KEY, tasteList)
+                prefs.edit().putString("foryou_sig", signature).apply()
             }
         } finally {
-            running = false
             loading = false
         }
     }
@@ -261,7 +281,8 @@ private fun OnlineSongsRow(
 @Composable
 fun NewReleasesRow(vm: AppVm) {
     val ctx = LocalContext.current
-    LaunchedEffect(Unit) { ForYou.refresh(ctx) }
+    val signature = AccountData.signature(ctx)
+    LaunchedEffect(signature) { ForYou.refresh(ctx) }
     OnlineSongsRow(
         vm, "New Releases For You", ForYou.newReleases, ForYou.loading, hero = true,
         empty = {
@@ -278,7 +299,8 @@ fun NewReleasesRow(vm: AppVm) {
 @Composable
 fun TasteRow(vm: AppVm) {
     val ctx = LocalContext.current
-    LaunchedEffect(Unit) { ForYou.refresh(ctx) }
+    val signature = AccountData.signature(ctx)
+    LaunchedEffect(signature) { ForYou.refresh(ctx) }
     OnlineSongsRow(vm, "Picked For Your Taste", ForYou.taste, ForYou.loading)
 }
 
