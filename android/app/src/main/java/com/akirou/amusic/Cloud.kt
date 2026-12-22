@@ -97,7 +97,8 @@ object Cloud {
                 d.getString("name")?.let { ArtistInfo(it, d.getString("image").orEmpty(), d.getLong("subs") ?: 0L) }
             }
             if (remote.isNotEmpty()) {
-                following = remote.associateBy { it.id }
+                val waiting = app?.let { OnboardingPref.pendingFollows(it) }.orEmpty()
+                following = remote.associateBy { it.id } + following.filterKeys { it in waiting }
                 saveLocal()
             } else {
                 // first sign-in with follows made while signed out: push them up
