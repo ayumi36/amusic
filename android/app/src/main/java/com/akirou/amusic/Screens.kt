@@ -248,32 +248,8 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
         if (showLogin) LoginScreen(
             loading = authLoading,
             error = authError,
-            onLogin = { e, p ->
-                if (e.isBlank() || p.isBlank()) authError = "Enter email and password"
-                else runAuth { Auth.emailLogin(e, p) }
-            },
-            onSignUp = { e, p ->
-                if (e.isBlank() || p.isBlank()) authError = "Enter email and password"
-                else runAuth { Auth.emailSignUp(e, p) }
-            },
+            onCode = { e, c -> runAuth { Auth.codeLogin(e, c) } },
             onGoogle = { runAuth { Auth.google(ctx) } },
-            onForgot = { e ->
-                if (e.isBlank()) {
-                    authError = "Enter your email above first"
-                } else {
-                    scope.launch {
-                        try {
-                            Auth.sendReset(e)
-                            authError = null
-                            android.widget.Toast.makeText(ctx, "Reset link sent to $e", android.widget.Toast.LENGTH_LONG).show()
-                        } catch (ex: kotlin.coroutines.cancellation.CancellationException) {
-                            throw ex
-                        } catch (ex: Exception) {
-                            authError = Auth.message(ex)
-                        }
-                    }
-                }
-            },
             onBack = { authError = null; showLogin = false },
         )
     }
