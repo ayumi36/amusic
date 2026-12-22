@@ -63,7 +63,7 @@ object IslandPref {
     fun shape(ctx: Context) = prefs(ctx).getInt("shape", NOTCH)
     fun width(ctx: Context) = prefs(ctx).getInt("width", 110) // dp
     fun x(ctx: Context) = prefs(ctx).getInt("x", 0) // dp from the centre
-    fun y(ctx: Context) = prefs(ctx).getInt("y", -1) // dp from the top, -1 = just under the status bar
+    fun y(ctx: Context) = prefs(ctx).getInt("y", -1) // dp from the top, -1 = the very top
 
     fun height(ctx: Context) = prefs(ctx).getInt("height", 34) // dp, collapsed
     fun round(ctx: Context) = prefs(ctx).getInt("round", 100) // % of the shape's usual radius
@@ -135,7 +135,8 @@ private class Progress(ctx: Context, private val player: Player, private val tin
 
 /** The overlay itself: a small pill near the top that opens into a mini player when tapped. */
 class FloatingIsland(private val ctx: Context, private val player: Player) {
-    private val wm = ctx.getSystemService(WindowManager::class.java)
+    private var host: Context = ctx // the accessibility service when it is on, so the window can cover the status bar
+    private var wm = ctx.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val scope = MainScope()
     private var root: FrameLayout? = null // the overlay window
@@ -184,7 +185,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         val box = body
         root = null
         body = null
-        val remove = Runnable { runCatching { wm.removeView(window) } }
+        val manager = wm
+        val remove = Runnable { runCatching { manager.removeView(window) } }
         if (box == null) {
             remove.run()
             return
@@ -195,7 +197,17 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     }
 
     private fun update() {
-        val wanted = IslandPref.enabled(ctx) && Settings.canDrawOverlays(ctx) &&
+        val next: Context = IslandService.instance ?: ctx
+        if (next !== host) {
+            // a window has to be removed by the manager that added it, so rebuild on a switch
+            stopMorph()
+            root?.let { runCatching { wm.removeViewImmediate(it) } }
+            root = null
+            body = null
+            host = next
+            wm = next.getSystemService(WindowManager::class.java)
+        }
+        val wanted = IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
             (IslandPref.preview || expanded || (player.playWhenReady && player.mediaItemCount > 0))
         if (!wanted) {
             hide()
@@ -312,7 +324,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         val p = WindowManager.LayoutParams(
             width,
             height,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            if (host is IslandService) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -321,7 +333,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         p.x = dp(IslandPref.x(ctx))
         val y = IslandPref.y(ctx)
-        p.y = dp(if (y < 0) IslandPref.statusBarDp(ctx) else y)
+        p.y = dp(if (y < 0) 0 else y) // very top by default
         if (Build.VERSION.SDK_INT >= 28) {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
