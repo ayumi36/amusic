@@ -86,7 +86,7 @@ fun LoginScreen(
     onTerms: () -> Unit = {},
     onPrivacy: () -> Unit = {},
     onBack: () -> Unit = {},
-    onSkip: (() -> Unit)? = null,
+    firstLaunch: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
@@ -222,25 +222,12 @@ fun LoginScreen(
                 )
             },
     ) {
-        if (onSkip == null || emailMode) {
+        // no back arrow on first launch: login is required, so there is nothing to go back to
+        if (!firstLaunch || emailMode) {
             IconButton(
                 onClick = { if (emailMode) emailMode = false else onBack() },
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 8.dp),
             ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
-        } else {
-            Text(
-                "Skip for now",
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(end = 12.dp, top = 12.dp)
-                    .clip(RoundedCornerShape(50))
-                    .dimClickable(enabled = !loading) { onSkip() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
         }
 
         Column(
