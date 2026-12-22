@@ -239,26 +239,29 @@ private class IslandShape(private val top: Float, private val bottom: Float) : D
         val h = bounds.height().toFloat()
         val flare = (-top).coerceAtLeast(0f)
         val t = top.coerceAtLeast(0f).coerceAtMost(h / 2)
-        val b = bottom.coerceIn(0f, (h - maxOf(flare, t)).coerceAtLeast(0f))
+        // at high rounding the flare and the bottom corners share the height, but both keep getting wider
+        val drop = minOf(flare, h * 0.6f) // how far down the flare reaches
+        val by = bottom.coerceIn(0f, (h - maxOf(drop, t)).coerceAtLeast(0f))
+        val bx = if (flare > 0) bottom.coerceIn(0f, ((w - flare * 2) / 2).coerceAtLeast(0f)) else by
         val l = flare
         val r = w - flare
         val path = Path()
         if (flare > 0) {
             path.moveTo(0f, 0f)
             path.lineTo(w, 0f)
-            path.cubicTo(w - flare * 0.55f, 0f, r, flare * 0.45f, r, flare)
+            path.cubicTo(w - flare * 0.55f, 0f, r, drop * 0.45f, r, drop)
         } else {
             path.moveTo(l + t, 0f)
             path.lineTo(r - t, 0f)
             path.quadTo(r, 0f, r, t)
         }
-        path.lineTo(r, h - b)
-        path.quadTo(r, h, r - b, h)
-        path.lineTo(l + b, h)
-        path.quadTo(l, h, l, h - b)
+        path.lineTo(r, h - by)
+        path.quadTo(r, h, r - bx, h)
+        path.lineTo(l + bx, h)
+        path.quadTo(l, h, l, h - by)
         if (flare > 0) {
-            path.lineTo(l, flare)
-            path.cubicTo(l, flare * 0.45f, flare * 0.55f, 0f, 0f, 0f)
+            path.lineTo(l, drop)
+            path.cubicTo(l, drop * 0.45f, flare * 0.55f, 0f, 0f, 0f)
         } else {
             path.lineTo(l, t)
             path.quadTo(l, 0f, l + t, 0f)
