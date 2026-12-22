@@ -2,63 +2,63 @@ package com.akirou.amusic
 
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
-import kotlinx.coroutines.delay
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 private val LoginBg = Color(0xFF0A090B)
@@ -66,23 +66,26 @@ private val PillDark = Color(0xFF28282B)
 private val FieldBg = Color(0xFF1C1C1F)
 private val Muted = Color(0xFF8E8E98)
 private val Warm = Color(0xFFFFD9A8)
+private val Ember = Color(0xFFB8672A)
+
+private const val STEP_START = 0
+private const val STEP_EMAIL = 1
+private const val STEP_CODE = 2
 
 /** A star: x and y as fractions of the screen, radius in dp, brightness. */
 private class Star(val x: Float, val y: Float, val r: Float, val a: Float)
 
 /**
- * Login page (UI only). Auth is wired in through the callbacks.
- * The planet is drawn in code: a dark globe with a warm rim of light, a glow and a flare where the sun comes up, and stars.
- * First screen: Google and email buttons. "Continue with email" opens the email and password form.
+ * Login page: Google, or an email address followed by the 6-digit code mailed to it.
+ * The globe is a Blender render (tools/render_planet.py, made in CI); the sun is drawn behind it in code.
+ * On the code step the camera moves in: the planet rises and turns, and the sun travels to the middle.
  */
 @Composable
 fun LoginScreen(
     loading: Boolean = false,
     error: String? = null,
-    onLogin: (email: String, password: String) -> Unit = { _, _ -> },
-    onSignUp: (email: String, password: String) -> Unit = { _, _ -> },
+    onCode: (email: String, code: String) -> Unit = { _, _ -> },
     onGoogle: () -> Unit = {},
-    onForgot: (email: String) -> Unit = {},
     onTerms: () -> Unit = {},
     onPrivacy: () -> Unit = {},
     onBack: () -> Unit = {},
@@ -90,30 +93,73 @@ fun LoginScreen(
 ) {
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var step by remember { mutableStateOf(STEP_START) }
     var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var showPass by remember { mutableStateOf(false) }
-    var signUp by remember { mutableStateOf(false) }
-    var emailMode by remember { mutableStateOf(false) }
-    // optional Blender render (res/drawable-nodpi/login_planet.webp); the code-drawn globe is used without it
+    var code by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var sendError by remember { mutableStateOf<String?>(null) }
+    var wait by remember { mutableStateOf(0) }
+    var googleClicked by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) { if (!loading) googleClicked = false }
+    LaunchedEffect(wait) { if (wait > 0) { delay(1000); wait-- } }
+
     val planet = remember {
-        val id = ctx.resources.getIdentifier("login_planet", "drawable", ctx.packageName)
+        val id = ctx.resources.getIdentifier("login_globe", "drawable", ctx.packageName)
         if (id != 0) BitmapFactory.decodeResource(ctx.resources, id)?.asImageBitmap() else null
     }
-    BackHandler { if (emailMode) emailMode = false else onBack() }
+
+    fun back() {
+        sendError = null
+        when (step) {
+            STEP_CODE -> { code = ""; step = STEP_EMAIL }
+            STEP_EMAIL -> step = STEP_START
+            else -> onBack()
+        }
+    }
+    BackHandler { back() }
+
+    fun send() {
+        if (sending || loading) return
+        val address = email.trim()
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+            sendError = "Enter a valid email address"
+            return
+        }
+        sending = true
+        sendError = null
+        scope.launch {
+            try {
+                Auth.sendCode(address)
+                code = ""
+                wait = 60
+                step = STEP_CODE
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                sendError = Auth.message(e)
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    fun verify() {
+        if (loading || code.length != 6) return
+        focus.clearFocus()
+        onCode(email.trim(), code)
+    }
+
     // opening sunrise: 0 = sun hidden behind the planet, 1 = up on the horizon
     val rise = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(250)
         rise.animateTo(1f, tween(2400, easing = FastOutSlowInEasing))
     }
-    var googleClicked by remember { mutableStateOf(false) }
-    LaunchedEffect(loading) { if (!loading) googleClicked = false }
-
-    fun submit() {
-        if (loading) return
-        focus.clearFocus()
-        if (signUp) onSignUp(email.trim(), password) else onLogin(email.trim(), password)
+    // camera move for the code step
+    val camera = remember { Animatable(0f) }
+    LaunchedEffect(step == STEP_CODE) {
+        camera.animateTo(if (step == STEP_CODE) 1f else 0f, tween(1800, easing = CubicBezierEasing(0.65f, 0f, 0.2f, 1f)))
     }
 
     val stars = remember {
@@ -121,7 +167,7 @@ fun LoginScreen(
         List(120) { Star(rnd.nextFloat(), rnd.nextFloat() * 0.36f, 0.35f + rnd.nextFloat() * 0.9f, 0.25f + rnd.nextFloat() * 0.65f) }
     }
     val pulse by rememberInfiniteTransition(label = "sun").animateFloat(
-        0.6f, 1f,
+        0.8f, 1f,
         infiniteRepeatable(tween(3600), RepeatMode.Reverse),
         label = "sunPulse",
     )
@@ -134,102 +180,82 @@ fun LoginScreen(
                 val w = size.width
                 val h = size.height
                 val dp = 1.dp.toPx()
-                // planet: a huge circle whose top edge crosses the screen as a gentle arc
-                val radius = 1.7f * w
-                val cx = 0.5f * w
-                val cy = 0.31f * h + radius
-                val sx = 0.72f * w
-                val sy = cy - sqrt(radius * radius - (sx - cx) * (sx - cx))
-                val sun = Offset(sx, sy)
-
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF020203), Color(0xFF0B0A0C))))
-                stars.forEach { s ->
-                    drawCircle(Color.White.copy(alpha = s.a), s.r * dp, Offset(s.x * w, s.y * h))
-                }
-                // soft round glow with a bell-shaped falloff, so it has no visible edge or rings
+                val p = camera.value
                 val t = rise.value
-                val sunNow = Offset(sx, sy + (1f - t) * 90f * dp)
-                fun glow(color: Color, peak: Float, r: Float) {
+                val zoom = 1f + 0.45f * p
+                val top = (0.31f - 0.075f * p) * h
+                val radius = 1.7f * w * zoom
+                val center = Offset(0.5f * w, top + radius)
+                val sx = (0.72f - 0.22f * p) * w
+                val horizon = center.y - sqrt(radius * radius - (sx - center.x) * (sx - center.x))
+                val sun = Offset(sx, horizon - 3f * dp + (1f - t) * 80f * dp)
+
+                fun glow(color: Color, peak: Float, r: Float, at: Offset = sun) {
                     val stops = Array(13) { i ->
                         val f = i / 12f
                         f to color.copy(alpha = if (i == 12) 0f else (peak * kotlin.math.exp(-7f * f * f)).coerceIn(0f, 1f))
                     }
-                    drawCircle(Brush.radialGradient(*stops, center = sunNow, radius = r), radius = r, center = sunNow)
+                    drawCircle(Brush.radialGradient(*stops, center = at, radius = r), radius = r, center = at)
                 }
-                // atmosphere glow around the sun, breathing
-                glow(Color(0xFFB8672A), 0.55f * pulse * t, 1.25f * w)
-                glow(Warm, 0.55f * pulse * t, 0.65f * w)
+
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF020203), Color(0xFF0B0A0C))))
+                stars.forEach { s ->
+                    drawCircle(Color.White.copy(alpha = s.a), s.r * dp, Offset(s.x * w, (s.y - 0.04f * p * s.r) * h))
+                }
+                // everything here is behind the planet
+                glow(Ember, 0.34f * pulse * t, 1.15f * w)
+                glow(Warm, 0.28f * pulse * t, 0.55f * w)
+                val side = top + 0.12f * w
+                glow(Color(0xFFC47434), 0.32f * t, 0.8f * w, Offset(0f, side))
+                glow(Color(0xFFC47434), 0.32f * t, 0.8f * w, Offset(w, side))
+
                 if (planet != null) {
-                    // the render is 1080x900 with the top of the horizon 220 px down
-                    // fade the top of the render in, otherwise its own glow ends in a straight edge
-                    val top = 0.31f * h - w * 220f / 1080f
-                    val ih = w * 900f / 1080f
-                    drawIntoCanvas { canvas ->
-                        canvas.saveLayer(Rect(0f, top, w, top + ih), Paint())
-                        drawImage(planet, dstOffset = IntOffset(0, top.toInt()), dstSize = IntSize(w.toInt(), ih.toInt()))
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Black,
-                                startY = top, endY = top + w * 215f / 1080f,
-                            ),
-                            topLeft = Offset(0f, top), size = Size(w, ih), blendMode = BlendMode.DstIn,
+                    // render: 1.5w wide, horizon 60/1080 w below its top edge
+                    val iw = 1.5f * w * zoom
+                    val ih = iw * 1200f / 1620f
+                    rotate(-9f * p, pivot = center) {
+                        drawImage(
+                            planet,
+                            dstOffset = IntOffset((center.x - iw / 2f).toInt(), (top - w * zoom * 60f / 1080f).toInt()),
+                            dstSize = IntSize(iw.toInt(), ih.toInt()),
                         )
-                        canvas.restore()
                     }
                 } else {
-                // the globe, brightest near the sun
-                drawCircle(
-                    Brush.radialGradient(
-                        0f to Color(0xFF30231A), 0.4f to Color(0xFF14100D), 1f to Color(0xFF060506),
-                        center = sun, radius = 1.4f * w,
-                    ),
-                    radius = radius, center = Offset(cx, cy),
-                )
-                // rim light: a few strokes, wide and faint to thin and bright
-                listOf(12f to 0.10f, 6f to 0.16f, 3.2f to 0.30f, 1.4f to 1f).forEach { (wd, a) ->
+                    drawCircle(Color(0xFF100C0A), radius = radius, center = center)
+                }
+
+                // rim light around the sun: wide and faint to thin and bright
+                listOf(12f to 0.07f, 6f to 0.11f, 3.2f to 0.22f, 1.4f to 0.9f).forEach { (wd, a) ->
                     drawCircle(
                         Brush.radialGradient(
                             0f to Color(0xFFFFF3DC).copy(alpha = a),
                             0.35f to Color(0xFFE2A869).copy(alpha = a * 0.8f),
                             0.8f to Color(0xFF8A5A33).copy(alpha = a * 0.25f),
-                            1f to Color.Transparent,
+                            1f to Color(0xFF8A5A33).copy(alpha = a * 0.18f),
                             center = sun, radius = 0.95f * w,
                         ),
-                        radius = radius, center = Offset(cx, cy), style = Stroke(wd * dp),
+                        radius = radius, center = center, style = Stroke(wd * dp),
                     )
                 }
-                }
-                // bloom over the horizon and the sun itself
-                glow(Warm, 0.30f * pulse * t * t, 0.5f * w)
-                // a short flare as the sun clears the horizon
-                val flash = kotlin.math.sin(((t - 0.4f) / 0.6f).coerceIn(0f, 1f) * Math.PI.toFloat())
-                glow(Color(0xFFFFE6C2), 0.5f * flash, 0.4f * w)
-                // while rising, the planet hides the part of the sun below its edge
-                val disc = Path().apply { addOval(Rect(Offset(cx, cy), radius)) }
+                // the sun itself never shows through the planet
+                val disc = Path().apply { addOval(Rect(center, radius)) }
                 clipPath(disc, ClipOp.Difference) {
-                    glow(Color(0xFFFFE6C2), 0.9f, 60f * dp)
-                    glow(Color.White, 1f, 24f * dp)
+                    glow(Color(0xFFFFE6C2), 0.7f, 55f * dp)
+                    glow(Color.White, 1f, 20f * dp)
                 }
-                val up = ((t - 0.7f) / 0.3f).coerceIn(0f, 1f)
-                glow(Color(0xFFFFE6C2), 0.75f * up, 60f * dp)
-                glow(Color.White, up, 20f * dp)
                 // fade to the page colour so the buttons sit on calm black
-                drawRect(
-                    Brush.verticalGradient(
-                        0.34f to Color.Transparent, 0.70f to LoginBg,
-                        startY = 0f, endY = h,
-                    ),
-                )
+                drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.70f to LoginBg, startY = 0f, endY = h))
             },
     ) {
-        // no back arrow on first launch: login is required, so there is nothing to go back to
-        if (!firstLaunch || emailMode) {
+        // no back arrow on the first screen at first launch: login is required
+        if (!firstLaunch || step != STEP_START) {
             IconButton(
-                onClick = { if (emailMode) emailMode = false else onBack() },
+                onClick = { back() },
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 8.dp),
             ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
         }
 
+        val logoGap by animateDpAsState(if (step == STEP_START) 160.dp else 32.dp, tween(700), label = "logoGap")
         Column(
             Modifier
                 .fillMaxSize()
@@ -244,77 +270,70 @@ fun LoginScreen(
                 Spacer(Modifier.width(12.dp))
                 Text("Amusic", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
             }
-            Spacer(Modifier.height(if (emailMode) 40.dp else 160.dp))
+            Spacer(Modifier.height(logoGap))
 
-            if (!error.isNullOrBlank()) {
-                Text(error, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp), textAlign = TextAlign.Center)
+            val shown = sendError ?: if (step != STEP_EMAIL) error else null
+            if (!shown.isNullOrBlank()) {
+                Text(shown, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp), textAlign = TextAlign.Center)
             }
 
-            Crossfade(emailMode, label = "loginMode") { inEmail ->
-                if (!inEmail) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box {
-                            LoginPill("Continue with Google", Color.White, Color.Black, enabled = !loading, leading = {
-                                Image(painterResource(R.drawable.g_logo), null, Modifier.size(20.dp))
-                            }) {
-                                googleClicked = true
-                                onGoogle()
-                            }
-                            if (loading && googleClicked) {
-                                CircularProgressIndicator(
-                                    Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(20.dp),
-                                    color = Color.Black,
-                                    strokeWidth = 3.dp,
-                                )
-                            }
-                        }
-                        LoginPill("Continue with email", PillDark, Color.White, enabled = !loading) { emailMode = true }
-                    }
-                } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        LoginField(
-                            value = email,
-                            onChange = { email = it },
-                            placeholder = "Email address",
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        LoginField(
-                            value = password,
-                            onChange = { password = it },
-                            placeholder = "Password",
-                            trailing = {
-                                IconButton(onClick = { showPass = !showPass }) {
-                                    Icon(if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, "Show password")
+            AnimatedContent(
+                step,
+                transitionSpec = {
+                    (fadeIn(tween(320, delayMillis = 90)) + slideInVertically(tween(420)) { it / 8 }) togetherWith fadeOut(tween(90))
+                },
+                modifier = Modifier.animateContentSize(),
+                label = "loginStep",
+            ) { s ->
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    when (s) {
+                        STEP_START -> {
+                            Box {
+                                LoginPill("Continue with Google", Color.White, Color.Black, enabled = !loading, leading = {
+                                    Image(painterResource(R.drawable.g_logo), null, Modifier.size(20.dp))
+                                }) {
+                                    googleClicked = true
+                                    onGoogle()
                                 }
-                            },
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                            visual = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                            onDone = { submit() },
-                        )
-                        if (!signUp) {
+                                if (loading && googleClicked) {
+                                    CircularProgressIndicator(
+                                        Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(20.dp),
+                                        color = Color.Black,
+                                        strokeWidth = 3.dp,
+                                    )
+                                }
+                            }
+                            LoginPill("Continue with email", PillDark, Color.White, enabled = !loading) { step = STEP_EMAIL }
+                        }
+                        STEP_EMAIL -> {
+                            EmailField(email, { email = it; sendError = null }) { send() }
+                            LoginPill("Done", Color.White, Color.Black, enabled = !sending, loading = sending) { send() }
+                        }
+                        else -> {
                             Text(
-                                "Forgot password?",
-                                color = Muted,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier
-                                    .align(Alignment.End)
-                                    .padding(top = 10.dp, end = 8.dp)
-                                    .dimClickable(enabled = !loading) { onForgot(email.trim()) },
+                                "Enter the code sent to\n${email.trim()}",
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            CodeField(code) {
+                                code = it
+                                if (it.length == 6) verify()
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            LoginPill("Log in", Color.White, Color.Black, enabled = !loading && code.length == 6, loading = loading) { verify() }
+                            Text(
+                                if (wait > 0) "Resend code in ${wait}s" else "Resend code",
+                                color = if (wait > 0) Muted else Color.White,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(top = 6.dp).dimClickable(enabled = wait == 0 && !sending && !loading) { send() },
                             )
                         }
-                        Spacer(Modifier.height(16.dp))
-                        LoginPill(if (signUp) "Create account" else "Log in", Color.White, Color.Black, enabled = !loading, loading = loading) { submit() }
-                        Text(
-                            if (signUp) "Already have an account? Log in" else "New here? Create account",
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(top = 16.dp).dimClickable(enabled = !loading) { signUp = !signUp },
-                        )
                     }
                 }
             }
@@ -362,27 +381,17 @@ private fun LoginPill(
 }
 
 @Composable
-private fun LoginField(
-    value: String,
-    onChange: (String) -> Unit,
-    placeholder: String,
-    keyboardType: KeyboardType,
-    imeAction: ImeAction,
-    modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
-    visual: VisualTransformation = VisualTransformation.None,
-    onDone: () -> Unit = {},
-) {
+private fun EmailField(value: String, onChange: (String) -> Unit, onDone: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(200); runCatching { focus.requestFocus() } }
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
         shape = RoundedCornerShape(27.dp),
         singleLine = true,
-        placeholder = { Text(placeholder) },
-        trailingIcon = trailing,
-        visualTransformation = visual,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+        placeholder = { Text("Enter email") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = FieldBg,
@@ -394,8 +403,40 @@ private fun LoginField(
             cursorColor = Color.White,
             focusedPlaceholderColor = Muted,
             unfocusedPlaceholderColor = Muted,
-            focusedTrailingIconColor = Muted,
-            unfocusedTrailingIconColor = Muted,
         ),
+    )
+}
+
+/** Six boxes over one hidden text field, so paste and keyboard autofill work. */
+@Composable
+private fun CodeField(value: String, onChange: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(900); runCatching { focus.requestFocus() } }
+    BasicTextField(
+        value = value,
+        onValueChange = { new ->
+            val digits = new.filter { it.isDigit() }.take(6)
+            if (digits != value) onChange(digits)
+        },
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        decorationBox = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(6) { i ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(FieldBg)
+                            .border(1.dp, if (i == value.length) Warm.copy(alpha = 0.7f) else Color.Transparent, RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(value.getOrNull(i)?.toString().orEmpty(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
     )
 }
