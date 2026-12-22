@@ -7,6 +7,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,6 +82,31 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
+private fun RoundButton(glyph: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, Accent, CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(glyph, color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+}
+
+/** Title, then: step down, slider, value, step up. */
+@Composable
+private fun Adjust(title: String, value: Int, range: IntRange, unit: String, less: String, more: String, set: (Int) -> Unit) {
+    Text(title, Modifier.padding(start = 20.dp, top = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        RoundButton(less) { set((value - 1).coerceIn(range)) }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { set(it.toInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        )
+        Text("$value $unit", Modifier.width(60.dp), fontSize = 13.sp)
+        RoundButton(more) { set((value + 1).coerceIn(range)) }
+    }
+}
+
+@Composable
 private fun IslandPage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var on by remember { mutableStateOf(IslandPref.enabled(ctx) && Settings.canDrawOverlays(ctx)) }
@@ -85,6 +114,9 @@ private fun IslandPage(onBack: () -> Unit) {
     var width by remember { mutableStateOf(IslandPref.width(ctx)) }
     var x by remember { mutableStateOf(IslandPref.x(ctx)) }
     var y by remember { mutableStateOf(IslandPref.y(ctx).let { if (it < 0) IslandPref.statusBarDp(ctx) else it }) }
+    var height by remember { mutableStateOf(IslandPref.height(ctx)) }
+    var round by remember { mutableStateOf(IslandPref.round(ctx)) }
+    var maxWidth by remember { mutableStateOf(IslandPref.maxWidth(ctx)) }
 
     // back from the system "display over other apps" page
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -129,22 +161,24 @@ private fun IslandPage(onBack: () -> Unit) {
                     )
                 }
             }
-            @Composable
-            fun adjust(title: String, value: Int, range: IntRange, key: String, set: (Int) -> Unit) {
-                Text(title, Modifier.padding(start = 20.dp, top = 8.dp), fontSize = 14.sp)
-                Slider(
-                    value = value.toFloat(),
-                    onValueChange = {
-                        set(it.toInt())
-                        IslandPref.set(ctx, key, it.toInt())
-                    },
-                    valueRange = range.first.toFloat()..range.last.toFloat(),
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
+            fun save(key: String, v: Int) = IslandPref.set(ctx, key, v)
+            Adjust("Position horizontal", x, -200..200, "dp", "‹", "›") { x = it; save("x", it) }
+            Adjust("Position vertical", y, 0..120, "dp", "⌃", "⌄") { y = it; save("y", it) }
+            if (shape != IslandPref.DROP) {
+                Adjust("Size horizontal", width, 80..260, "dp", "−", "+") { width = it; save("width", it) }
+                Adjust("Size vertical", height, 28..56, "dp", "−", "+") { height = it; save("height", it) }
             }
-            if (shape != IslandPref.DROP) adjust("Width", width, 80..220, "width") { width = it }
-            adjust("Left / right", x, -150..150, "x") { x = it }
-            adjust("Up / down", y, 0..80, "y") { y = it }
+            Adjust("Edge rounding", round, 0..100, "%", "−", "+") { round = it; save("round", it) }
+            Adjust("Expanded popup width", maxWidth, 70..100, "%", "−", "+") { maxWidth = it; save("maxw", it) }
+            SettingRow("Reset", "Size, position and rounding", {
+                IslandPref.reset(ctx)
+                width = IslandPref.width(ctx)
+                height = IslandPref.height(ctx)
+                x = IslandPref.x(ctx)
+                y = IslandPref.statusBarDp(ctx)
+                round = IslandPref.round(ctx)
+                maxWidth = IslandPref.maxWidth(ctx)
+            })
             Text(
                 "Play a song to use it. Over the status bar, some phones don't register taps, so move it lower if tapping does nothing.",
                 Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
