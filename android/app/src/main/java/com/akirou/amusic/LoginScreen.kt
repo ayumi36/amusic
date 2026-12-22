@@ -4,6 +4,12 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -95,6 +101,14 @@ fun LoginScreen(
         if (id != 0) BitmapFactory.decodeResource(ctx.resources, id)?.asImageBitmap() else null
     }
     BackHandler { if (emailMode) emailMode = false else onBack() }
+    // opening sunrise: 0 = sun hidden behind the planet, 1 = up on the horizon
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(250)
+        rise.animateTo(1f, tween(2400, easing = FastOutSlowInEasing))
+    }
+    var googleClicked by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) { if (!loading) googleClicked = false }
 
     fun submit() {
         if (loading) return
@@ -133,16 +147,18 @@ fun LoginScreen(
                     drawCircle(Color.White.copy(alpha = s.a), s.r * dp, Offset(s.x * w, s.y * h))
                 }
                 // soft round glow with a bell-shaped falloff, so it has no visible edge or rings
+                val t = rise.value
+                val sunNow = Offset(sx, sy + (1f - t) * 90f * dp)
                 fun glow(color: Color, peak: Float, r: Float) {
                     val stops = Array(13) { i ->
-                        val t = i / 12f
-                        t to color.copy(alpha = if (i == 12) 0f else peak * kotlin.math.exp(-7f * t * t))
+                        val f = i / 12f
+                        f to color.copy(alpha = if (i == 12) 0f else (peak * kotlin.math.exp(-7f * f * f)).coerceIn(0f, 1f))
                     }
-                    drawCircle(Brush.radialGradient(*stops, center = sun, radius = r), radius = r, center = sun)
+                    drawCircle(Brush.radialGradient(*stops, center = sunNow, radius = r), radius = r, center = sunNow)
                 }
                 // atmosphere glow around the sun, breathing
-                glow(Color(0xFFB8672A), 0.55f * pulse, 1.25f * w)
-                glow(Warm, 0.55f * pulse, 0.65f * w)
+                glow(Color(0xFFB8672A), 0.55f * pulse * t, 1.25f * w)
+                glow(Warm, 0.55f * pulse * t, 0.65f * w)
                 if (planet != null) {
                     // the render is 1080x900 with the top of the horizon 220 px down
                     // fade the top of the render in, otherwise its own glow ends in a straight edge
@@ -184,9 +200,19 @@ fun LoginScreen(
                 }
                 }
                 // bloom over the horizon and the sun itself
-                glow(Warm, 0.30f * pulse, 0.5f * w)
-                glow(Color(0xFFFFE6C2), 0.75f, 60f * dp)
-                glow(Color.White, 1f, 20f * dp)
+                glow(Warm, 0.30f * pulse * t * t, 0.5f * w)
+                // a short flare as the sun clears the horizon
+                val flash = kotlin.math.sin(((t - 0.4f) / 0.6f).coerceIn(0f, 1f) * Math.PI.toFloat())
+                glow(Color(0xFFFFE6C2), 0.5f * flash, 0.4f * w)
+                // while rising, the planet hides the part of the sun below its edge
+                val disc = Path().apply { addOval(Rect(Offset(cx, cy), radius)) }
+                clipPath(disc, ClipOp.Difference) {
+                    glow(Color(0xFFFFE6C2), 0.9f, 60f * dp)
+                    glow(Color.White, 1f, 24f * dp)
+                }
+                val up = ((t - 0.7f) / 0.3f).coerceIn(0f, 1f)
+                glow(Color(0xFFFFE6C2), 0.75f * up, 60f * dp)
+                glow(Color.White, up, 20f * dp)
                 // fade to the page colour so the buttons sit on calm black
                 drawRect(
                     Brush.verticalGradient(
@@ -240,9 +266,21 @@ fun LoginScreen(
             Crossfade(emailMode, label = "loginMode") { inEmail ->
                 if (!inEmail) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        LoginPill("Continue with Google", Color.White, Color.Black, enabled = !loading, leading = {
-                            Image(painterResource(R.drawable.ic_google), null, Modifier.size(20.dp))
-                        }) { onGoogle() }
+                        Box {
+                            LoginPill("Continue with Google", Color.White, Color.Black, enabled = !loading, leading = {
+                                Image(painterResource(R.drawable.ic_google), null, Modifier.size(20.dp))
+                            }) {
+                                googleClicked = true
+                                onGoogle()
+                            }
+                            if (loading && googleClicked) {
+                                CircularProgressIndicator(
+                                    Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(20.dp),
+                                    color = Color.Black,
+                                    strokeWidth = 3.dp,
+                                )
+                            }
+                        }
                         LoginPill("Continue with email", PillDark, Color.White, enabled = !loading) { emailMode = true }
                     }
                 } else {
