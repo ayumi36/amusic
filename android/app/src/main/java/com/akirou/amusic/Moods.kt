@@ -122,6 +122,17 @@ object MoodCovers {
     val urls = mutableStateMapOf<String, List<String>>()
     private val lock = Mutex()
 
+    /** Covers for one card that is not on Home (the onboarding genres). */
+    suspend fun ensure(ctx: Context, m: Mood) {
+        if (urls[m.id] != null) return
+        lock.withLock {
+            if (urls[m.id] != null) return
+            val songs = runCatching { MoodRepo.songs(ctx.applicationContext, m) }.getOrDefault(emptyList())
+            val arts = songs.map { it.art }.filter { it.isNotBlank() }.distinct().take(15)
+            if (arts.isNotEmpty()) urls[m.id] = arts
+        }
+    }
+
     /** One mood at a time, so the first start does not fire six searches together. */
     suspend fun ensureAll(ctx: Context) {
         lock.withLock {
@@ -145,7 +156,7 @@ private fun rotationSlot(offset: Long = 0L): Int = ((System.currentTimeMillis() 
 @Composable
 private fun rotatingMoodCover(m: Mood): String {
     val ctx = LocalContext.current
-    LaunchedEffect(m.id) { MoodCovers.ensureAll(ctx) }
+    LaunchedEffect(m.id) { if (m in MoodList) MoodCovers.ensureAll(ctx) else MoodCovers.ensure(ctx, m) }
     val stagger = MoodList.indexOf(m).coerceAtLeast(0) * STAGGER_MS
     val slot by produceState(rotationSlot(stagger)) {
         while (true) {
