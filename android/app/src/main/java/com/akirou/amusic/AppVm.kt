@@ -469,6 +469,8 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
 
     /** After login: merge the account's favourites with the ones on this phone. */
     suspend fun syncFavs() {
+        // wiped for another account (see AccountData): forget the copy in memory too
+        if (!prefs.contains("fav_online")) favOnline = emptyList()
         val remote = LibrarySync.favs() ?: return
         val have = favOnline.map { it.pluginId + it.result.key }.toSet()
         val there = remote.map { it.pluginId + it.result.key }.toSet()
