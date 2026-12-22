@@ -9,13 +9,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.ColorFilter
+import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.MotionEvent
 import kotlin.math.abs
 import kotlin.math.sin
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -111,26 +113,170 @@ private class Bars(ctx: Context, tint: Int, private val playing: Boolean) : View
 /** Song progress; tap or drag and release to seek. */
 private class Progress(ctx: Context, private val player: Player, private val tint: Int, private val used: () -> Unit) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val d = resources.displayMetrics.density
+    private var drag = -1f // finger position while scrubbing
+
+    private fun clock(ms: Long): String {
+        val s = ms.coerceAtLeast(0) / 1000
+        return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    }
 
     override fun onDraw(canvas: Canvas) {
-        val line = height / 6f
-        val top = (height - line) / 2
-        val done = if (player.duration > 0) (player.currentPosition.toFloat() / player.duration).coerceIn(0f, 1f) else 0f
-        paint.color = 0x40FFFFFF
-        canvas.drawRoundRect(0f, top, width.toFloat(), top + line, line, line, paint)
+        val total = player.duration.coerceAtLeast(0)
+        val done = when {
+            drag >= 0 -> drag
+            total > 0 -> (player.currentPosition.toFloat() / total).coerceIn(0f, 1f)
+            else -> 0f
+        }
+        val edge = 7 * d
+        val span = width - edge * 2
+        val mid = 10 * d
+        val half = (if (drag >= 0) 4f else 2.5f) * d
+        paint.color = 0x33FFFFFF
+        canvas.drawRoundRect(edge, mid - half, edge + span, mid + half, half, half, paint)
         paint.color = tint
-        canvas.drawRoundRect(0f, top, width * done, top + line, line, line, paint)
-        postInvalidateDelayed(500)
+        canvas.drawRoundRect(edge, mid - half, edge + span * done, mid + half, half, half, paint)
+        canvas.drawCircle(edge + span * done, mid, (if (drag >= 0) 7f else 5f) * d, paint)
+        paint.color = 0xFF999999.toInt()
+        paint.textSize = 11 * d
+        paint.textAlign = Paint.Align.LEFT
+        canvas.drawText(clock(if (drag >= 0) (total * drag).toLong() else player.currentPosition), edge, height - 3 * d, paint)
+        paint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(clock(total), width - edge, height - 3 * d, paint)
+        postInvalidateDelayed(if (player.isPlaying) 100 else 500)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         used()
-        if (event.action == MotionEvent.ACTION_UP && player.duration > 0) {
-            player.seekTo((player.duration * (event.x / width).coerceIn(0f, 1f)).toLong())
-            invalidate()
+        val at = ((event.x - 7 * d) / (width - 14 * d)).coerceIn(0f, 1f)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> drag = at
+            MotionEvent.ACTION_UP -> {
+                if (player.duration > 0) player.seekTo((player.duration * at).toLong())
+                drag = -1f
+            }
+            MotionEvent.ACTION_CANCEL -> drag = -1f
         }
+        invalidate()
         return true
     }
+}
+
+private enum class Icon { PREVIOUS, PLAY, PAUSE, NEXT, SHUFFLE, REPEAT, REPEAT_ONE }
+
+/** Control icons drawn on a 24 unit grid, with an optional round background. */
+private class Glyph(ctx: Context, private val icon: Icon, private val color: Int, private val disc: Int = 0) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        val side = minOf(width, height).toFloat()
+        if (disc != 0) {
+            paint.style = Paint.Style.FILL
+            paint.color = disc
+            canvas.drawCircle(width / 2f, height / 2f, side / 2, paint)
+        }
+        val s = side * (if (disc != 0) 0.55f else 0.55f) / 24f
+        canvas.translate(width / 2f - 12 * s, height / 2f - 12 * s)
+        canvas.scale(s, s)
+        paint.color = color
+        paint.style = Paint.Style.FILL
+        fun tri(x0: Float, x1: Float) = canvas.drawPath(
+            Path().apply {
+                moveTo(x0, 4f)
+                lineTo(x1, 12f)
+                lineTo(x0, 20f)
+                close()
+            },
+            paint,
+        )
+        fun bar(x: Float, w: Float) = canvas.drawRoundRect(x, 4f, x + w, 20f, 1.5f, 1.5f, paint)
+        fun line(vararg p: Float) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2.2f
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            val path = Path().apply { moveTo(p[0], p[1]) }
+            for (i in 2 until p.size step 2) path.lineTo(p[i], p[i + 1])
+            canvas.drawPath(path, paint)
+        }
+        when (icon) {
+            Icon.PLAY -> tri(7f, 21f)
+            Icon.PAUSE -> {
+                bar(5f, 5f)
+                bar(14f, 5f)
+            }
+            Icon.NEXT -> {
+                tri(4f, 16f)
+                bar(17f, 3f)
+            }
+            Icon.PREVIOUS -> {
+                tri(20f, 8f)
+                bar(4f, 3f)
+            }
+            Icon.SHUFFLE -> {
+                line(3f, 6f, 8f, 6f, 16f, 18f, 21f, 18f)
+                line(3f, 18f, 8f, 18f, 16f, 6f, 21f, 6f)
+                line(18f, 3f, 21f, 6f, 18f, 9f)
+                line(18f, 15f, 21f, 18f, 18f, 21f)
+            }
+            Icon.REPEAT, Icon.REPEAT_ONE -> {
+                line(4f, 12f, 4f, 7f, 20f, 7f)
+                line(17f, 4f, 20f, 7f, 17f, 10f)
+                line(20f, 12f, 20f, 17f, 4f, 17f)
+                line(7f, 14f, 4f, 17f, 7f, 20f)
+                if (icon == Icon.REPEAT_ONE) line(11f, 11f, 12.5f, 10f, 12.5f, 14f)
+            }
+        }
+    }
+}
+
+/** The black island. A negative top radius flares the top corners out into the screen edge. */
+private class IslandShape(private val top: Float, private val bottom: Float) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+
+    override fun draw(canvas: Canvas) {
+        val w = bounds.width().toFloat()
+        val h = bounds.height().toFloat()
+        val flare = (-top).coerceAtLeast(0f)
+        val t = top.coerceAtLeast(0f).coerceAtMost(h / 2)
+        val b = bottom.coerceIn(0f, (h - maxOf(flare, t)).coerceAtLeast(0f))
+        val l = flare
+        val r = w - flare
+        val path = Path()
+        if (flare > 0) {
+            path.moveTo(0f, 0f)
+            path.lineTo(w, 0f)
+            path.cubicTo(w - flare * 0.55f, 0f, r, flare * 0.45f, r, flare)
+        } else {
+            path.moveTo(l + t, 0f)
+            path.lineTo(r - t, 0f)
+            path.quadTo(r, 0f, r, t)
+        }
+        path.lineTo(r, h - b)
+        path.quadTo(r, h, r - b, h)
+        path.lineTo(l + b, h)
+        path.quadTo(l, h, l, h - b)
+        if (flare > 0) {
+            path.lineTo(l, flare)
+            path.cubicTo(l, flare * 0.45f, flare * 0.55f, 0f, 0f, 0f)
+        } else {
+            path.lineTo(l, t)
+            path.quadTo(l, 0f, l + t, 0f)
+        }
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+    }
+
+    override fun setColorFilter(filter: ColorFilter?) {
+        paint.colorFilter = filter
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 /** The overlay itself: a small pill near the top that opens into a mini player when tapped. */
@@ -140,6 +286,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = MainScope()
     private var root: FrameLayout? = null // the overlay window
+    // With the accessibility service the drawn window never resizes (resizing made the island jump sideways):
+    // it ignores touches, and this invisible window the size of the island passes them on.
+    private var touch: View? = null
+    private var drawn = "" // what is on screen, so unrelated player events don't rebuild the views
     private var body: FrameLayout? = null // the black shape that morphs inside it
     private var morph: ValueAnimator? = null
     private var shownExpanded = false
@@ -185,7 +335,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         val box = body
         root = null
         body = null
+        drawn = ""
         val manager = wm
+        touch?.let { runCatching { manager.removeViewImmediate(it) } }
+        touch = null
         val remove = Runnable { runCatching { manager.removeView(window) } }
         if (box == null) {
             remove.run()
@@ -202,6 +355,9 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             // a window has to be removed by the manager that added it, so rebuild on a switch
             stopMorph()
             root?.let { runCatching { wm.removeViewImmediate(it) } }
+            touch?.let { runCatching { wm.removeViewImmediate(it) } }
+            touch = null
+            drawn = ""
             root = null
             body = null
             host = next
@@ -214,8 +370,19 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             return
         }
         loadArt()
+        val meta = player.mediaMetadata
+        val state = listOf(
+            expanded, player.currentMediaItem?.mediaId, meta.title, meta.artist, System.identityHashCode(art),
+            player.playWhenReady, player.isPlaying, player.shuffleModeEnabled, player.repeatMode,
+            IslandPref.shape(ctx), IslandPref.width(ctx), IslandPref.height(ctx), IslandPref.round(ctx),
+            IslandPref.maxWidth(ctx), IslandPref.x(ctx), IslandPref.y(ctx), ctx.resources.displayMetrics.widthPixels,
+        ).joinToString("|")
+        if (root != null && state == drawn) return
+        drawn = state
+        val flare = (-radii().first).coerceAtLeast(0f).toInt()
+        val screen = ctx.resources.displayMetrics.widthPixels
         val width = when {
-            expanded -> ctx.resources.displayMetrics.widthPixels * IslandPref.maxWidth(ctx) / 100
+            expanded -> minOf(screen * IslandPref.maxWidth(ctx) / 100, screen - flare * 2)
             IslandPref.shape(ctx) == IslandPref.DROP -> dp(44)
             else -> dp(IslandPref.width(ctx))
         }
@@ -240,11 +407,21 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             newBox.background = shape(corners)
             newBox.addView(content, FrameLayout.LayoutParams(width, height, top))
             val newWindow = FrameLayout(ctx)
-            newWindow.addView(newBox, FrameLayout.LayoutParams(width, height, top))
+            newWindow.addView(newBox, FrameLayout.LayoutParams(width + flare * 2, height, top))
             runCatching {
-                wm.addView(newWindow, params(width, WindowManager.LayoutParams.WRAP_CONTENT))
+                if (host is IslandService) {
+                    wm.addView(newWindow, canvasParams())
+                    val pad = View(ctx)
+                    pad.setOnTouchListener { _, e -> forward(e) }
+                    wm.addView(pad, params(width + flare * 2, height))
+                    touch = pad
+                } else {
+                    wm.addView(newWindow, params(width + flare * 2, WindowManager.LayoutParams.WRAP_CONTENT))
+                }
                 root = newWindow
                 body = newBox
+                newBox.pivotX = (width + flare * 2) / 2f
+                newBox.pivotY = 0f
                 shownExpanded = expanded
                 fade = 1f
                 newBox.alpha = 0f
@@ -259,9 +436,37 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         box.addView(content, FrameLayout.LayoutParams(width, height, top))
         if (expanded != shownExpanded) {
             shownExpanded = expanded
-            morphTo(window, box, width, height)
+            morphTo(window, box, width + flare * 2, height)
         } else if (morph == null) {
-            settle(window, box, width, height)
+            settle(window, box, width + flare * 2, height)
+        }
+    }
+
+    private fun forward(event: MotionEvent): Boolean {
+        val window = root ?: return false
+        val at = IntArray(2)
+        window.getLocationOnScreen(at)
+        val copy = MotionEvent.obtain(event)
+        copy.setLocation(event.rawX - at[0], event.rawY - at[1])
+        window.dispatchTouchEvent(copy)
+        copy.recycle()
+        return true
+    }
+
+    private fun canvasParams() = params(WindowManager.LayoutParams.MATCH_PARENT, dp(380)).apply {
+        flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    }
+
+    /** Sizes whatever takes the touches. */
+    private fun place(window: View, width: Int, height: Int) {
+        val pad = touch
+        runCatching {
+            if (pad != null) {
+                wm.updateViewLayout(window, canvasParams())
+                wm.updateViewLayout(pad, params(width, height))
+            } else {
+                wm.updateViewLayout(window, params(width, height))
+            }
         }
     }
 
@@ -274,7 +479,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         }
         corners = radii()
         box.background = shape(corners)
-        runCatching { wm.updateViewLayout(window, params(width, WindowManager.LayoutParams.WRAP_CONTENT)) }
+        place(window, width, if (touch != null) height else WindowManager.LayoutParams.WRAP_CONTENT)
     }
 
     private fun morphTo(window: View, box: FrameLayout, width: Int, height: Int) {
@@ -284,18 +489,14 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         val from = corners
         val to = radii()
         // grow the window once (with room for the bounce) instead of resizing it every frame
-        runCatching {
-            wm.updateViewLayout(
-                window,
-                params((maxOf(fromWidth, width) * 1.1f).toInt(), (maxOf(fromHeight, height) * 1.1f).toInt()),
-            )
-        }
+        val screen = ctx.resources.displayMetrics.widthPixels
+        place(window, minOf((maxOf(fromWidth, width) * 1.1f).toInt(), screen), (maxOf(fromHeight, height) * 1.1f).toInt())
         fade = 0f
         box.getChildAt(0)?.alpha = 0f
         val curve = if (expanded) OvershootInterpolator(0.9f) else PathInterpolator(0.2f, 0f, 0f, 1f)
         fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
         val animator = ValueAnimator.ofFloat(0f, 1f)
-        animator.duration = if (expanded) 420L else 320L
+        animator.duration = if (expanded) 450L else 340L
         animator.interpolator = LinearInterpolator()
         animator.addUpdateListener {
             val time = it.animatedFraction
@@ -304,10 +505,11 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                 this.width = mix(fromWidth.toFloat(), width.toFloat(), t).toInt()
                 this.height = mix(fromHeight.toFloat(), height.toFloat(), t).toInt()
             }
-            corners = mix(from.first, to.first, t).coerceAtLeast(0f) to mix(from.second, to.second, t).coerceAtLeast(0f)
+            corners = mix(from.first, to.first, t) to mix(from.second, to.second, t).coerceAtLeast(0f)
             box.background = shape(corners)
             fade = ((time - 0.3f) / 0.5f).coerceIn(0f, 1f)
             box.getChildAt(0)?.alpha = fade
+            box.getChildAt(0)?.translationY = (1f - fade) * -dp(8)
         }
         animator.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
@@ -343,7 +545,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private fun radii(): Pair<Float, Float> {
         val k = IslandPref.round(ctx) / 100f
         return when (IslandPref.shape(ctx)) {
-            IslandPref.NOTCH -> 0f to dp(18) * k
+            IslandPref.NOTCH -> (if (IslandPref.y(ctx) <= 0) -dp(14) * k else 0f) to dp(if (expanded) 32 else 18) * k
             IslandPref.DROP -> dp(6) * k to dp(40) * k
             else -> (dp(if (expanded) 28 else maxOf(20, IslandPref.height(ctx) / 2)) * k).let { it to it }
         }
@@ -356,20 +558,16 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         if (hsv[1] < 0.1f) Color.WHITE else Color.HSVToColor(floatArrayOf(hsv[0], maxOf(hsv[1], 0.45f), maxOf(hsv[2], 0.9f)))
     }.getOrDefault(Color.WHITE)
 
-    private fun shape(radius: Pair<Float, Float>) = GradientDrawable().apply {
-        setColor(Color.BLACK)
-        val (top, bottom) = radius
-        cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
-    }
+    private fun shape(radius: Pair<Float, Float>) = IslandShape(radius.first, radius.second)
 
-    private fun cover(size: Int) = ImageView(ctx).apply {
+    private fun cover(size: Int, radius: Int = size / 2) = ImageView(ctx).apply {
         layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
         scaleType = ImageView.ScaleType.CENTER_CROP
         val a = art
         if (a != null) setImageBitmap(a) else setImageResource(R.drawable.amusic_icon)
         outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, view.width / 2f)
+                outline.setRoundRect(0, 0, view.width, view.height, dp(radius).toFloat())
         }
         clipToOutline = true
     }
@@ -418,58 +616,82 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     private fun fillExpanded(view: LinearLayout) {
         view.orientation = LinearLayout.VERTICAL
-        view.setPadding(dp(16), dp(14), dp(16), dp(8))
+        view.setPadding(dp(18), dp(18), dp(18), dp(14))
+        // tap the background or swipe up to close
         view.setOnClickListener {
             main.removeCallbacks(collapse)
             collapse.run()
         }
 
         val top = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(cover(48).apply {
-            // tapping the cover opens the app
-            setOnClickListener {
-                ctx.startActivity(
-                    Intent(ctx, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                )
-                main.removeCallbacks(collapse)
-                collapse.run()
-            }
-        })
+        // tapping the cover or the title opens the app
+        val open = View.OnClickListener {
+            ctx.startActivity(
+                Intent(ctx, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
+            main.removeCallbacks(collapse)
+            collapse.run()
+        }
+        top.addView(cover(58, 16).apply { setOnClickListener(open) })
         val meta = player.mediaMetadata
         val text = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
+            setPadding(dp(14), 0, dp(10), 0)
+            setOnClickListener(open)
         }
-        text.addView(label(meta.title ?: "Amusic", 15f, Color.WHITE))
-        text.addView(label(meta.artist ?: "", 12f, 0xFFAAAAAA.toInt()))
+        text.addView(label(meta.title ?: "Amusic", 17f, Color.WHITE).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
+        text.addView(label(meta.artist?.toString()?.removeSuffix(" - Topic") ?: "", 13f, 0xFFAAAAAA.toInt()))
         top.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(22), dp(18)))
         view.addView(top)
         view.addView(
             Progress(ctx, player, tint()) { keepOpen() },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)).apply { topMargin = dp(6) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(12) },
         )
 
         val buttons = LinearLayout(ctx).apply { gravity = Gravity.CENTER }
-        fun button(icon: Int, name: String, action: () -> Unit) = ImageView(ctx).apply {
-            setImageResource(icon)
-            setColorFilter(Color.WHITE)
-            contentDescription = name
-            setPadding(dp(18), dp(8), dp(18), dp(8))
-            setOnClickListener {
+        fun button(icon: Icon, name: String, size: Int, color: Int = Color.WHITE, disc: Int = 0, action: () -> Unit) {
+            val glyph = Glyph(ctx, icon, color, disc)
+            glyph.contentDescription = name
+            glyph.setOnClickListener {
                 action()
                 keepOpen()
             }
+            // shrink a little while pressed
+            glyph.setOnTouchListener { v, e ->
+                val scale = if (e.actionMasked == MotionEvent.ACTION_DOWN) 0.85f else 1f
+                if (e.actionMasked != MotionEvent.ACTION_MOVE) v.animate().scaleX(scale).scaleY(scale).setDuration(90).start()
+                false
+            }
+            val slot = FrameLayout(ctx)
+            slot.addView(glyph, FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER))
+            buttons.addView(slot, LinearLayout.LayoutParams(0, dp(56), 1f))
         }
-        buttons.addView(button(android.R.drawable.ic_media_previous, "Previous") { player.seekToPrevious() })
+        val off = 0xFF777777.toInt()
+        button(Icon.SHUFFLE, "Shuffle", 40, if (player.shuffleModeEnabled) tint() else off) {
+            player.shuffleModeEnabled = !player.shuffleModeEnabled
+        }
+        button(Icon.PREVIOUS, "Previous", 46) { player.seekToPrevious() }
         val playing = player.playWhenReady
-        buttons.addView(
-            button(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "Pause" else "Play") {
-                if (player.playWhenReady) player.pause() else player.play()
-            },
-        )
-        buttons.addView(button(android.R.drawable.ic_media_next, "Next") { player.seekToNext() })
-        view.addView(buttons)
+        button(if (playing) Icon.PAUSE else Icon.PLAY, if (playing) "Pause" else "Play", 54, Color.BLACK, Color.WHITE) {
+            if (player.playWhenReady) player.pause() else player.play()
+        }
+        button(Icon.NEXT, "Next", 46) { player.seekToNext() }
+        val mode = player.repeatMode
+        button(
+            if (mode == Player.REPEAT_MODE_ONE) Icon.REPEAT_ONE else Icon.REPEAT,
+            "Repeat",
+            40,
+            if (mode == Player.REPEAT_MODE_OFF) off else tint(),
+        ) {
+            player.repeatMode = when (player.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+        }
+        view.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
     }
 
     private fun loadArt() {
