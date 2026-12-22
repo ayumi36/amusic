@@ -106,7 +106,7 @@ object PlayCounts {
  * Cached on the phone and rebuilt only when older than 12 hours, so the rows do not change while you use the app.
  */
 object ForYou {
-    private const val NEW_KEY = "foryou_new2" // v2: only songs that are really recent (old cache had old songs in it)
+    private const val NEW_KEY = "foryou_new3" // v3: followed + popular artists
     private const val TASTE_KEY = "foryou_taste"
     private const val TTL_MS = 12L * 60 * 60 * 1000
     private const val NEW_WINDOW_MS = 120L * 24 * 60 * 60 * 1000 // "new" = published in the last ~4 months
@@ -191,18 +191,22 @@ object ForYou {
             .distinctBy { it.lowercase() }
             .take(6)
             .ifEmpty { OnboardingPref.genreTerms(ctx) } // nobody followed yet: build the feed from the chosen genres
-        if (artists.isEmpty()) {
-            newReleases = emptyList()
-            taste = emptyList()
-            loading = false
-            return
-        }
         loading = true
         try {
+            // New Releases looks at followed artists plus the popular ones, 15 at most
+            val popular = runCatching { ArtistRepo.trending(ctx).map { it.name } }.getOrDefault(emptyList())
+            val releaseArtists = (followed.take(10) + popular)
+                .map { cleanArtist(it) }
+                .filter { it.isNotBlank() }
+                .distinctBy { it.lowercase() }
+                .take(15)
+            val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            val searches = Semaphore(5)
+            suspend fun newSongs(term: String, count: Int) = searches.withPermit {
+                runCatching { NewPipeResolver.searchSongs("$term new song $year").take(count) }.getOrDefault(emptyList())
+            }
             val (news, tastes) = coroutineScope {
-                val n = artists.take(4).map { a ->
-                    async { runCatching { NewPipeResolver.searchSongs("$a new song ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)}").take(8) }.getOrDefault(emptyList()) }
-                }
+                val n = releaseArtists.map { a -> async { newSongs(a, 4) } }
                 val t = artists.map { a ->
                     async { runCatching { NewPipeResolver.searchSongs("$a best songs").take(5) }.getOrDefault(emptyList()) }
                 }
@@ -213,9 +217,15 @@ object ForYou {
             val early = mix(tastes).take(16)
             if (early.isNotEmpty()) taste = early
             val hadNews = newReleases.isNotEmpty()
-            val newList = onlyRecent(ctx, mix(news).take(30)) { if (!hadNews) newReleases = it }
+            var newList = onlyRecent(ctx, mix(news).take(60)) { if (!hadNews) newReleases = it }
+            if (newList.isEmpty()) { // nothing new from those artists: try the chosen genres
+                val byGenre = coroutineScope {
+                    OnboardingPref.genreTerms(ctx).ifEmpty { listOf("popular") }.map { g -> async { newSongs(g, 10) } }.awaitAll()
+                }
+                newList = onlyRecent(ctx, mix(byGenre).take(30)) { if (!hadNews) newReleases = it }
+            }
             val tasteList = mix(tastes).filter { r -> newList.none { it.key == r.key } }.take(16)
-            if (gotAnything) { // offline: keep what we have; online but nothing new: remember the empty result for 12 h
+            if (gotAnything && newList.isNotEmpty()) { // an empty result is never saved, so it is retried next time
                 newReleases = newList
                 ResultCache.write(ctx, NEW_KEY, newList)
             }
