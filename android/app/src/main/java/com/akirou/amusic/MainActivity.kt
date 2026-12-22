@@ -83,41 +83,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppRoot(vm: AppVm) {
-    val ctx = LocalContext.current
-    val audioPerm = if (Build.VERSION.SDK_INT >= 33) {
-        Manifest.permission.READ_MEDIA_AUDIO
-    } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
-    }
-    val perms = remember {
-        buildList {
-            add(audioPerm)
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        }.toTypedArray()
-    }
-    var granted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(ctx, audioPerm) == PackageManager.PERMISSION_GRANTED)
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        granted = res[audioPerm] == true
-    }
+    // storage access is asked only on the Device songs page; this scan just shows what is already allowed
     val onboarding = OnboardingPref.active
-    LaunchedEffect(granted, onboarding) {
-        if (granted) vm.load() else if (!onboarding) launcher.launch(perms)
-    }
+    LaunchedEffect(onboarding) { vm.load() }
 
     if (onboarding) {
         OnboardingFlow()
-    } else if (granted) {
-        Shell(vm)
     } else {
-        PermissionScreen(
-            onAllow = { launcher.launch(perms) },
-            onSettings = {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
-                )
-            },
-        )
+        Shell(vm)
     }
 }
