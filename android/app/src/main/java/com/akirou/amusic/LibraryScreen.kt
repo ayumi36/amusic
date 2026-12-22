@@ -364,7 +364,8 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 Box(Modifier.animateItem()) {
                     TrackRow(
                         title = t.title,
-                        subtitle = t.subtitle,
+                        subtitle = artistMeta(cleanArtist(t.subtitle), t.durationSec),
+                        vid = t.key,
                         onClick = { play(false, i) },
                         leading = { UrlArt(t.art) },
                     ) {
