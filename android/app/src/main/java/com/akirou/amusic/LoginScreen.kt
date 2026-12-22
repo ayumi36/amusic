@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
@@ -455,6 +457,7 @@ fun LoginScreen(
             if (onIntroEnd != null) {
                 Spacer(Modifier.height(230.dp))
             } else if (step == STEP_START) {
+                Spacer(Modifier.height(24.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     LegalLink(Icons.Outlined.GppGood, "Privacy policy", onPrivacy)
                     Box(Modifier.width(1.dp).height(16.dp).background(Color.White.copy(alpha = 0.18f)))
