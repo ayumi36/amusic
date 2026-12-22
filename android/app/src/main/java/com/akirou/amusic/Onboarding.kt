@@ -1,8 +1,17 @@
 package com.akirou.amusic
 
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,12 +23,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -30,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -38,20 +46,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
-private val Ink = Color(0xFF0B0B0D)
-private val CardBg = Color(0xFF17171A)
-private val CardBorder = Color(0xFF2A2A2F)
+private val Ink = Color(0xFF080A11)
+private val CardBg = Color(0xFF17181F)
 private val Muted = Color(0xFF8E8E98)
-private val Violet = Accent
-private val Blue = Color(0xFF7B86F0)
+private const val MIN_PICKS = 3
 
 /**
  * First-run state. [active] = the login / "what do you like" pages are still to be shown (checked once at launch).
- *  - login page: only when signed out and the user has not tapped "Skip for now" before
- *  - taste pages: only until they were finished once (or the user already follows someone)
+ * The picks are saved in users/{uid}/style/picks.
  */
 object OnboardingPref {
     var active by mutableStateOf(false)
@@ -69,24 +79,34 @@ object OnboardingPref {
         active = needsLogin(ctx) || needsPicks(ctx)
     }
 
+    private fun styleDoc(uid: String) =
+        FirebaseFirestore.getInstance().collection("users").document(uid).collection("style").document("picks")
+
+    private fun upload(field: String, values: List<String>) {
+        val u = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        styleDoc(u).set(mapOf(field to values), SetOptions.merge())
+    }
+
     fun saveGenres(ctx: Context, ids: Set<String>) {
         prefs(ctx).edit().putStringSet("genres", ids.toSet()).apply()
-        upload(ids)
+        upload("genres", ids.toList())
     }
 
-    private fun upload(ids: Set<String>) {
-        val u = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return
-        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(u)
-            .set(mapOf("genres" to ids.toList()), com.google.firebase.firestore.SetOptions.merge())
-    }
+    fun saveArtists(names: List<String>) = upload("artists", names)
 
-    /** The account's saved picks win; an account with none gets the ones on this phone. */
-    fun syncGenres(ctx: Context, remote: List<String>) {
+    /** After login: the account's saved picks win. [legacy] = genres saved on the user document by older builds. */
+    suspend fun syncStyle(ctx: Context, uid: String, legacy: List<String>) {
+        val doc = runCatching { styleDoc(uid).get().await() }.getOrNull()
+        val saved = (doc?.get("genres") as? List<*>)?.filterIsInstance<String>().orEmpty()
+        val remote = saved.ifEmpty { legacy }
         if (remote.isEmpty()) {
-            genres(ctx).takeIf { it.isNotEmpty() }?.let { upload(it) }
+            genres(ctx).takeIf { it.isNotEmpty() }?.let { upload("genres", it.toList()) }
             return
         }
-        prefs(ctx).edit().putStringSet("genres", remote.toSet()).putBoolean("onboarded", true).apply()
+        val done = legacy.isNotEmpty() || !(doc?.get("artists") as? List<*>).isNullOrEmpty()
+        val edit = prefs(ctx).edit().putStringSet("genres", remote.toSet())
+        if (done) edit.putBoolean("onboarded", true)
+        edit.apply()
     }
 
     fun genres(ctx: Context): Set<String> = prefs(ctx).getStringSet("genres", emptySet())?.toSet() ?: emptySet()
@@ -105,25 +125,44 @@ object OnboardingPref {
 
 // ---------------------------------------------------------------- data
 
-private data class Genre(val id: String, val emoji: String, val label: String, val term: String)
+private class Genre(val id: String, val term: String, val card: Mood)
+
+private fun g(id: String, icon: ImageVector, label: String, blurb: String, term: String, color: Long) = Genre(
+    id, term,
+    Mood("g_$id", icon, label, blurb, "$term songs", "new $term songs", Color(color), Color(0xFF15151C)),
+)
 
 private val Genres = listOf(
-    Genre("pop", "\uD83C\uDFA4", "Pop", "pop"),
-    Genre("hiphop", "\uD83C\uDFA7", "Hip-Hop", "hip hop"),
-    Genre("bollywood", "\uD83C\uDFAC", "Bollywood", "bollywood"),
-    Genre("punjabi", "\uD83E\uDD41", "Punjabi", "punjabi"),
-    Genre("kpop", "\uD83D\uDC9C", "K-Pop", "kpop"),
-    Genre("lofi", "\u2615", "Lo-fi", "lofi"),
-    Genre("rock", "\uD83C\uDFB8", "Rock", "rock"),
-    Genre("edm", "\u26A1", "EDM", "edm"),
-    Genre("romantic", "\u2764\uFE0F", "Romantic", "romantic"),
-    Genre("sad", "\uD83C\uDF27\uFE0F", "Sad", "sad"),
-    Genre("indie", "\uD83C\uDF3F", "Indie", "indie"),
-    Genre("anime", "\uD83C\uDF38", "Anime / J-Pop", "anime"),
-    Genre("classical", "\uD83C\uDFBB", "Classical & Retro", "classical"),
-    Genre("devotional", "\uD83D\uDE4F", "Devotional", "devotional"),
-    Genre("latin", "\uD83D\uDC83", "Latin", "latin"),
-    Genre("rnb", "\uD83C\uDFB9", "R&B", "rnb"),
+    g("pop", Icons.Rounded.Mic, "Pop", "Big hooks", "pop", 0xFFB0487A),
+    g("hiphop", Icons.Rounded.Headphones, "Hip-Hop", "Bars and beats", "hip hop", 0xFF7A52B5),
+    g("bollywood", Icons.Rounded.Movie, "Bollywood", "Film hits", "bollywood", 0xFFC2622F),
+    g("punjabi", Icons.Rounded.Celebration, "Punjabi", "Full energy", "punjabi", 0xFFB58A2F),
+    g("kpop", Icons.Rounded.AutoAwesome, "K-Pop", "From Seoul", "kpop", 0xFF8A4FC2),
+    g("lofi", Icons.Rounded.Coffee, "Lo-fi", "Slow and easy", "lofi", 0xFF6B7A52),
+    g("rock", Icons.Rounded.Bolt, "Rock", "Loud guitars", "rock", 0xFFA83C3C),
+    g("edm", Icons.Rounded.GraphicEq, "EDM", "Drop the beat", "edm", 0xFF2F86B5),
+    g("romantic", Icons.Rounded.Favorite, "Romantic", "For the heart", "romantic", 0xFFB0405A),
+    g("sad", Icons.Rounded.Cloud, "Sad", "Feel it out", "sad", 0xFF5B6896),
+    g("indie", Icons.Rounded.Spa, "Indie", "Fresh voices", "indie", 0xFF2F7A63),
+    g("anime", Icons.Rounded.TheaterComedy, "J-Pop", "Anime themes", "anime", 0xFFC25A80),
+    g("classical", Icons.Rounded.Piano, "Classical", "Timeless", "classical", 0xFF8A6A45),
+    g("devotional", Icons.Rounded.SelfImprovement, "Devotional", "Peace of mind", "devotional", 0xFFC27A2F),
+    g("latin", Icons.Rounded.Whatshot, "Latin", "Dance floor", "latin", 0xFFB5452F),
+    g("rnb", Icons.Rounded.Album, "R&B", "Smooth soul", "rnb", 0xFF4F5AB5),
+    g("assamese", Icons.Rounded.Waves, "Assamese", "Songs of Assam", "assamese", 0xFF2F8A7A),
+    g("bengali", Icons.Rounded.LibraryMusic, "Bengali", "Sweet melodies", "bengali", 0xFF9A4A62),
+    g("tamil", Icons.Rounded.MusicNote, "Tamil", "Kollywood", "tamil", 0xFF3F7AA8),
+    g("telugu", Icons.Rounded.Speaker, "Telugu", "Tollywood", "telugu", 0xFF5A8A3F),
+    g("bhojpuri", Icons.Rounded.Radio, "Bhojpuri", "Desi beats", "bhojpuri", 0xFFA86A2F),
+    g("haryanvi", Icons.Rounded.Equalizer, "Haryanvi", "Desi swag", "haryanvi", 0xFF7A8A2F),
+    g("ghazal", Icons.Rounded.NightsStay, "Ghazal", "Poetry in song", "ghazal", 0xFF5F4A8A),
+    g("party", Icons.Rounded.Nightlife, "Party", "Turn it up", "party", 0xFF9A3FA8),
+    g("phonk", Icons.Rounded.Speed, "Phonk", "Drift mode", "phonk", 0xFF6A2F4A),
+    g("metal", Icons.Rounded.LocalFireDepartment, "Metal", "Heavy", "metal", 0xFF5A5A66),
+    g("jazz", Icons.Rounded.LocalBar, "Jazz", "Late night", "jazz", 0xFF8A5A2F),
+    g("afro", Icons.Rounded.Public, "Afrobeats", "Feel the groove", "afrobeats", 0xFF2F8A52),
+    g("country", Icons.Rounded.Landscape, "Country", "Open road", "country", 0xFF8A7A3F),
+    g("instrumental", Icons.Rounded.Queue, "Instrumental", "No words", "instrumental", 0xFF3F6A8A),
 )
 
 private data class Pick(val name: String, val hindi: Boolean, val genres: Set<String>)
@@ -131,87 +170,62 @@ private data class Pick(val name: String, val hindi: Boolean, val genres: Set<St
 private fun p(name: String, hindi: Boolean, vararg g: String) = Pick(name, hindi, g.toSet())
 
 private val Intl = listOf(
-    p("Taylor Swift", false, "pop", "romantic"),
-    p("Justin Bieber", false, "pop", "rnb"),
-    p("The Weeknd", false, "rnb", "pop"),
-    p("BTS", false, "kpop"),
-    p("Drake", false, "hiphop", "rnb"),
-    p("Ariana Grande", false, "pop", "rnb"),
-    p("Billie Eilish", false, "pop", "indie", "sad"),
-    p("Dua Lipa", false, "pop", "edm"),
-    p("Ed Sheeran", false, "pop", "romantic"),
-    p("Post Malone", false, "hiphop", "pop"),
-    p("Bad Bunny", false, "latin", "hiphop"),
-    p("Olivia Rodrigo", false, "pop", "sad"),
-    p("Eminem", false, "hiphop"),
-    p("Coldplay", false, "rock", "pop"),
-    p("Imagine Dragons", false, "rock"),
-    p("Harry Styles", false, "pop", "rock"),
-    p("Travis Scott", false, "hiphop"),
-    p("Kendrick Lamar", false, "hiphop"),
-    p("Bruno Mars", false, "pop", "rnb"),
-    p("Blackpink", false, "kpop"),
-    p("Stray Kids", false, "kpop"),
-    p("YOASOBI", false, "anime", "pop"),
-    p("Ado", false, "anime"),
-    p("Alan Walker", false, "edm"),
-    p("Marshmello", false, "edm"),
-    p("Shakira", false, "latin", "pop"),
-    p("Karol G", false, "latin"),
-    p("Arctic Monkeys", false, "rock", "indie"),
-    p("Linkin Park", false, "rock"),
-    p("Lana Del Rey", false, "indie", "sad"),
-    p("SZA", false, "rnb"),
-    p("Joji", false, "lofi", "sad", "rnb"),
-    p("Nujabes", false, "lofi"),
+    p("Taylor Swift", false, "pop", "romantic"), p("Justin Bieber", false, "pop", "rnb"),
+    p("The Weeknd", false, "rnb", "pop"), p("BTS", false, "kpop"), p("Drake", false, "hiphop", "rnb"),
+    p("Ariana Grande", false, "pop", "rnb"), p("Billie Eilish", false, "pop", "indie", "sad"),
+    p("Dua Lipa", false, "pop", "edm", "party"), p("Ed Sheeran", false, "pop", "romantic"),
+    p("Post Malone", false, "hiphop", "pop"), p("Bad Bunny", false, "latin", "hiphop"),
+    p("Olivia Rodrigo", false, "pop", "sad"), p("Eminem", false, "hiphop"), p("Coldplay", false, "rock", "pop"),
+    p("Imagine Dragons", false, "rock"), p("Harry Styles", false, "pop", "rock"), p("Travis Scott", false, "hiphop"),
+    p("Kendrick Lamar", false, "hiphop"), p("Bruno Mars", false, "pop", "rnb"), p("Blackpink", false, "kpop"),
+    p("Stray Kids", false, "kpop"), p("YOASOBI", false, "anime", "pop"), p("Ado", false, "anime"),
+    p("Alan Walker", false, "edm"), p("Marshmello", false, "edm"), p("Shakira", false, "latin", "pop"),
+    p("Karol G", false, "latin"), p("Arctic Monkeys", false, "rock", "indie"), p("Linkin Park", false, "rock", "metal"),
+    p("Lana Del Rey", false, "indie", "sad"), p("SZA", false, "rnb"), p("Joji", false, "lofi", "sad", "rnb"),
+    p("Nujabes", false, "lofi", "instrumental", "jazz"), p("Metallica", false, "metal"), p("Burna Boy", false, "afro"),
+    p("Luke Combs", false, "country"), p("Kordhell", false, "phonk"),
 )
 
 private val Hindi = listOf(
-    p("Arijit Singh", true, "bollywood", "romantic", "sad"),
-    p("Anuv Jain", true, "indie", "romantic", "sad"),
-    p("Vishal-Shekhar", true, "bollywood"),
-    p("Zubeen Garg", true, "bollywood", "romantic"),
-    p("A.R. Rahman", true, "bollywood", "classical"),
-    p("Sachin-Jigar", true, "bollywood"),
-    p("Atif Aslam", true, "bollywood", "romantic", "sad"),
-    p("Shreya Ghoshal", true, "bollywood", "romantic", "classical"),
-    p("Karan Aujla", true, "punjabi", "hiphop"),
-    p("Diljit Dosanjh", true, "punjabi"),
-    p("Sidhu Moose Wala", true, "punjabi", "hiphop"),
-    p("AP Dhillon", true, "punjabi", "hiphop"),
-    p("Badshah", true, "hiphop", "punjabi", "bollywood"),
-    p("Yo Yo Honey Singh", true, "hiphop", "punjabi"),
-    p("Pritam", true, "bollywood", "romantic"),
-    p("Jubin Nautiyal", true, "bollywood", "romantic", "devotional"),
-    p("Darshan Raval", true, "bollywood", "romantic"),
-    p("Neha Kakkar", true, "bollywood", "punjabi"),
-    p("Sonu Nigam", true, "bollywood", "romantic"),
-    p("Kishore Kumar", true, "classical", "romantic"),
-    p("Mohit Chauhan", true, "bollywood", "indie"),
-    p("Prateek Kuhad", true, "indie", "romantic"),
-    p("Raftaar", true, "hiphop"),
-    p("Divine", true, "hiphop"),
-    p("King", true, "pop", "hiphop"),
-    p("Sunidhi Chauhan", true, "bollywood"),
-    p("Lata Mangeshkar", true, "classical", "romantic"),
-    p("Mohammed Rafi", true, "classical", "romantic"),
-    p("Jagjit Singh", true, "classical", "sad"),
-    p("Kailash Kher", true, "devotional", "bollywood"),
-    p("Anuradha Paudwal", true, "devotional"),
-    p("Seedhe Maut", true, "hiphop"),
+    p("Arijit Singh", true, "bollywood", "romantic", "sad"), p("Anuv Jain", true, "indie", "romantic", "sad"),
+    p("Vishal-Shekhar", true, "bollywood"), p("Zubeen Garg", true, "assamese", "bollywood"),
+    p("A.R. Rahman", true, "bollywood", "classical", "tamil"), p("Sachin-Jigar", true, "bollywood"),
+    p("Atif Aslam", true, "bollywood", "romantic", "sad"), p("Shreya Ghoshal", true, "bollywood", "romantic", "bengali"),
+    p("Karan Aujla", true, "punjabi", "hiphop"), p("Diljit Dosanjh", true, "punjabi"),
+    p("Sidhu Moose Wala", true, "punjabi", "hiphop"), p("AP Dhillon", true, "punjabi", "hiphop"),
+    p("Badshah", true, "hiphop", "punjabi", "party"), p("Yo Yo Honey Singh", true, "hiphop", "punjabi", "party"),
+    p("Pritam", true, "bollywood", "romantic"), p("Jubin Nautiyal", true, "bollywood", "romantic", "devotional"),
+    p("Darshan Raval", true, "bollywood", "romantic"), p("Neha Kakkar", true, "bollywood", "punjabi"),
+    p("Sonu Nigam", true, "bollywood", "romantic"), p("Kishore Kumar", true, "classical", "romantic"),
+    p("Mohit Chauhan", true, "bollywood", "indie"), p("Prateek Kuhad", true, "indie", "romantic"),
+    p("Raftaar", true, "hiphop"), p("Divine", true, "hiphop"), p("King", true, "pop", "hiphop"),
+    p("Sunidhi Chauhan", true, "bollywood"), p("Lata Mangeshkar", true, "classical", "romantic"),
+    p("Mohammed Rafi", true, "classical", "romantic"), p("Jagjit Singh", true, "ghazal", "sad"),
+    p("Kailash Kher", true, "devotional", "bollywood"), p("Anuradha Paudwal", true, "devotional"),
+    p("Seedhe Maut", true, "hiphop"), p("Anirudh Ravichander", true, "tamil", "telugu"), p("Sid Sriram", true, "telugu", "tamil"),
+    p("Pawan Singh", true, "bhojpuri"), p("Gulzaar Chhaniwala", true, "haryanvi"), p("Anupam Roy", true, "bengali"),
 )
 
-/** International and Hindi artists alternating, so "For You" looks mixed like the Spotify page. */
+/** International and Indian artists alternating, so "For You" looks mixed. */
 private val Picks: List<Pick> = run {
     val n = maxOf(Intl.size, Hindi.size)
     (0 until n).flatMap { i -> listOfNotNull(Intl.getOrNull(i), Hindi.getOrNull(i)) }
 }
 
+private fun forYou(genres: Set<String>): List<Pick> {
+    val mine = Picks.filter { pk -> pk.genres.any { it in genres } }
+    return mine + Picks.filter { it !in mine }
+}
+
 private data class Tile(val name: String, val image: String = "", val subs: Long = 0L)
+
+/** Artist circles are about 110dp wide: ask Google for that size, not the 512px one. */
+private fun thumb(url: String): String =
+    if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) url.replace(Regex("=(s|w)\\d+.*$"), "=s288-c") else url
 
 // ---------------------------------------------------------------- flow
 
-/** Login (first page) -> "what do you like" genres -> artists. The followed artists + genres build the Home feed. */
+/** Login -> genres -> artists -> loading. */
 @Composable
 fun OnboardingFlow() {
     val ctx = LocalContext.current
@@ -221,10 +235,6 @@ fun OnboardingFlow() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun next() {
-        if (OnboardingPref.needsPicks(ctx)) stage = "genres" else OnboardingPref.finish(ctx)
-    }
-
     fun runAuth(block: suspend () -> Unit) {
         scope.launch {
             loading = true
@@ -233,9 +243,11 @@ fun OnboardingFlow() {
                 block()
                 AccountPref.set(ctx, Auth.currentName())
                 AccountPref.savePhoto(ctx, Auth.photoUrl())
-                // a returning user already has follows in the cloud: pull them so the taste pages are skipped
+                AccountList.remember(ctx)
+                // a returning user already has picks in the cloud: pull them so these pages are skipped
                 runCatching { Cloud.pull() }
-                next()
+                genres = OnboardingPref.genres(ctx)
+                if (OnboardingPref.needsPicks(ctx)) stage = "genres" else OnboardingPref.finish(ctx)
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -246,106 +258,127 @@ fun OnboardingFlow() {
         }
     }
 
-    when (stage) {
-        "login" -> LoginScreen(
-            loading = loading,
-            error = error,
-            onCode = { e, c -> runAuth { Auth.codeLogin(e, c) } },
-            onGoogle = { runAuth { Auth.google(ctx) } },
-            // first page of the app: back leaves the app instead of going "back" to nothing
-            onBack = { (ctx as? android.app.Activity)?.finish() },
-            firstLaunch = true,
-        )
-        "genres" -> GenreStep(initial = genres) {
-            genres = it
-            OnboardingPref.saveGenres(ctx, it)
-            stage = "artists"
-        }
-        else -> {
-            BackHandler { stage = "genres" }
-            ArtistStep(genres = genres) { OnboardingPref.finish(ctx) }
+    AnimatedContent(
+        stage,
+        modifier = Modifier.fillMaxSize().background(Ink),
+        transitionSpec = {
+            (fadeIn(tween(550, delayMillis = 150)) + slideInHorizontally(tween(550, delayMillis = 150)) { it / 6 }) togetherWith
+                fadeOut(tween(300))
+        },
+        label = "onboarding",
+    ) { s ->
+        when (s) {
+            "login" -> LoginScreen(
+                loading = loading,
+                error = error,
+                onCode = { e, c -> runAuth { Auth.codeLogin(e, c) } },
+                onGoogle = { runAuth { Auth.google(ctx) } },
+                onBack = { (ctx as? android.app.Activity)?.finish() },
+                firstLaunch = true,
+            )
+            "genres" -> GenreStep(initial = genres) {
+                genres = it
+                OnboardingPref.saveGenres(ctx, it)
+                stage = "artists"
+            }
+            "artists" -> {
+                BackHandler { stage = "genres" }
+                ArtistStep(genres = genres) { picked ->
+                    picked.forEach { a -> if (!Cloud.isFollowing(a.name)) Cloud.toggleFollow(a) }
+                    OnboardingPref.saveArtists(picked.map { it.name })
+                    stage = "building"
+                }
+            }
+            else -> BuildingStep { OnboardingPref.finish(ctx) }
         }
     }
 }
 
-// ---------------------------------------------------------------- step 2: genres
+// ---------------------------------------------------------------- genres
+
+@Composable
+private fun Header(title: String, sub: String) {
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(32.dp))
+        Text(title, color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(sub, color = Muted, fontSize = 14.sp)
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+/** Bottom button: stays off until [MIN_PICKS] are chosen. */
+@Composable
+private fun BottomBar(count: Int, modifier: Modifier, onClick: () -> Unit) {
+    val ready = count >= MIN_PICKS
+    Box(
+        modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Ink))
+            .navigationBarsPadding()
+            .padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 16.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(27.dp))
+                .background(if (ready) Color.White else Color(0xFF28282F))
+                .clickable(enabled = ready, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (ready) "Continue" else "Choose ${MIN_PICKS - count} more",
+                color = if (ready) Color.Black else Muted,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
 
 @Composable
 private fun GenreStep(initial: Set<String>, onNext: (Set<String>) -> Unit) {
+    val ctx = LocalContext.current
     var sel by remember { mutableStateOf(initial) }
+    // look up the artist pictures while the person is still here, so the next page opens filled
+    LaunchedEffect(sel.size >= MIN_PICKS) {
+        if (sel.size >= MIN_PICKS) forYou(sel).take(18).forEach { pk -> launch { ArtistRepo.find(ctx, pk.name) } }
+    }
     Box(Modifier.fillMaxSize().background(Ink)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(40.dp))
-            Text(
-                "What do you like\nto listen to?",
-                color = Color.White,
-                fontSize = 32.sp,
-                lineHeight = 38.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("Pick a few. We will shape your Home around them.", color = Muted, fontSize = 15.sp)
-            Spacer(Modifier.height(24.dp))
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Header("What do you like to listen to?", "Choose at least $MIN_PICKS.")
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 130.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(Genres, key = { it.id }) { g ->
-                    val on = g.id in sel
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (on) Violet.copy(alpha = 0.22f) else CardBg)
-                            .border(1.5.dp, if (on) Violet else CardBorder, RoundedCornerShape(18.dp))
-                            .clickable { sel = if (on) sel - g.id else sel + g.id }
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(g.emoji, fontSize = 22.sp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            g.label,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                items(Genres, key = { it.id }) { genre ->
+                    val on = genre.id in sel
+                    fun toggle() { sel = if (on) sel - genre.id else sel + genre.id }
+                    Box {
+                        MoodTile(genre.card, Modifier.fillMaxWidth()) { toggle() }
+                        if (on) {
+                            Box(Modifier.matchParentSize().border(2.5.dp, Color.White, RoundedCornerShape(18.dp)))
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).clip(CircleShape).background(Color.White),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Rounded.Check, "Chosen", tint = Color.Black, modifier = Modifier.size(16.dp)) }
+                        }
                     }
                 }
             }
         }
-        PillButton(
-            label = if (sel.isEmpty()) "Skip" else "Next",
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp),
-            onClick = { onNext(sel) },
-        )
+        BottomBar(sel.size, Modifier.align(Alignment.BottomCenter)) { onNext(sel) }
     }
 }
 
-@Composable
-private fun PillButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier
-            .height(54.dp)
-            .widthIn(min = 170.dp)
-            .clip(RoundedCornerShape(27.dp))
-            .background(Brush.horizontalGradient(listOf(Violet, Blue)))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 36.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
-}
-
-// ---------------------------------------------------------------- step 3: artists
+// ---------------------------------------------------------------- artists
 
 @Composable
-private fun ArtistStep(genres: Set<String>, onDone: () -> Unit) {
+private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var picked by remember { mutableStateOf<Map<String, ArtistInfo>>(emptyMap()) }
@@ -365,42 +398,30 @@ private fun ArtistStep(genres: Set<String>, onDone: () -> Unit) {
         searching = false
     }
 
-    val forYou = remember(genres) {
-        val mine = Picks.filter { pk -> pk.genres.any { it in genres } }
-        mine + Picks.filter { it !in mine }
-    }
+    val mine = remember(genres) { forYou(genres) }
     val tiles: List<Tile> = if (query.isNotBlank()) {
         hits.map { Tile(cleanArtist(it.name), it.image, it.subs) }.distinctBy { slug(it.name) }
     } else {
         when (tab) {
             1 -> Picks.filter { !it.hindi }
             2 -> Picks.filter { it.hindi }
-            else -> forYou
+            else -> mine
         }.map { Tile(it.name) }
     }
 
-    Box(Modifier.fillMaxSize().background(Ink)) {
+    Box(Modifier.fillMaxSize().background(Ink).imePadding()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Spacer(Modifier.height(32.dp))
-            Text(
-                "Choose artists you like.",
-                color = Color.White,
-                fontSize = 32.sp,
-                lineHeight = 38.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-            Spacer(Modifier.height(18.dp))
+            Header("Pick your artists", "Follow at least $MIN_PICKS to build your feed.")
             TextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                placeholder = { Text("Search", color = Muted) },
+                placeholder = { Text("Search artists", color = Muted) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear") }
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(27.dp),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = CardBg,
                     unfocusedContainerColor = CardBg,
@@ -408,26 +429,26 @@ private fun ArtistStep(genres: Set<String>, onDone: () -> Unit) {
                     unfocusedIndicatorColor = Color.Transparent,
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
-                    cursorColor = Violet,
-                    focusedLeadingIconColor = Color.White,
-                    unfocusedLeadingIconColor = Color.White,
+                    cursorColor = Color.White,
+                    focusedLeadingIconColor = Muted,
+                    unfocusedLeadingIconColor = Muted,
                     focusedTrailingIconColor = Muted,
                     unfocusedTrailingIconColor = Muted,
                 ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
             if (query.isBlank()) {
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("For You", "International", "Hindi").forEachIndexed { i, label ->
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("For You", "International", "Indian").forEachIndexed { i, label ->
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(if (tab == i) Violet else CardBg)
+                                .background(if (tab == i) Color.White else CardBg)
                                 .clickable { tab = i }
-                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                                .padding(horizontal = 18.dp, vertical = 8.dp),
                         ) {
-                            Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(label, color = if (tab == i) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -436,9 +457,9 @@ private fun ArtistStep(genres: Set<String>, onDone: () -> Unit) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     items(tiles, key = { slug(it.name) }) { t ->
                         ArtistTile(t, selected = slug(t.name) in picked) { info ->
@@ -449,20 +470,13 @@ private fun ArtistStep(genres: Set<String>, onDone: () -> Unit) {
                 }
                 if (tiles.isEmpty() && query.isNotBlank()) {
                     Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
-                        if (searching) CircularProgressIndicator(Modifier.size(28.dp), color = Violet, strokeWidth = 2.5.dp)
+                        if (searching) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.5.dp)
                         else Text("No artists found", color = Muted, fontSize = 15.sp)
                     }
                 }
             }
         }
-        PillButton(
-            label = if (picked.isEmpty()) "Skip" else "Done (${picked.size})",
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp),
-            onClick = {
-                picked.values.forEach { a -> if (!Cloud.isFollowing(a.name)) Cloud.toggleFollow(a) }
-                onDone()
-            },
-        )
+        BottomBar(picked.size, Modifier.align(Alignment.BottomCenter)) { onDone(picked.values.toList()) }
     }
 }
 
@@ -486,42 +500,78 @@ private fun ArtistTile(t: Tile, selected: Boolean, onClick: (ArtistInfo) -> Unit
         ) { onClick(cur ?: ArtistInfo(t.name, t.image, t.subs)) },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .then(if (selected) Modifier.border(3.dp, Violet, CircleShape).padding(5.dp) else Modifier)
-                    .clip(CircleShape)
-                    .background(CardBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (cur != null && cur.image.isNotBlank()) {
-                    AsyncImage(
-                        model = cur.image,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(Icons.Rounded.Person, null, tint = Muted, modifier = Modifier.size(36.dp))
-                }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .then(if (selected) Modifier.border(2.5.dp, Color.White, CircleShape).padding(5.dp) else Modifier)
+                .clip(CircleShape)
+                .background(CardBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(t.name.take(1).uppercase(), color = Muted, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            if (cur != null && cur.image.isNotBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(ctx).data(thumb(cur.image)).crossfade(300).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
             if (selected) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(4.dp).size(26.dp).clip(CircleShape).background(Violet),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, "Chosen", tint = Color.White, modifier = Modifier.size(34.dp))
+                }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             t.name,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.8f),
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+// ---------------------------------------------------------------- loading
+
+@Composable
+private fun BuildingStep(onDone: () -> Unit) {
+    val lines = listOf("Saving your taste", "Finding songs you'll love", "Making your feed")
+    var line by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        repeat(lines.size) {
+            line = it
+            delay(1300)
+        }
+        onDone()
+    }
+    BackHandler {}
+    val wave = rememberInfiniteTransition(label = "wave")
+    Column(
+        Modifier.fillMaxSize().background(Ink),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(Modifier.height(56.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            repeat(5) { i ->
+                val h by wave.animateFloat(
+                    0.25f, 1f,
+                    infiniteRepeatable(tween(420 + i * 90), RepeatMode.Reverse),
+                    label = "bar$i",
+                )
+                Box(Modifier.width(7.dp).fillMaxHeight(h).clip(RoundedCornerShape(4.dp)).background(Color.White))
+            }
+        }
+        Spacer(Modifier.height(28.dp))
+        Text("Hang tight", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        AnimatedContent(line, transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) }, label = "line") {
+            Text(lines[it], color = Muted, fontSize = 14.sp)
+        }
     }
 }
