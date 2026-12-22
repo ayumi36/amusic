@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Looked up by name at runtime, so resource shrinking must not remove them. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/amusic_icon,@font/*" />
+    tools:keep="@drawable/amusic_icon,@drawable/login_planet,@font/*" />
