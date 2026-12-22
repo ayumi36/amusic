@@ -93,6 +93,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     var loginEmail by rememberSaveable { mutableStateOf("") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showRecent by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
@@ -128,6 +129,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     val playerOpen = vm.showPlayer && vm.current != null
     BackHandler(enabled = playerOpen) { vm.showPlayer = false }
     BackHandler(enabled = !playerOpen && !showLogin && !showSettings && !showHistory && artistName == null && tab != 0) { tab = 0 }
+    BackHandler(enabled = !playerOpen && showRecent && artistName == null) { showRecent = false }
     BackHandler(enabled = !playerOpen && showFavs) { showFavs = false }
     BackHandler(enabled = !playerOpen && showDevice) { showDevice = false }
     BackHandler(enabled = !playerOpen && !showLogin && showFollowing && artistName == null) { showFollowing = false }
@@ -142,13 +144,14 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // the artist page draws its picture under the status bar, so it skips the status-bar padding
         // (the profile page keeps a solid status bar, its photo starts below it)
-        val homeTop = tab == 0 && !showProfile && !showSettings && !showHistory && !showFavs && !showDevice &&
+        val homeTop = tab == 0 && !showProfile && !showSettings && !showHistory && !showRecent && !showFavs && !showDevice &&
             moodId == null && artistName == null && !showFollowing && playlistId == null
         // which page is on screen: a new key restarts the page-enter animation
         val pageKey = when {
             showProfile -> "profile"
             showSettings -> "settings"
             showHistory -> "history"
+            showRecent -> "recent"
             showFavs -> "favs"
             showDevice -> "device"
             moodId != null && artistName == null -> "mood:$moodId"
@@ -167,7 +170,8 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                 when {
                     showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false; OnboardingPref.load(ctx) })
                     showSettings -> SettingsScreen { showSettings = false }
-                    showHistory -> HistoryScreen { showHistory = false }
+                    showHistory -> HistoryScreen(vm, "History") { showHistory = false }
+                    showRecent -> HistoryScreen(vm, "Recently Played") { showRecent = false }
                     showFavs -> FavouritesScreen(vm) { showFavs = false }
                     showDevice -> SongsScreen(vm, onBack = { showDevice = false })
                     moodId != null && artistName == null -> MoodScreen(
@@ -188,6 +192,8 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                             goSearch = { searchFocusPending = true; tab = 1 },
                             goProfile = { showMenu = true },
                             goArtist = { artistName = it },
+                            goRecent = { showRecent = true },
+                            goFollowing = { showFollowing = true },
                             goMood = { moodId = it },
                         )
                         1 -> OnlineSearchScreen(vm, goArtist = { artistName = it }, openMenu = { showMenu = true })
@@ -217,7 +223,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                             onCreate = { showCreate = true },
                             createOpen = showCreate,
                             onMeasured = { px -> onNavInset(with(density) { px.toDp() }) },
-                        ) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showProfile = false; artistName = null; moodId = null }
+                        ) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showRecent = false; showProfile = false; artistName = null; moodId = null }
                     }
                 }
             }
@@ -235,7 +241,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
             onLogin = { showMenu = false; loginEmail = ""; showLogin = true },
             onProfile = { showMenu = false; showProfile = true },
             onDownloads = { showMenu = false; comingSoon(ctx, "Downloads") },
-            onHistory = { showMenu = false; showHistory = true },
+            onHistory = { showMenu = false; showRecent = false; showHistory = true },
             onFollowing = { showMenu = false; showFollowing = true },
             onSwitchAccount = { showMenu = false; showAccounts = true },
             onSettings = { showMenu = false; showSettings = true },
@@ -498,6 +504,48 @@ private fun ActionCard(
 @Composable
 fun SongsScreen(vm: AppVm, onBack: (() -> Unit)? = null) {
     var query by remember { mutableStateOf("") }
+    // storage access is asked here, the first time the page is opened
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val perm = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
+    else android.Manifest.permission.READ_EXTERNAL_STORAGE
+    fun allowed() = androidx.core.content.ContextCompat.checkSelfPermission(ctx, perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(allowed()) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { ok ->
+        granted = ok
+        if (ok) vm.load()
+    }
+    LaunchedEffect(Unit) { if (!granted) launcher.launch(perm) }
+    // coming back from the system settings page
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && !granted && allowed()) {
+                granted = true
+                vm.load()
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    if (!granted) {
+        Column(Modifier.fillMaxSize()) {
+            if (onBack != null) PageHeader("Device songs", onBack)
+            PermissionScreen(
+                onAllow = { launcher.launch(perm) },
+                onSettings = {
+                    ctx.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.fromParts("package", ctx.packageName, null),
+                        ),
+                    )
+                },
+            )
+        }
+        return
+    }
     val list = remember(vm.songs, query) {
         if (query.isBlank()) vm.songs
         else vm.songs.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
