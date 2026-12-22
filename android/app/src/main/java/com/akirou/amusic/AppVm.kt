@@ -120,7 +120,8 @@ class AppVm(private val app: Application) : AndroidViewModel(app) {
 
     fun load() {
         viewModelScope.launch {
-            val list = MusicRepo.scan(app)
+            // without the storage permission (asked on the Device songs page) the scan may throw on old Android
+            val list = runCatching { MusicRepo.scan(app) }.getOrDefault(emptyList())
             songs = list
             byId = list.associateBy { it.id } + online
             loaded = true
