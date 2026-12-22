@@ -103,7 +103,7 @@ fun HomeScreen(
         trendingLoaded = true
     }
     // after login / logout: sync the followed artists with Firestore
-    LaunchedEffect(AccountPref.name) {
+    LaunchedEffect(AccountPref.name, Auth.email()) {
         Cloud.pull()
         Playlists.sync(ctx)
         vm.syncFavs()
