@@ -605,8 +605,8 @@ private fun QuickAccess(
     var naming by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Playlists.load(ctx) }
     val lists = Playlists.all.take(5)
-    // null = Liked, "you" / "device" = shortcuts, a Playlist = its tile, Unit = the "New playlist" tile
-    val tiles: List<Any?> = listOf<Any?>(null, "you", "device") + lists + if (lists.size < 5) listOf<Any?>(Unit) else emptyList()
+    // null = Liked, "you" / "device" = shortcuts, a Playlist = its tile, Unit = the "New playlist" tile (only while there are no playlists)
+    val tiles: List<Any?> = listOf<Any?>(null, "you", "device") + lists + if (lists.isEmpty()) listOf<Any?>(Unit) else emptyList()
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
