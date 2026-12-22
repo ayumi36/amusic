@@ -14,6 +14,7 @@ import androidx.media3.session.MediaSessionService
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var island: FloatingIsland? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -42,6 +43,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        island = FloatingIsland(this, player)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -52,6 +54,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        island?.release()
+        island = null
         session?.run {
             player.release()
             release()
