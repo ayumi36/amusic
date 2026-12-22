@@ -89,6 +89,8 @@ fun HomeScreen(
     goSearch: () -> Unit,
     goProfile: () -> Unit,
     goArtist: (String) -> Unit,
+    goRecent: () -> Unit,
+    goFollowing: () -> Unit,
     goMood: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -118,9 +120,8 @@ fun HomeScreen(
             if (r.id >= 0) vm.songs.firstOrNull { it.id == r.id } else r.takeIf { it.vid.isNotEmpty() }
         }.take(12)
     }
-    val added = remember(vm.songs) { vm.songs.sortedByDescending { it.dateAdded }.take(12) }
-    val recent = if (played.isNotEmpty()) played else added
-    val recentTitle = if (played.isNotEmpty()) "Recently Played" else "Recently Added"
+    // always what was played; device songs are never listed here just for being on the phone
+    val recent = played
 
     // Your Favorite Artists = the artists you follow. Artists that only come from songs on the phone are not "favorites".
     val following = Cloud.following
@@ -201,15 +202,15 @@ fun HomeScreen(
         item {
             Column(Modifier.padding(top = 28.dp).reveal()) {
                 if (vm.loaded && recent.isEmpty()) {
-                    SectionHeader("Recently Added", goLibrary)
+                    SectionHeader("Recently Played")
                     EmptyState(
                         EmptyArt.Music,
-                        "No songs on this device",
-                        "Songs you download or copy to your phone will show up here.",
+                        "Nothing played yet",
+                        "Songs you play will show up here.",
                         compact = true,
                     )
                 } else if (recent.isNotEmpty()) {
-                    SectionHeader(recentTitle, goLibrary)
+                    SectionHeader("Recently Played", goRecent)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -259,7 +260,7 @@ fun HomeScreen(
         item {
             Column(Modifier.padding(top = 28.dp).reveal()) {
                 if (artists.isNotEmpty()) {
-                    SectionHeader("Your Favorite Artists", goLibrary)
+                    SectionHeader("Your Favorite Artists", goFollowing)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
