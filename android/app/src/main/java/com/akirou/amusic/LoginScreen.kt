@@ -171,11 +171,11 @@ fun LoginScreen(
         onCode(email.trim(), code)
     }
 
-    // opening sunrise: 0 = sun hidden behind the planet, 1 = up on the horizon
+    // opening sunrise: the sun sits on the horizon and only its light grows, 0 = dark, 1 = full
     val rise = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(250)
-        rise.animateTo(1f, tween(2400, easing = FastOutSlowInEasing))
+        rise.animateTo(1f, tween(3600, easing = FastOutSlowInEasing))
     }
     // camera move for the code step
     val camera = remember { Animatable(0f) }
@@ -236,7 +236,12 @@ fun LoginScreen(
                 val center = Offset(0.5f * w, top + radius)
                 val sx = (0.72f - 0.22f * p) * w
                 val horizon = center.y - sqrt(radius * radius - (sx - center.x) * (sx - center.x))
-                val sun = Offset(sx, horizon - 3f * dp + (1f - t) * 80f * dp)
+                val sun = Offset(sx, horizon - 1f * dp)
+                // first a sharp point on the edge, then the corona, then the wide sky glow
+                val spark = (t * 2.5f).coerceAtMost(1f)
+                val wide = t * t
+                // everything inside this circle is solid ground
+                val limb = Path().apply { addOval(Rect(center, radius - 1f * dp)) }
 
                 fun glow(color: Color, peak: Float, r: Float, at: Offset = sun, blend: BlendMode = BlendMode.SrcOver) {
                     val stops = Array(13) { i ->
@@ -265,10 +270,12 @@ fun LoginScreen(
                 }
                 // everything here is behind the planet
                 // a soft dome around the sun, then a flat band of light that follows the horizon
-                glow(Color(0xFFB8481C), 0.20f * pulse * t, 1.0f * w)
-                glow(Color(0xFFFF8A2A), 0.25f * pulse * t, 0.55f * w)
-                glow(Color(0xFFFFD36B), 0.30f * pulse * t, 0.26f * w)
+                glow(Color(0xFFB8481C), 0.20f * pulse * wide, (0.35f + 0.65f * t) * w)
+                glow(Color(0xFFFF8A2A), 0.25f * pulse * wide, (0.15f + 0.40f * t) * w)
+                glow(Color(0xFFFFD36B), 0.30f * pulse * t, (0.05f + 0.21f * t) * w)
 
+                // opaque body under the picture, so no sky or glow shows through the planet
+                drawCircle(Color(0xFF100C0A), radius = radius - 1f * dp, center = center)
                 if (planet != null) {
                     // render: 1.5w wide, horizon 60/1080 w below its top edge
                     val iw = 1.5f * w * zoom
@@ -280,8 +287,6 @@ fun LoginScreen(
                             dstSize = IntSize(iw.toInt(), ih.toInt()),
                         )
                     }
-                } else {
-                    drawCircle(Color(0xFF100C0A), radius = radius, center = center)
                 }
 
                 // rim light: many faint arcs in small width steps look soft and cost far less than a blur
@@ -290,24 +295,30 @@ fun LoginScreen(
                     0.3f to Color(0xFFFFC257).copy(alpha = 0.85f),
                     0.65f to Color(0xFFE8782C).copy(alpha = 0.55f),
                     1f to Color(0xFFA8522A).copy(alpha = 0.3f),
-                    center = sun, radius = 1.1f * w,
+                    center = sun, radius = (0.12f + 0.98f * t) * w,
                 )
-                listOf(
-                    28f to 0.025f, 24f to 0.03f, 20f to 0.035f, 17f to 0.04f, 14f to 0.05f, 11.5f to 0.065f,
-                    9f to 0.08f, 7f to 0.1f, 5.5f to 0.13f, 4f to 0.18f, 2.8f to 0.3f, 1.5f to 0.9f,
-                ).forEach { (wd, a) ->
+                // many fine steps so the edge glows smoothly, without visible stripes
+                val steps = 28
+                repeat(steps) { i ->
+                    val f = i / (steps - 1f)
+                    val wd = 1.5f + 24f * (1f - f) * (1f - f)
+                    val a = if (i == steps - 1) 0.9f else 0.01f + 0.13f * f * f * f * f
                     drawArc(
                         rim, startAngle = 245f, sweepAngle = 50f, useCenter = false,
                         topLeft = Offset(center.x - radius, center.y - radius),
                         size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
-                        alpha = a, style = Stroke(wd * dp),
+                        alpha = a * t, style = Stroke(wd * dp),
                     )
                 }
-                // the glare spills over the planet: screen blending lights the clouds instead of covering them
-                glow(Color(0xFFD9601E), 0.24f * pulse * t, 0.75f * w, blend = BlendMode.Screen)
-                glow(Color(0xFFFF9A33), 0.30f * pulse * t, 0.33f * w, blend = BlendMode.Screen)
-                glow(Color(0xFFFFD873), 0.50f * t, 65f * dp, blend = BlendMode.Screen)
-                glow(Color(0xFFFFF6DC), 0.9f * t, 26f * dp, blend = BlendMode.Screen)
+                // a little light scatters onto the ground, the sun itself never paints over the planet
+                glow(Color(0xFFD9601E), 0.18f * pulse * wide, 0.75f * w, blend = BlendMode.Screen)
+                glow(Color(0xFFFF9A33), 0.20f * pulse * t, 0.30f * w, blend = BlendMode.Screen)
+                clipPath(limb, ClipOp.Difference) {
+                    glow(Color(0xFFFFD873), 0.60f * spark, (20f + 55f * t) * dp, blend = BlendMode.Screen)
+                    glow(Color(0xFFFFF6DC), 0.95f * spark, (6f + 24f * t) * dp, blend = BlendMode.Screen)
+                }
+                // the small bloom a camera sees where the light breaks over the edge
+                glow(Color(0xFFFFF1C8), 0.75f * spark, (4f + 12f * t) * dp, blend = BlendMode.Screen)
                 // fade to the page colour so the buttons sit on calm black
                 drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.70f to LoginBg, startY = 0f, endY = h))
                 },
