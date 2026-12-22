@@ -357,7 +357,7 @@ private fun LazyListScope.recentSection(
                 leading = { UrlArt(r.art) },
             ) {
                 if (loadingKey == plugin.id + r.key) {
-                    CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
+                    DotsLoader(Modifier.padding(end = 12.dp))
                 } else {
                     if (plugin.category != "Metadata") {
                         val fav = vm.isFavOnline(pid, r.key)
@@ -698,7 +698,7 @@ fun OnlineSearchScreen(vm: AppVm, goArtist: (String) -> Unit = {}, openMenu: () 
                                 leading = { UrlArt(result.art) },
                             ) {
                                 if (loadingKey == plugin.id + result.key) {
-                                    CircularProgressIndicator(Modifier.padding(end = 12.dp).size(24.dp), strokeWidth = 2.dp)
+                                    DotsLoader(Modifier.padding(end = 12.dp))
                                 } else {
                                     if (!meta) {
                                         IconButton(onClick = { vm.toggleFavOnline(plugin.id, result) }) {
