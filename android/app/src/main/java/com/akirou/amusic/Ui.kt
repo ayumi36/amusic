@@ -301,7 +301,7 @@ fun SongRow(song: Song, active: Boolean, vm: AppVm? = null, online: PluginResult
                 accent = true,
             )
             Text(
-                if (number != null) fmt(song.durationMs) else song.artist,
+                if (number != null) fmt(song.durationMs) else cleanArtist(song.artist),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = 13.sp,
@@ -369,7 +369,7 @@ fun MiniPlayer(vm: AppVm) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (loading && s != null) "Loading…" else s?.artist.orEmpty(),
+                    if (loading && s != null) "Loading…" else cleanArtist(s?.artist.orEmpty()),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontSize = 12.sp,
