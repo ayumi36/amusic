@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -480,14 +479,38 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
                 // artists fade out under the chips instead of being cut by a hard edge
                 Box(Modifier.fillMaxWidth().height(32.dp).background(Brush.verticalGradient(listOf(Ink, Color.Transparent))))
                 if (tiles.isEmpty() && query.isNotBlank()) {
-                    Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
-                        if (searching) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.5.dp)
-                        else Text("No artists found", color = Muted, fontSize = 15.sp)
+                    if (searching) SearchSkeleton()
+                    else Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
+                        Text("No artists found", color = Muted, fontSize = 15.sp)
                     }
                 }
             }
         }
         BottomBar(picked.size, Modifier.align(Alignment.BottomCenter)) { onDone(picked.values.toList()) }
+    }
+}
+
+/** Placeholder artists that gently pulse while a search is running. */
+@Composable
+private fun SearchSkeleton() {
+    val pulse = rememberInfiniteTransition(label = "skeleton")
+    val a by pulse.animateFloat(0.45f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "alpha")
+    val tone = CardBg.copy(alpha = a)
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                repeat(3) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(tone))
+                        Spacer(Modifier.height(10.dp))
+                        Box(Modifier.width(64.dp).height(11.dp).clip(RoundedCornerShape(50)).background(tone))
+                    }
+                }
+            }
+        }
     }
 }
 
