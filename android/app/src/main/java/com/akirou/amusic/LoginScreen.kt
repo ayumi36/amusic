@@ -1,6 +1,12 @@
 package com.akirou.amusic
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,8 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -26,8 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -39,17 +45,21 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.sqrt
 
-private val LoginBg = Color(0xFF000000)
-private val FieldBg = Color(0xFF141416)
-private val FieldBorder = Color(0xFF2A2A2F)
+private val LoginBg = Color(0xFF0A090B)
+private val PillDark = Color(0xFF28282B)
+private val FieldBg = Color(0xFF1C1C1F)
 private val Muted = Color(0xFF8E8E98)
-private val Violet = Accent
-private val Blue = Color(0xFF7B86F0)
+private val Warm = Color(0xFFFFD9A8)
+
+/** A star: x and y as fractions of the screen, radius in dp, brightness. */
+private class Star(val x: Float, val y: Float, val r: Float, val a: Float)
 
 /**
  * Login page (UI only). Auth is wired in through the callbacks.
- * Put the logo at android/app/src/main/res/drawable/amusic_logo.(png|webp); until it exists a music note is shown.
+ * The planet is drawn in code: a dark globe with a warm rim of light, a glow and a flare where the sun comes up, and stars.
+ * First screen: Google and email buttons. "Continue with email" opens the email and password form.
  */
 @Composable
 fun LoginScreen(
@@ -64,20 +74,31 @@ fun LoginScreen(
     onBack: () -> Unit = {},
     onSkip: (() -> Unit)? = null,
 ) {
-    BackHandler(onBack = onBack)
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPass by remember { mutableStateOf(false) }
     var signUp by remember { mutableStateOf(false) }
+    var emailMode by remember { mutableStateOf(false) }
     val logoRes = remember { ctx.resources.getIdentifier("amusic_icon", "drawable", ctx.packageName) }
+    BackHandler { if (emailMode) emailMode = false else onBack() }
 
     fun submit() {
         if (loading) return
         focus.clearFocus()
         if (signUp) onSignUp(email.trim(), password) else onLogin(email.trim(), password)
     }
+
+    val stars = remember {
+        val rnd = kotlin.random.Random(11)
+        List(120) { Star(rnd.nextFloat(), rnd.nextFloat() * 0.36f, 0.35f + rnd.nextFloat() * 0.9f, 0.25f + rnd.nextFloat() * 0.65f) }
+    }
+    val pulse by rememberInfiniteTransition(label = "sun").animateFloat(
+        0.82f, 1f,
+        infiniteRepeatable(tween(4200), RepeatMode.Reverse),
+        label = "sunPulse",
+    )
 
     Box(
         Modifier
@@ -86,28 +107,82 @@ fun LoginScreen(
             .drawBehind {
                 val w = size.width
                 val h = size.height
-                fun blob(color: Color, center: Offset, r: Float, a: Float) = drawCircle(
-                    Brush.radialGradient(listOf(color.copy(alpha = a), color.copy(alpha = a * 0.35f)), center, r),
-                    radius = r,
-                    center = center,
+                val dp = 1.dp.toPx()
+                // planet: a huge circle whose top edge crosses the screen as a gentle arc
+                val radius = 1.7f * w
+                val cx = 0.5f * w
+                val cy = 0.31f * h + radius
+                val sx = 0.72f * w
+                val sy = cy - sqrt(radius * radius - (sx - cx) * (sx - cx))
+                val sun = Offset(sx, sy)
+
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF020203), Color(0xFF0B0A0C))))
+                stars.forEach { s ->
+                    drawCircle(Color.White.copy(alpha = s.a), s.r * dp, Offset(s.x * w, s.y * h))
+                }
+                // atmosphere glow around the sun
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(Warm.copy(alpha = 0.38f * pulse), Color(0xFFB8672A).copy(alpha = 0.12f * pulse), Color.Transparent),
+                        center = sun, radius = 0.6f * w,
+                    ),
+                    radius = 0.6f * w, center = sun,
                 )
-                // top-left
-                blob(Violet, Offset(-0.05f * w, -0.04f * w), 0.62f * w, 0.5f)
-                blob(Blue, Offset(0.22f * w, -0.16f * w), 0.42f * w, 0.32f)
-                // bottom-right
-                blob(Blue, Offset(1.04f * w, h + 0.02f * w), 0.58f * w, 0.5f)
-                blob(Violet, Offset(0.8f * w, h + 0.12f * w), 0.38f * w, 0.32f)
+                // thin horizontal flare through the sun
+                drawRect(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, Warm.copy(alpha = 0.5f * pulse), Color.Transparent),
+                        startX = sx - 0.7f * w, endX = sx + 0.7f * w,
+                    ),
+                    topLeft = Offset(sx - 0.7f * w, sy - 0.75f * dp), size = Size(1.4f * w, 1.5f * dp),
+                )
+                // the globe, brightest near the sun
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to Color(0xFF30231A), 0.4f to Color(0xFF14100D), 1f to Color(0xFF060506),
+                        center = sun, radius = 1.4f * w,
+                    ),
+                    radius = radius, center = Offset(cx, cy),
+                )
+                // rim light: a few strokes, wide and faint to thin and bright
+                listOf(12f to 0.10f, 6f to 0.16f, 3.2f to 0.30f, 1.4f to 1f).forEach { (wd, a) ->
+                    drawCircle(
+                        Brush.radialGradient(
+                            0f to Color(0xFFFFF3DC).copy(alpha = a),
+                            0.35f to Color(0xFFE2A869).copy(alpha = a * 0.8f),
+                            0.8f to Color(0xFF8A5A33).copy(alpha = a * 0.25f),
+                            1f to Color.Transparent,
+                            center = sun, radius = 0.95f * w,
+                        ),
+                        radius = radius, center = Offset(cx, cy), style = Stroke(wd * dp),
+                    )
+                }
+                // sun core
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = 0.95f), Warm.copy(alpha = 0.5f), Color.Transparent),
+                        center = sun, radius = 22f * dp,
+                    ),
+                    radius = 22f * dp, center = sun,
+                )
+                // fade to the page colour so the buttons sit on calm black
+                drawRect(
+                    Brush.verticalGradient(
+                        0.34f to Color.Transparent, 0.70f to LoginBg,
+                        startY = 0f, endY = h,
+                    ),
+                )
             },
     ) {
-        if (onSkip == null) {
+        if (onSkip == null || emailMode) {
             IconButton(
-                onClick = onBack,
+                onClick = { if (emailMode) emailMode = false else onBack() },
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 8.dp),
             ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = Color.White) }
         } else {
             Text(
                 "Skip for now",
-                color = Muted,
+                color = Color.White.copy(alpha = 0.7f),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
@@ -119,129 +194,130 @@ fun LoginScreen(
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
+
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 96.dp),
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (logoRes != 0) {
-                Image(painterResource(logoRes), null, Modifier.size(64.dp))
-            } else {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Violet, Blue))), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(34.dp))
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text("Amusic", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-
-            Spacer(Modifier.height(48.dp))
-            Text(if (signUp) "Create Account" else "Welcome Back!", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-
-            Spacer(Modifier.height(28.dp))
-            LoginField(
-                value = email,
-                onChange = { email = it },
-                placeholder = "Email Address",
-                icon = { Icon(Icons.Rounded.Email, null) },
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Next,
-            )
-            Spacer(Modifier.height(14.dp))
-            LoginField(
-                value = password,
-                onChange = { password = it },
-                placeholder = "Password",
-                icon = { Icon(Icons.Rounded.Lock, null) },
-                trailing = {
-                    IconButton(onClick = { showPass = !showPass }) {
-                        Icon(if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, "Show password")
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(260.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (logoRes != 0) {
+                    Image(painterResource(logoRes), null, Modifier.size(34.dp))
+                } else {
+                    Box(Modifier.size(32.dp).border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(16.dp))
                     }
-                },
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-                visual = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                onDone = { submit() },
-            )
-            if (!signUp) {
-                Text(
-                    "Forgot password?",
-                    color = Violet,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(top = 10.dp, end = 8.dp)
-                        .dimClickable(enabled = !loading) { onForgot(email.trim()) },
-                )
-            }
-            if (!error.isNullOrBlank()) {
-                Text(error, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp), textAlign = TextAlign.Center)
-            }
-
-            Spacer(Modifier.height(22.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Brush.horizontalGradient(listOf(Violet, Blue)))
-                    .clickable(enabled = !loading) { submit() },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (loading) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.5.dp)
-                else Text(if (signUp) "Sign Up" else "Login", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).height(1.dp).background(FieldBorder))
-                Text("or", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp))
-                Box(Modifier.weight(1f).height(1.dp).background(FieldBorder))
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(FieldBg)
-                    .border(1.dp, FieldBorder, RoundedCornerShape(28.dp))
-                    .clickable(enabled = !loading) { onGoogle() },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(26.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                    Text("G", color = Color(0xFF4285F4), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(12.dp))
-                Text("Continue with Google", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("amusic", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(40.dp))
+
+            if (!error.isNullOrBlank()) {
+                Text(error, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp), textAlign = TextAlign.Center)
             }
 
+            Crossfade(emailMode, label = "loginMode") { inEmail ->
+                if (!inEmail) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LoginPill("Continue with Google", Color.White, Color.Black, enabled = !loading, leading = {
+                            Text("G", color = Color(0xFF4285F4), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        }) { onGoogle() }
+                        LoginPill("Continue with email", PillDark, Color.White, enabled = !loading) { emailMode = true }
+                    }
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        LoginField(
+                            value = email,
+                            onChange = { email = it },
+                            placeholder = "Email address",
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        LoginField(
+                            value = password,
+                            onChange = { password = it },
+                            placeholder = "Password",
+                            trailing = {
+                                IconButton(onClick = { showPass = !showPass }) {
+                                    Icon(if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, "Show password")
+                                }
+                            },
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                            visual = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                            onDone = { submit() },
+                        )
+                        if (!signUp) {
+                            Text(
+                                "Forgot password?",
+                                color = Muted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .padding(top = 10.dp, end = 8.dp)
+                                    .dimClickable(enabled = !loading) { onForgot(email.trim()) },
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        LoginPill(if (signUp) "Create account" else "Log in", Color.White, Color.Black, enabled = !loading, loading = loading) { submit() }
+                        Text(
+                            if (signUp) "Already have an account? Log in" else "New here? Create account",
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(top = 16.dp).dimClickable(enabled = !loading) { signUp = !signUp },
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Text("Privacy policy", color = Muted, fontSize = 13.sp, modifier = Modifier.dimClickable { onPrivacy() })
+                Text("Terms of service", color = Muted, fontSize = 13.sp, modifier = Modifier.dimClickable { onTerms() })
+            }
             Spacer(Modifier.height(20.dp))
-            Text(
-                if (signUp) "Already have an account? Login" else "New here? Create account",
-                color = Violet,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.dimClickable(enabled = !loading) { signUp = !signUp },
-            )
         }
+    }
+}
 
-        Column(
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp, start = 24.dp, end = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("By continuing, you agree to our", color = Muted, fontSize = 13.sp)
-            Row {
-                Text("Terms of Service", color = Violet, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.dimClickable { onTerms() })
-                Text(" and ", color = Muted, fontSize = 13.sp)
-                Text("Privacy Policy", color = Violet, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.dimClickable { onPrivacy() })
+@Composable
+private fun LoginPill(
+    label: String,
+    bg: Color,
+    fg: Color,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .clip(RoundedCornerShape(27.dp))
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (loading) {
+            DotsLoader(color = fg)
+        } else {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(10.dp))
             }
+            Text(label, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -251,7 +327,6 @@ private fun LoginField(
     value: String,
     onChange: (String) -> Unit,
     placeholder: String,
-    icon: @Composable () -> Unit,
     keyboardType: KeyboardType,
     imeAction: ImeAction,
     modifier: Modifier = Modifier,
@@ -263,10 +338,9 @@ private fun LoginField(
         value = value,
         onValueChange = onChange,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(27.dp),
         singleLine = true,
         placeholder = { Text(placeholder) },
-        leadingIcon = icon,
         trailingIcon = trailing,
         visualTransformation = visual,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
@@ -274,15 +348,13 @@ private fun LoginField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = FieldBg,
             unfocusedContainerColor = FieldBg,
-            focusedBorderColor = Violet,
-            unfocusedBorderColor = FieldBorder,
+            focusedBorderColor = Color.White.copy(alpha = 0.5f),
+            unfocusedBorderColor = Color.Transparent,
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White,
-            cursorColor = Violet,
+            cursorColor = Color.White,
             focusedPlaceholderColor = Muted,
             unfocusedPlaceholderColor = Muted,
-            focusedLeadingIconColor = Muted,
-            unfocusedLeadingIconColor = Muted,
             focusedTrailingIconColor = Muted,
             unfocusedTrailingIconColor = Muted,
         ),
