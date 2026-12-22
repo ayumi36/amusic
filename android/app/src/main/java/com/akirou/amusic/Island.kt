@@ -7,6 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.os.SystemClock
+import android.view.MotionEvent
+import kotlin.math.abs
+import kotlin.math.sin
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -54,10 +60,19 @@ object IslandPref {
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("amusic_island", Context.MODE_PRIVATE)
 
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false)
-    fun shape(ctx: Context) = prefs(ctx).getInt("shape", PILL)
+    fun shape(ctx: Context) = prefs(ctx).getInt("shape", NOTCH)
     fun width(ctx: Context) = prefs(ctx).getInt("width", 110) // dp
     fun x(ctx: Context) = prefs(ctx).getInt("x", 0) // dp from the centre
     fun y(ctx: Context) = prefs(ctx).getInt("y", -1) // dp from the top, -1 = just under the status bar
+
+    fun height(ctx: Context) = prefs(ctx).getInt("height", 34) // dp, collapsed
+    fun round(ctx: Context) = prefs(ctx).getInt("round", 100) // % of the shape's usual radius
+    fun maxWidth(ctx: Context) = prefs(ctx).getInt("maxw", 90) // % of screen, expanded
+
+    fun reset(ctx: Context) {
+        prefs(ctx).edit().remove("width").remove("height").remove("x").remove("y").remove("round").remove("maxw").apply()
+        onChange?.invoke()
+    }
 
     fun setEnabled(ctx: Context, v: Boolean) {
         prefs(ctx).edit().putBoolean("on", v).apply()
@@ -74,6 +89,47 @@ object IslandPref {
         val id = res.getIdentifier("status_bar_height", "dimen", "android")
         val px = if (id > 0) res.getDimensionPixelSize(id) else 0
         return (px / res.displayMetrics.density).toInt()
+    }
+}
+
+/** Equalizer bars that dance while a song plays. Decorative: it does not read the audio. */
+private class Bars(ctx: Context, color: Int, private val playing: Boolean) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    private val speeds = floatArrayOf(7.3f, 9.7f, 6.1f, 8.5f)
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width / 7f
+        val t = (SystemClock.uptimeMillis() % 1_000_000) / 1000f
+        for (i in 0..3) {
+            val h = height * if (playing) 0.25f + 0.75f * abs(sin(t * speeds[i] + i)) else 0.25f
+            canvas.drawRoundRect(i * 2 * w, (height - h) / 2, i * 2 * w + w, (height + h) / 2, w / 2, w / 2, paint)
+        }
+        if (playing) postInvalidateOnAnimation()
+    }
+}
+
+/** Song progress; tap or drag and release to seek. */
+private class Progress(ctx: Context, private val player: Player, private val tint: Int, private val used: () -> Unit) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        val line = height / 6f
+        val top = (height - line) / 2
+        val done = if (player.duration > 0) (player.currentPosition.toFloat() / player.duration).coerceIn(0f, 1f) else 0f
+        paint.color = 0x40FFFFFF
+        canvas.drawRoundRect(0f, top, width.toFloat(), top + line, line, line, paint)
+        paint.color = tint
+        canvas.drawRoundRect(0f, top, width * done, top + line, line, line, paint)
+        postInvalidateDelayed(500)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        used()
+        if (event.action == MotionEvent.ACTION_UP && player.duration > 0) {
+            player.seekTo((player.duration * (event.x / width).coerceIn(0f, 1f)).toLong())
+            invalidate()
+        }
+        return true
     }
 }
 
@@ -147,7 +203,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         }
         loadArt()
         val width = when {
-            expanded -> dp(320)
+            expanded -> ctx.resources.displayMetrics.widthPixels * IslandPref.maxWidth(ctx) / 100
             IslandPref.shape(ctx) == IslandPref.DROP -> dp(44)
             else -> dp(IslandPref.width(ctx))
         }
@@ -156,7 +212,11 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         if (expanded) fillExpanded(content) else fillCollapsed(content)
         content.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            if (!expanded && IslandPref.shape(ctx) != IslandPref.DROP) {
+                View.MeasureSpec.makeMeasureSpec(dp(IslandPref.height(ctx)), View.MeasureSpec.EXACTLY)
+            } else {
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            },
         )
         val height = content.measuredHeight
         val top = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -268,11 +328,21 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         return p
     }
 
-    private fun radii(): Pair<Float, Float> = when {
-        IslandPref.shape(ctx) == IslandPref.NOTCH -> 0f to dp(18).toFloat()
-        IslandPref.shape(ctx) == IslandPref.DROP -> dp(6).toFloat() to dp(40).toFloat()
-        else -> dp(if (expanded) 28 else 20).toFloat().let { it to it }
+    private fun radii(): Pair<Float, Float> {
+        val k = IslandPref.round(ctx) / 100f
+        return when (IslandPref.shape(ctx)) {
+            IslandPref.NOTCH -> 0f to dp(18) * k
+            IslandPref.DROP -> dp(6) * k to dp(40) * k
+            else -> (dp(if (expanded) 28 else maxOf(20, IslandPref.height(ctx) / 2)) * k).let { it to it }
+        }
     }
+
+    /** A bright colour taken from the cover, white for grey or missing art. */
+    private fun tint(): Int = runCatching {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(Bitmap.createScaledBitmap(art!!, 1, 1, true).getPixel(0, 0), hsv)
+        if (hsv[1] < 0.1f) Color.WHITE else Color.HSVToColor(floatArrayOf(hsv[0], maxOf(hsv[1], 0.45f), maxOf(hsv[2], 0.9f)))
+    }.getOrDefault(Color.WHITE)
 
     private fun shape(radius: Pair<Float, Float>) = GradientDrawable().apply {
         setColor(Color.BLACK)
@@ -304,18 +374,28 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         view.orientation = LinearLayout.HORIZONTAL
         view.gravity = Gravity.CENTER_VERTICAL
         view.setPadding(dp(8), dp(5), dp(10), dp(5))
-        view.addView(cover(24))
+        view.addView(cover((IslandPref.height(ctx) - 10).coerceIn(18, 40)))
         if (IslandPref.shape(ctx) == IslandPref.DROP) {
             view.gravity = Gravity.CENTER
             view.setPadding(dp(8), dp(8), dp(8), dp(12))
         } else {
             view.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-            view.addView(label("\u266B", 14f, 0xFF8B7CFF.toInt()))
+            view.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(18), dp(14)))
         }
         view.setOnClickListener {
             expanded = true
             update()
             keepOpen()
+        }
+        // swipe left for the next song, right for the previous one
+        var downX = 0f
+        view.setOnTouchListener { v, e ->
+            if (e.action == MotionEvent.ACTION_DOWN) downX = e.rawX
+            if (e.action == MotionEvent.ACTION_UP) {
+                val dx = e.rawX - downX
+                if (abs(dx) < dp(30)) v.performClick() else if (dx < 0) player.seekToNext() else player.seekToPrevious()
+            }
+            true
         }
     }
 
@@ -353,6 +433,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         text.addView(label(meta.artist ?: "", 12f, 0xFFAAAAAA.toInt()))
         top.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         view.addView(top)
+        view.addView(
+            Progress(ctx, player, tint()) { keepOpen() },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)).apply { topMargin = dp(6) },
+        )
 
         val buttons = LinearLayout(ctx).apply { gravity = Gravity.CENTER }
         fun button(icon: Int, name: String, action: () -> Unit) = ImageView(ctx).apply {
