@@ -162,7 +162,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                 androidx.compose.runtime.key(pageKey) {
                 Box(Modifier.fillMaxSize().pageEnter(pageKey.startsWith("tab"))) {
                 when {
-                    showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false })
+                    showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false; OnboardingPref.load(ctx) })
                     showSettings -> SettingsScreen { showSettings = false }
                     showHistory -> HistoryScreen { showHistory = false }
                     showFavs -> FavouritesScreen(vm) { showFavs = false }
