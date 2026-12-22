@@ -234,32 +234,8 @@ fun OnboardingFlow() {
         "login" -> LoginScreen(
             loading = loading,
             error = error,
-            onLogin = { e, pw ->
-                if (e.isBlank() || pw.isBlank()) error = "Enter email and password"
-                else runAuth { Auth.emailLogin(e, pw) }
-            },
-            onSignUp = { e, pw ->
-                if (e.isBlank() || pw.isBlank()) error = "Enter email and password"
-                else runAuth { Auth.emailSignUp(e, pw) }
-            },
+            onCode = { e, c -> runAuth { Auth.codeLogin(e, c) } },
             onGoogle = { runAuth { Auth.google(ctx) } },
-            onForgot = { e ->
-                if (e.isBlank()) {
-                    error = "Enter your email above first"
-                } else {
-                    scope.launch {
-                        try {
-                            Auth.sendReset(e)
-                            error = null
-                            Toast.makeText(ctx, "Reset link sent to $e", Toast.LENGTH_LONG).show()
-                        } catch (ex: kotlin.coroutines.cancellation.CancellationException) {
-                            throw ex
-                        } catch (ex: Exception) {
-                            error = Auth.message(ex)
-                        }
-                    }
-                }
-            },
             // first page of the app: back leaves the app instead of going "back" to nothing
             onBack = { (ctx as? android.app.Activity)?.finish() },
             firstLaunch = true,
