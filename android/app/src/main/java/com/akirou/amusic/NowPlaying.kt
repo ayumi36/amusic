@@ -185,7 +185,7 @@ fun NowPlayingScreen(vm: AppVm) {
                         contentAlignment = Alignment.Center,
                     ) {
                         if (vm.isLoading) {
-                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(u * 52f), color = white, strokeWidth = u * 5f)
+                            DotsLoader(color = white, dot = u * 12f)
                         } else {
                             Icon(if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(u * 62f), tint = white)
                         }
