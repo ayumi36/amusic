@@ -257,9 +257,9 @@ fun LoginScreen(
                 }
                 // everything here is behind the planet
                 // a soft dome around the sun, then a flat band of light that follows the horizon
-                glow(Color(0xFFB8481C), 0.28f * pulse * t, 1.1f * w)
-                glow(Color(0xFFFF8A2A), 0.36f * pulse * t, 0.62f * w)
-                glow(Color(0xFFFFD36B), 0.42f * pulse * t, 0.30f * w)
+                glow(Color(0xFFB8481C), 0.20f * pulse * t, 1.0f * w)
+                glow(Color(0xFFFF8A2A), 0.25f * pulse * t, 0.55f * w)
+                glow(Color(0xFFFFD36B), 0.30f * pulse * t, 0.26f * w)
 
                 if (planet != null) {
                     // render: 1.5w wide, horizon 60/1080 w below its top edge
@@ -296,10 +296,10 @@ fun LoginScreen(
                     )
                 }
                 // the glare spills over the planet: screen blending lights the clouds instead of covering them
-                glow(Color(0xFFD9601E), 0.34f * pulse * t, 0.85f * w, blend = BlendMode.Screen)
-                glow(Color(0xFFFF9A33), 0.45f * pulse * t, 0.38f * w, blend = BlendMode.Screen)
-                glow(Color(0xFFFFD873), 0.70f * t, 80f * dp, blend = BlendMode.Screen)
-                glow(Color(0xFFFFF6DC), t, 30f * dp, blend = BlendMode.Screen)
+                glow(Color(0xFFD9601E), 0.24f * pulse * t, 0.75f * w, blend = BlendMode.Screen)
+                glow(Color(0xFFFF9A33), 0.30f * pulse * t, 0.33f * w, blend = BlendMode.Screen)
+                glow(Color(0xFFFFD873), 0.50f * t, 65f * dp, blend = BlendMode.Screen)
+                glow(Color(0xFFFFF6DC), 0.9f * t, 26f * dp, blend = BlendMode.Screen)
                 // fade to the page colour so the buttons sit on calm black
                 drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.70f to LoginBg, startY = 0f, endY = h))
                 },
