@@ -87,6 +87,16 @@ fun AppRoot(vm: AppVm) {
     val onboarding = OnboardingPref.active
     LaunchedEffect(onboarding) { vm.load() }
 
+    // the notification permission is asked when a song starts playing (it only exists from Android 13)
+    val ctx = LocalContext.current
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val playing = vm.current != null
+    LaunchedEffect(playing, onboarding) {
+        if (playing && !onboarding && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     if (onboarding) {
         OnboardingFlow()
     } else {
