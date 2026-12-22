@@ -87,6 +87,11 @@ private const val STEP_CODE = 2
 /** A star: x and y as fractions of the screen, radius in dp, brightness. */
 private class Star(val x: Float, val y: Float, val r: Float, val a: Float)
 
+/** Lets the sunrise wait until the logo splash on top of it is gone. */
+object Intro {
+    var splashDone by mutableStateOf(false)
+}
+
 /**
  * Login page: Google, or an email address followed by the 6-digit code mailed to it.
  * The globe is a Blender render (tools/render_planet.py, made in CI); the sun is drawn behind it in code.
@@ -103,6 +108,8 @@ fun LoginScreen(
     onPrivacy: () -> Unit = {},
     onBack: () -> Unit = {},
     firstLaunch: Boolean = false,
+    /** Set for the opening animation of a signed-in user: no buttons, called when the sunrise is over. */
+    onIntroEnd: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
@@ -173,9 +180,20 @@ fun LoginScreen(
 
     // opening sunrise: the sun sits on the horizon and only its light grows, 0 = dark, 1 = full
     val rise = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(250)
-        rise.animateTo(1f, tween(3600, easing = FastOutSlowInEasing))
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    val splashDone = Intro.splashDone
+    LaunchedEffect(splashDone) {
+        if (!splashDone) return@LaunchedEffect
+        // runs again each time the app comes back to this page
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            rise.snapTo(0f)
+            delay(250)
+            rise.animateTo(1f, tween(if (onIntroEnd == null) 3600 else 2600, easing = FastOutSlowInEasing))
+            if (onIntroEnd != null) {
+                delay(400)
+                onIntroEnd()
+            }
+        }
     }
     // camera move for the code step
     val camera = remember { Animatable(0f) }
@@ -217,7 +235,18 @@ fun LoginScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(LoginBg),
+            .background(LoginBg)
+            // a tap skips the opening animation, and nothing underneath gets touched
+            .then(
+                if (onIntroEnd != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { onIntroEnd() }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         // the sky has its own cached layer, so buttons, typing and the cursor never repaint it
         Box(
@@ -356,7 +385,7 @@ fun LoginScreen(
                 Text(shown, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp), textAlign = TextAlign.Center)
             }
 
-            AnimatedContent(
+            if (onIntroEnd == null) AnimatedContent(
                 step,
                 transitionSpec = {
                     (fadeIn(tween(320, delayMillis = 90)) + slideInVertically(tween(420)) { it / 8 }) togetherWith fadeOut(tween(90))
@@ -423,8 +452,9 @@ fun LoginScreen(
             }
 
             // only on the first step: with the keyboard up the button sits right above it
-            if (step == STEP_START) {
-                Spacer(Modifier.height(24.dp))
+            if (onIntroEnd != null) {
+                Spacer(Modifier.height(230.dp))
+            } else if (step == STEP_START) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     LegalLink(Icons.Outlined.GppGood, "Privacy policy", onPrivacy)
                     Box(Modifier.width(1.dp).height(16.dp).background(Color.White.copy(alpha = 0.18f)))
