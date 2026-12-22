@@ -17,7 +17,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
@@ -67,7 +67,7 @@ object Auth {
     fun signInMethod(): String = when {
         usesPassword() -> "Email & password"
         auth.currentUser?.providerData?.any { it.providerId == "google.com" } == true -> "Google"
-        else -> "Unknown"
+        else -> "Email code"
     }
 
     suspend fun updateName(name: String) {
@@ -134,7 +134,7 @@ object Auth {
         return out.toByteArray()
     }
 
-    private fun post(url: String, token: String, body: JSONObject): JSONObject {
+    private fun post(url: String, token: String?, body: JSONObject): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"
@@ -142,7 +142,7 @@ object Auth {
             c.readTimeout = 60_000
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
-            c.setRequestProperty("Authorization", "Bearer $token")
+            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
@@ -155,22 +155,24 @@ object Auth {
         }
     }
 
-    suspend fun emailLogin(email: String, password: String) {
-        val u = auth.signInWithEmailAndPassword(email, password).await().user
-        saveProfile(u)
+    /** Asks amusic-backend to mail a 6-digit login code. */
+    suspend fun sendCode(email: String) {
+        withContext(Dispatchers.IO) { post("$BACKEND/auth/send-code", null, JSONObject().put("email", email)) }
     }
 
-    suspend fun emailSignUp(email: String, password: String) {
-        val u = auth.createUserWithEmailAndPassword(email, password).await().user
+    /** Trades the mailed code for a Firebase custom token and signs in with it. */
+    suspend fun codeLogin(email: String, code: String) {
+        val res = withContext(Dispatchers.IO) {
+            post("$BACKEND/auth/verify-code", null, JSONObject().put("email", email).put("code", code))
+        }
+        val u = auth.signInWithCustomToken(res.getString("token")).await().user
         saveProfile(u)
     }
 
     /** Needs an Activity context (Compose LocalContext in MainActivity is one). */
     suspend fun google(ctx: Context) {
-        val option = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(ctx.getString(R.string.default_web_client_id))
-            .build()
+        // the "Sign in with Google" dialog, not the bottom sheet of GetGoogleIdOption
+        val option = GetSignInWithGoogleOption.Builder(ctx.getString(R.string.default_web_client_id)).build()
         val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
         val cred = CredentialManager.create(ctx).getCredential(ctx, request).credential
         if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
