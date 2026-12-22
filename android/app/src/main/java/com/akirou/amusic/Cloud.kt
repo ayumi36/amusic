@@ -46,6 +46,11 @@ object Cloud {
         if (firstInit) event("app_open")
     }
 
+    /** The phone's data was wiped for another account. */
+    fun reset() {
+        following = emptyMap()
+    }
+
     private fun saveLocal() {
         val arr = JSONArray()
         following.values.forEach {
@@ -84,6 +89,7 @@ object Cloud {
     /** After login / logout: bring the followed artists in sync with Firestore. */
     suspend fun pull() {
         val u = uid() ?: return
+        app?.let { AccountData.claim(it) }
         pullTaste(u)
         runCatching {
             val docs = db().collection("users").document(u).collection("following").get().await().documents
