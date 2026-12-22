@@ -181,7 +181,11 @@ object Feed {
         if (next.isEmpty()) return // offline: keep what we have
         items = next
         ResultCache.write(ctx, KEY, next)
-        prefs(ctx).edit().putString("feed_sig", signature).apply(): artwork, title, artist, heart and a 3-dots menu on the right. */
+        prefs(ctx).edit().putString("feed_sig", signature).apply()
+    }
+}
+
+/** One online song row: artwork, title, artist, heart and a 3-dots menu on the right. */
 @Composable
 fun OnlineTrackRow(vm: AppVm, r: PluginResult, onPlay: () -> Unit, onMore: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -363,7 +367,8 @@ fun FeedSection(vm: AppVm, goArtist: ((String) -> Unit)? = null) {
     LaunchedEffect(Unit) { Feed.readCache(ctx) }
     // Rebuilt only when stale (12 h) or while still empty; it never reshuffles while you listen.
     val empty = Feed.items.isEmpty()
-    LaunchedEffect(empty, if (empty) vm.current?.id else null) {
+    val signature = AccountData.signature(ctx)
+    LaunchedEffect(signature, empty, if (empty) vm.current?.id else null) {
         loading = true
         Feed.refresh(ctx)
         loading = false
