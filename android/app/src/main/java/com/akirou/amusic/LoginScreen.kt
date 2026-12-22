@@ -69,8 +69,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
@@ -182,19 +180,16 @@ fun LoginScreen(
 
     // opening sunrise: the sun sits on the horizon and only its light grows, 0 = dark, 1 = full
     val rise = remember { Animatable(0f) }
-    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val splashDone = Intro.splashDone
+    // plays once each time the page is opened; minimizing and coming back does not restart it
     LaunchedEffect(splashDone) {
         if (!splashDone) return@LaunchedEffect
-        // runs again each time the app comes back to this page
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            rise.snapTo(0f)
-            delay(250)
-            rise.animateTo(1f, tween(if (onIntroEnd == null) 3600 else 2600, easing = FastOutSlowInEasing))
-            if (onIntroEnd != null) {
-                delay(400)
-                onIntroEnd()
-            }
+        rise.snapTo(0f)
+        delay(250)
+        rise.animateTo(1f, tween(if (onIntroEnd == null) 3600 else 2600, easing = FastOutSlowInEasing))
+        if (onIntroEnd != null) {
+            delay(400)
+            onIntroEnd()
         }
     }
     // camera move for the code step
@@ -215,7 +210,7 @@ fun LoginScreen(
     // the galaxy: a diagonal band in the upper right, dense in the middle and thinning outwards
     val galaxy = remember {
         val rnd = java.util.Random(5)
-        List(420) {
+        List(950) {
             val along = rnd.nextFloat()
             val off = rnd.nextGaussian().toFloat() * 0.055f
             Star(
@@ -226,10 +221,14 @@ fun LoginScreen(
             )
         }
     }
-    // soft clouds of the band: position along it, sideways shift, size, warm or cool
+    // soft clouds of the band: x = position along it, y = sideways shift, r = size, a = kind (0 blue, 1 violet, 2 warm core, 3 dark dust)
     val nebula = remember {
         val rnd = java.util.Random(23)
-        List(26) { Star(rnd.nextFloat(), rnd.nextGaussian().toFloat() * 0.03f, 0.06f + rnd.nextFloat() * 0.10f, if (rnd.nextBoolean()) 1f else 0f) }
+        val haze = List(30) { Star(rnd.nextFloat(), rnd.nextGaussian().toFloat() * 0.035f, 0.07f + rnd.nextFloat() * 0.09f, (it % 2).toFloat()) }
+        // warm knots stay in the middle of the band, well away from the sun
+        val core = List(12) { Star(0.32f + rnd.nextFloat() * 0.34f, rnd.nextGaussian().toFloat() * 0.022f, 0.025f + rnd.nextFloat() * 0.04f, 2f) }
+        val dust = List(16) { Star(0.22f + rnd.nextFloat() * 0.70f, 0.008f + rnd.nextGaussian().toFloat() * 0.012f, 0.018f + rnd.nextFloat() * 0.03f, 3f) }
+        haze + core + dust
     }
     // no endless pulse: it redrew the whole sky on every frame
     val pulse = 0.92f
@@ -285,17 +284,38 @@ fun LoginScreen(
                 drawRect(Brush.verticalGradient(listOf(Color(0xFF04050B), LoginBg)))
                 nebula.forEach { n ->
                     val at = Offset((0.45f + 0.55f * n.x + n.y) * w, (0.24f - 0.23f * n.x + n.y * 0.5f - 0.04f * p) * h)
-                    val tint = if (n.a > 0.5f) Color(0xFF9A6A55) else Color(0xFF55618F)
+                    val tint = when (n.a.toInt()) {
+                        0 -> Color(0xFF4A66B8)
+                        1 -> Color(0xFF7A62AE)
+                        2 -> Color(0xFFE0A877)
+                        else -> Color(0xFF05050C)
+                    }
+                    // the lower end of the band thins out, so nothing muddy hangs beside the sun
+                    val fade = ((n.x - 0.08f) * 2.5f).coerceIn(0f, 1f)
+                    val strength = when (n.a.toInt()) {
+                        2 -> 0.26f
+                        3 -> 0.55f
+                        else -> 0.17f
+                    }
                     val r = n.r * w
-                    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.11f), Color.Transparent), center = at, radius = r), r, at)
+                    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = strength * fade), Color.Transparent), center = at, radius = r), r, at)
                 }
-                galaxy.forEach { s ->
-                    drawCircle(Color(0xFFE9E4F2).copy(alpha = s.a), s.r * dp, Offset(s.x * w, (s.y - 0.04f * p) * h))
+                galaxy.forEachIndexed { i, s ->
+                    val along = (s.x - 0.42f) / 0.60f
+                    val tint = when {
+                        i % 4 == 0 && along > 0.25f && along < 0.7f -> Color(0xFFFFD2A0)
+                        i % 3 == 0 -> Color(0xFFA9BEFF)
+                        i % 7 == 0 -> Color(0xFFD3B4FF)
+                        else -> Color(0xFFF1EDF8)
+                    }
+                    val fade = (0.25f + along * 2f).coerceIn(0.15f, 1f)
+                    drawCircle(tint.copy(alpha = (s.a * fade).coerceIn(0f, 1f)), s.r * dp, Offset(s.x * w, (s.y - 0.04f * p) * h))
                 }
                 // one shooting star, fading towards its tail
                 val head = Offset(0.13f * w, 0.155f * h)
                 val tail = Offset(0.34f * w, 0.102f * h)
-                drawLine(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.8f), Color.Transparent), head, tail), head, tail, 1.2f * dp, StrokeCap.Round)
+                drawLine(Brush.linearGradient(listOf(Color(0xFFFFF4E2), Color.Transparent), head, tail), head, tail, 2.8f * dp, StrokeCap.Round)
+                drawCircle(Color.White, 1.8f * dp, head)
                 stars.forEach { s ->
                     drawCircle(Color.White.copy(alpha = s.a), s.r * dp, Offset(s.x * w, (s.y - 0.04f * p * s.r) * h))
                 }
@@ -303,7 +323,7 @@ fun LoginScreen(
                 // a soft dome around the sun, then a flat band of light that follows the horizon
                 glow(Color(0xFFB8481C), 0.20f * pulse * wide, (0.35f + 0.65f * t) * w)
                 glow(Color(0xFFFF8A2A), 0.25f * pulse * wide, (0.15f + 0.40f * t) * w)
-                glow(Color(0xFFFFD36B), 0.30f * pulse * t, (0.05f + 0.21f * t) * w)
+                glow(Color(0xFFFFD36B), 0.34f * pulse * t, (0.07f + 0.27f * t) * w)
 
                 // opaque body under the picture, so no sky or glow shows through the planet
                 drawCircle(Color(0xFF100C0A), radius = radius - 1f * dp, center = center)
@@ -345,11 +365,11 @@ fun LoginScreen(
                 glow(Color(0xFFD9601E), 0.18f * pulse * wide, 0.75f * w, blend = BlendMode.Screen)
                 glow(Color(0xFFFF9A33), 0.20f * pulse * t, 0.30f * w, blend = BlendMode.Screen)
                 clipPath(limb, ClipOp.Difference) {
-                    glow(Color(0xFFFFD873), 0.60f * spark, (20f + 55f * t) * dp, blend = BlendMode.Screen)
-                    glow(Color(0xFFFFF6DC), 0.95f * spark, (6f + 24f * t) * dp, blend = BlendMode.Screen)
+                    glow(Color(0xFFFFD873), 0.70f * spark, (30f + 80f * t) * dp, blend = BlendMode.Screen)
+                    glow(Color(0xFFFFF6DC), 1.0f * spark, (10f + 38f * t) * dp, blend = BlendMode.Screen)
                 }
                 // the small bloom a camera sees where the light breaks over the edge
-                glow(Color(0xFFFFF1C8), 0.75f * spark, (4f + 12f * t) * dp, blend = BlendMode.Screen)
+                glow(Color(0xFFFFF1C8), 0.9f * spark, (8f + 22f * t) * dp, blend = BlendMode.Screen)
                 // fade to the page colour so the buttons sit on calm black
                 drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.70f to LoginBg, startY = 0f, endY = h))
                 },
