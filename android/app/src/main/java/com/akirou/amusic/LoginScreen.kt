@@ -1,6 +1,10 @@
 package com.akirou.amusic
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -82,6 +86,12 @@ fun LoginScreen(
     var signUp by remember { mutableStateOf(false) }
     var emailMode by remember { mutableStateOf(false) }
     val logoRes = remember { ctx.resources.getIdentifier("amusic_icon", "drawable", ctx.packageName) }
+    val monoLogo = remember { if (logoRes != 0) monochromeLogo(ctx.resources, logoRes) else null }
+    // optional Blender render (res/drawable-nodpi/login_planet.webp); the code-drawn globe is used without it
+    val planet = remember {
+        val id = ctx.resources.getIdentifier("login_planet", "drawable", ctx.packageName)
+        if (id != 0) BitmapFactory.decodeResource(ctx.resources, id)?.asImageBitmap() else null
+    }
     BackHandler { if (emailMode) emailMode = false else onBack() }
 
     fun submit() {
@@ -95,8 +105,8 @@ fun LoginScreen(
         List(120) { Star(rnd.nextFloat(), rnd.nextFloat() * 0.36f, 0.35f + rnd.nextFloat() * 0.9f, 0.25f + rnd.nextFloat() * 0.65f) }
     }
     val pulse by rememberInfiniteTransition(label = "sun").animateFloat(
-        0.82f, 1f,
-        infiniteRepeatable(tween(4200), RepeatMode.Reverse),
+        0.6f, 1f,
+        infiniteRepeatable(tween(3600), RepeatMode.Reverse),
         label = "sunPulse",
     )
 
@@ -131,11 +141,29 @@ fun LoginScreen(
                 // thin horizontal flare through the sun
                 drawRect(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, Warm.copy(alpha = 0.5f * pulse), Color.Transparent),
-                        startX = sx - 0.7f * w, endX = sx + 0.7f * w,
+                        listOf(Color.Transparent, Warm.copy(alpha = 0.22f * pulse), Color.Transparent),
+                        startX = sx - 0.3f * w, endX = sx + 0.3f * w,
                     ),
-                    topLeft = Offset(sx - 0.7f * w, sy - 0.75f * dp), size = Size(1.4f * w, 1.5f * dp),
+                    topLeft = Offset(sx - 0.3f * w, sy - 0.5f * dp), size = Size(0.6f * w, 1f * dp),
                 )
+                // aura along the horizon, breathing with the sun
+                listOf(34f to 0.05f, 20f to 0.08f, 10f to 0.12f).forEach { (wd, a) ->
+                    drawCircle(
+                        Brush.radialGradient(
+                            listOf(Warm.copy(alpha = a * pulse), Color.Transparent),
+                            center = sun, radius = 0.9f * w,
+                        ),
+                        radius = radius, center = Offset(cx, cy), style = Stroke(wd * dp * (0.6f + 0.4f * pulse)),
+                    )
+                }
+                if (planet != null) {
+                    // the render is 1080x900 with the top of the horizon 220 px down
+                    drawImage(
+                        planet,
+                        dstOffset = IntOffset(0, (0.31f * h - w * 220f / 1080f).toInt()),
+                        dstSize = IntSize(w.toInt(), (w * 900f / 1080f).toInt()),
+                    )
+                } else {
                 // the globe, brightest near the sun
                 drawCircle(
                     Brush.radialGradient(
@@ -156,6 +184,7 @@ fun LoginScreen(
                         ),
                         radius = radius, center = Offset(cx, cy), style = Stroke(wd * dp),
                     )
+                }
                 }
                 // sun core
                 drawCircle(
@@ -205,8 +234,8 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (logoRes != 0) {
-                    Image(painterResource(logoRes), null, Modifier.size(34.dp))
+                if (monoLogo != null) {
+                    Image(monoLogo, null, Modifier.size(34.dp))
                 } else {
                     Box(Modifier.size(32.dp).border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(16.dp))
@@ -215,7 +244,7 @@ fun LoginScreen(
                 Spacer(Modifier.width(12.dp))
                 Text("amusic", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
             }
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(76.dp))
 
             if (!error.isNullOrBlank()) {
                 Text(error, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp), textAlign = TextAlign.Center)
@@ -286,6 +315,27 @@ fun LoginScreen(
             Spacer(Modifier.height(40.dp))
         }
     }
+}
+
+/** The colour app icon turned white: petals keep their shading, the note is cut out. */
+private fun monochromeLogo(res: android.content.res.Resources, id: Int): androidx.compose.ui.graphics.ImageBitmap? {
+    val opts = BitmapFactory.Options().apply { inSampleSize = 4; inMutable = true; inScaled = false }
+    val bmp = BitmapFactory.decodeResource(res, id, opts) ?: return null
+    val px = IntArray(bmp.width * bmp.height)
+    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+    for (i in px.indices) {
+        val c = px[i]
+        val r = (c shr 16) and 255
+        val g = (c shr 8) and 255
+        val b = c and 255
+        val note = ((minOf(r, g, b) - 200) / 40f).coerceIn(0f, 1f)
+        val lum = (0.3f * r + 0.55f * g + 0.15f * b) / 255f
+        val shade = (0.42f + (lum - 0.2f) * 1.1f).coerceIn(0.42f, 1f)
+        val a = ((c ushr 24) * shade * (1f - note)).toInt()
+        px[i] = (a shl 24) or 0xFFFFFF
+    }
+    bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+    return bmp.asImageBitmap()
 }
 
 @Composable
