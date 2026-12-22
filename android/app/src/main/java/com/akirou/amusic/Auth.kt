@@ -203,6 +203,8 @@ object Auth {
     /** Human message for a failed login, or null when the user just cancelled. */
     fun message(e: Throwable): String? = when (e) {
         is GetCredentialCancellationException -> null
+        is java.net.SocketTimeoutException -> "The server took too long. Try again."
+        is java.io.IOException, is com.google.firebase.FirebaseNetworkException -> "No internet connection. Check it and try again."
         is GetCredentialException -> "Google sign-in failed: ${e.message ?: e.type}"
         is FirebaseAuthWeakPasswordException -> "Password too weak (min 6 characters)"
         is FirebaseAuthUserCollisionException -> "This email already has an account. Try logging in."
