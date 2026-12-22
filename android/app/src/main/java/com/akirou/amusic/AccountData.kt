@@ -25,7 +25,7 @@ object AccountData {
         val edit = prefs(ctx).edit()
         listOf(
             "history", "recent", "play_counts", "taste", "following", "fav_online", "playlists",
-            "feed_cache", "foryou_new2", "foryou_taste",
+            "feed_cache", "discover_cache", "discover_seen", "foryou_new2", "foryou_taste",
         ).forEach { edit.remove(it) }
         // owner == null is the first run of this version: same person, so keep their genre picks
         if (owner != null) edit.remove("genres").remove("onboarded")
@@ -34,6 +34,7 @@ object AccountData {
         Playlists.reset()
         Feed.reset()
         ForYou.reset()
+        Discover.reset()
         epoch++
     }
 
