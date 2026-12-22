@@ -60,17 +60,13 @@ object OnboardingPref {
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("amusic", Context.MODE_PRIVATE)
 
     fun needsLogin(ctx: Context): Boolean =
-        Auth.currentName() == null && !prefs(ctx).getBoolean("login_skipped", false)
+        Auth.currentName() == null
 
     fun needsPicks(ctx: Context): Boolean =
         !prefs(ctx).getBoolean("onboarded", false) && Cloud.following.isEmpty()
 
     fun load(ctx: Context) {
         active = needsLogin(ctx) || needsPicks(ctx)
-    }
-
-    fun skipLogin(ctx: Context) {
-        prefs(ctx).edit().putBoolean("login_skipped", true).apply()
     }
 
     fun saveGenres(ctx: Context, ids: Set<String>) {
@@ -266,11 +262,7 @@ fun OnboardingFlow() {
             },
             // first page of the app: back leaves the app instead of going "back" to nothing
             onBack = { (ctx as? android.app.Activity)?.finish() },
-            onSkip = {
-                OnboardingPref.skipLogin(ctx)
-                error = null
-                next()
-            },
+            firstLaunch = true,
         )
         "genres" -> GenreStep(initial = genres) {
             genres = it
