@@ -543,9 +543,11 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
     var hits by remember { mutableStateOf<List<ArtistHit>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Throwable?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
 
+    LaunchedEffect(query, attempt) {
         val q = query.trim()
-        failed = false
+        failure = null
         if (q.length < 2) {
             hits = emptyList()
             searching = false
@@ -558,7 +560,7 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (e: Exception) {
-            failed = true
+            failure = e
             emptyList()
         }
         searching = false
@@ -635,14 +637,16 @@ private fun ArtistStep(genres: Set<String>, onDone: (List<ArtistInfo>) -> Unit) 
                         ArtistTile(t, selected = slug(t.name) in picked) { info ->
                             val id = slug(t.name)
                             picked = if (id in picked) picked - id else picked + (id to info)
+                            OnboardingPref.keepArtists(ctx, picked.values.toList())
                         }
                     }
                 }
                 // artists fade out under the chips instead of being cut by a hard edge
                 Box(Modifier.fillMaxWidth().height(32.dp).background(Brush.verticalGradient(listOf(Ink, Color.Transparent))))
                 if (tiles.isEmpty() && query.isNotBlank()) {
+                    val f = failure
                     if (searching) SearchSkeleton()
-                    else if (failed) ErrorScreen("Search didn't work", "Check your internet connection and try again.") { attempt++ }
+                    else if (f != null) ErrorScreen(f) { attempt++ }
                     else Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
                         Text("No artists found", color = Muted, fontSize = 15.sp)
                     }
