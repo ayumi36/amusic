@@ -211,7 +211,8 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                 }
                 }
                 // mini player + nav are one floating glass stack over the content (the profile page is full screen: neither)
-                if (!showProfile) {
+                // settings is full screen too: the Floating Island already shows what is playing
+                if (!showProfile && !showSettings) {
                     Column(Modifier.align(Alignment.BottomCenter)) {
                         AnimatedVisibility(
                             visible = vm.current != null || vm.isLoading,
