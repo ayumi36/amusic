@@ -3,6 +3,10 @@ package com.akirou.amusic
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.Crossfade
@@ -85,8 +89,6 @@ fun LoginScreen(
     var showPass by remember { mutableStateOf(false) }
     var signUp by remember { mutableStateOf(false) }
     var emailMode by remember { mutableStateOf(false) }
-    val logoRes = remember { ctx.resources.getIdentifier("amusic_icon", "drawable", ctx.packageName) }
-    val monoLogo = remember { if (logoRes != 0) monochromeLogo(ctx.resources, logoRes) else null }
     // optional Blender render (res/drawable-nodpi/login_planet.webp); the code-drawn globe is used without it
     val planet = remember {
         val id = ctx.resources.getIdentifier("login_planet", "drawable", ctx.packageName)
@@ -130,39 +132,34 @@ fun LoginScreen(
                 stars.forEach { s ->
                     drawCircle(Color.White.copy(alpha = s.a), s.r * dp, Offset(s.x * w, s.y * h))
                 }
-                // atmosphere glow around the sun
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(Warm.copy(alpha = 0.38f * pulse), Color(0xFFB8672A).copy(alpha = 0.12f * pulse), Color.Transparent),
-                        center = sun, radius = 0.6f * w,
-                    ),
-                    radius = 0.6f * w, center = sun,
-                )
-                // thin horizontal flare through the sun
-                drawRect(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, Warm.copy(alpha = 0.22f * pulse), Color.Transparent),
-                        startX = sx - 0.3f * w, endX = sx + 0.3f * w,
-                    ),
-                    topLeft = Offset(sx - 0.3f * w, sy - 0.5f * dp), size = Size(0.6f * w, 1f * dp),
-                )
-                // aura along the horizon, breathing with the sun
-                listOf(34f to 0.05f, 20f to 0.08f, 10f to 0.12f).forEach { (wd, a) ->
-                    drawCircle(
-                        Brush.radialGradient(
-                            listOf(Warm.copy(alpha = a * pulse), Color.Transparent),
-                            center = sun, radius = 0.9f * w,
-                        ),
-                        radius = radius, center = Offset(cx, cy), style = Stroke(wd * dp * (0.6f + 0.4f * pulse)),
-                    )
+                // soft round glow with a bell-shaped falloff, so it has no visible edge or rings
+                fun glow(color: Color, peak: Float, r: Float) {
+                    val stops = Array(13) { i ->
+                        val t = i / 12f
+                        t to color.copy(alpha = if (i == 12) 0f else peak * kotlin.math.exp(-7f * t * t))
+                    }
+                    drawCircle(Brush.radialGradient(*stops, center = sun, radius = r), radius = r, center = sun)
                 }
+                // atmosphere glow around the sun, breathing
+                glow(Color(0xFFB8672A), 0.55f * pulse, 1.25f * w)
+                glow(Warm, 0.55f * pulse, 0.65f * w)
                 if (planet != null) {
                     // the render is 1080x900 with the top of the horizon 220 px down
-                    drawImage(
-                        planet,
-                        dstOffset = IntOffset(0, (0.31f * h - w * 220f / 1080f).toInt()),
-                        dstSize = IntSize(w.toInt(), (w * 900f / 1080f).toInt()),
-                    )
+                    // fade the top of the render in, otherwise its own glow ends in a straight edge
+                    val top = 0.31f * h - w * 220f / 1080f
+                    val ih = w * 900f / 1080f
+                    drawIntoCanvas { canvas ->
+                        canvas.saveLayer(Rect(0f, top, w, top + ih), Paint())
+                        drawImage(planet, dstOffset = IntOffset(0, top.toInt()), dstSize = IntSize(w.toInt(), ih.toInt()))
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Black,
+                                startY = top, endY = top + w * 215f / 1080f,
+                            ),
+                            topLeft = Offset(0f, top), size = Size(w, ih), blendMode = BlendMode.DstIn,
+                        )
+                        canvas.restore()
+                    }
                 } else {
                 // the globe, brightest near the sun
                 drawCircle(
@@ -186,14 +183,10 @@ fun LoginScreen(
                     )
                 }
                 }
-                // sun core
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0.95f), Warm.copy(alpha = 0.5f), Color.Transparent),
-                        center = sun, radius = 22f * dp,
-                    ),
-                    radius = 22f * dp, center = sun,
-                )
+                // bloom over the horizon and the sun itself
+                glow(Warm, 0.30f * pulse, 0.5f * w)
+                glow(Color(0xFFFFE6C2), 0.75f, 60f * dp)
+                glow(Color.White, 1f, 20f * dp)
                 // fade to the page colour so the buttons sit on calm black
                 drawRect(
                     Brush.verticalGradient(
@@ -234,17 +227,11 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (monoLogo != null) {
-                    Image(monoLogo, null, Modifier.size(34.dp))
-                } else {
-                    Box(Modifier.size(32.dp).border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    }
-                }
+                Image(painterResource(R.drawable.ic_stat_amusic), null, Modifier.size(36.dp))
                 Spacer(Modifier.width(12.dp))
-                Text("amusic", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                Text("Amusic", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
             }
-            Spacer(Modifier.height(76.dp))
+            Spacer(Modifier.height(if (emailMode) 40.dp else 160.dp))
 
             if (!error.isNullOrBlank()) {
                 Text(error, color = Color(0xFFFF6B7A), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp), textAlign = TextAlign.Center)
@@ -254,7 +241,7 @@ fun LoginScreen(
                 if (!inEmail) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         LoginPill("Continue with Google", Color.White, Color.Black, enabled = !loading, leading = {
-                            Text("G", color = Color(0xFF4285F4), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Image(painterResource(R.drawable.ic_google), null, Modifier.size(20.dp))
                         }) { onGoogle() }
                         LoginPill("Continue with email", PillDark, Color.White, enabled = !loading) { emailMode = true }
                     }
@@ -315,27 +302,6 @@ fun LoginScreen(
             Spacer(Modifier.height(40.dp))
         }
     }
-}
-
-/** The colour app icon turned white: petals keep their shading, the note is cut out. */
-private fun monochromeLogo(res: android.content.res.Resources, id: Int): androidx.compose.ui.graphics.ImageBitmap? {
-    val opts = BitmapFactory.Options().apply { inSampleSize = 4; inMutable = true; inScaled = false }
-    val bmp = BitmapFactory.decodeResource(res, id, opts) ?: return null
-    val px = IntArray(bmp.width * bmp.height)
-    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-    for (i in px.indices) {
-        val c = px[i]
-        val r = (c shr 16) and 255
-        val g = (c shr 8) and 255
-        val b = c and 255
-        val note = ((minOf(r, g, b) - 200) / 40f).coerceIn(0f, 1f)
-        val lum = (0.3f * r + 0.55f * g + 0.15f * b) / 255f
-        val shade = (0.42f + (lum - 0.2f) * 1.1f).coerceIn(0.42f, 1f)
-        val a = ((c ushr 24) * shade * (1f - note)).toInt()
-        px[i] = (a shl 24) or 0xFFFFFF
-    }
-    bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-    return bmp.asImageBitmap()
 }
 
 @Composable
