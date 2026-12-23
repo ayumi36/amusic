@@ -69,8 +69,20 @@ object IslandPref {
     // water drop is no longer offered, so anyone who had it gets the notch
     fun shape(ctx: Context) = prefs(ctx).getInt("shape", NOTCH).let { if (it == DROP) NOTCH else it }
     fun width(ctx: Context) = prefs(ctx).getInt("width", 110) // dp
-    fun x(ctx: Context) = prefs(ctx).getInt("x", 0) // dp from the centre
-    fun y(ctx: Context) = prefs(ctx).getInt("y", -1) // dp from the top, -1 = the very top
+    fun landscape(ctx: Context) = ctx.resources.displayMetrics.let { it.widthPixels > it.heightPixels }
+
+    // games get their own spot (lx, ly), placed by dragging; until then they follow the portrait one
+    private fun spot(ctx: Context, key: String, fallback: Int) = prefs(ctx).let {
+        if (landscape(ctx) && it.contains("l$key")) it.getInt("l$key", fallback) else it.getInt(key, fallback)
+    }
+    fun x(ctx: Context) = spot(ctx, "x", 0) // dp from the centre
+    fun y(ctx: Context) = spot(ctx, "y", -1) // dp from the top, -1 = the very top
+    fun moving(ctx: Context) = prefs(ctx).getInt("move", 0) == 1
+
+    fun moveTo(ctx: Context, x: Int, y: Int) {
+        prefs(ctx).edit().putInt("lx", x).putInt("ly", y).apply()
+        onChange?.invoke()
+    }
 
     fun height(ctx: Context) = prefs(ctx).getInt("height", 34) // dp, collapsed
     fun round(ctx: Context) = prefs(ctx).getInt("round", 100) // % of the shape's usual radius
@@ -86,7 +98,7 @@ object IslandPref {
     }
 
     fun reset(ctx: Context) {
-        prefs(ctx).edit().remove("width").remove("height").remove("x").remove("y").remove("round").remove("maxw").remove("edges").apply()
+        prefs(ctx).edit().remove("width").remove("height").remove("x").remove("y").remove("round").remove("maxw").remove("edges").remove("lx").remove("ly").remove("move").apply()
         onChange?.invoke()
     }
 
@@ -207,7 +219,7 @@ private class Progress(ctx: Context, private val player: Player, private val tin
     }
 }
 
-private enum class Icon { PREVIOUS, PLAY, PAUSE, NEXT, SHUFFLE, REPEAT, REPEAT_ONE, QUEUE }
+private enum class Icon { PREVIOUS, PLAY, PAUSE, NEXT, SHUFFLE, REPEAT, REPEAT_ONE, QUEUE, MOVE }
 
 /** Control icons drawn on a 24 unit grid, with an optional round background. */
 private class Glyph(ctx: Context, private val icon: Icon, private val color: Int, private val disc: Int = 0) : View(ctx) {
@@ -245,6 +257,14 @@ private class Glyph(ctx: Context, private val icon: Icon, private val color: Int
             canvas.drawPath(path, paint)
         }
         when (icon) {
+            Icon.MOVE -> {
+                line(12f, 3f, 12f, 21f)
+                line(3f, 12f, 21f, 12f)
+                line(9f, 6f, 12f, 3f, 15f, 6f)
+                line(9f, 18f, 12f, 21f, 15f, 18f)
+                line(6f, 9f, 3f, 12f, 6f, 15f)
+                line(18f, 9f, 21f, 12f, 18f, 15f)
+            }
             Icon.PLAY -> tri(7f, 21f)
             Icon.QUEUE -> {
                 line(3f, 6f, 19f, 6f)
@@ -420,11 +440,35 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = update()
     }
+    private var lastTap = 0L
+    private var holdPaused = false // paused by a double tap: stay, so another one can resume
+    private val singleTap = Runnable {
+        expanded = true
+        update()
+        keepOpen()
+    }
+    private var wasLandscape = IslandPref.landscape(ctx)
+    private val rotation = object : android.content.ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+            main.post {
+                val now = IslandPref.landscape(ctx)
+                if (now != wasLandscape) {
+                    wasLandscape = now
+                    if (search.isOpen) search.dismiss(instant = true)
+                    update()
+                }
+            }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() {}
+    }
 
     init {
         player.addListener(listener)
         ctx.registerReceiver(power, IntentFilter(Intent.ACTION_POWER_CONNECTED))
         IslandPref.onChange = { main.post { update() } }
+        ctx.registerComponentCallbacks(rotation)
         update()
     }
 
@@ -434,6 +478,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         search.dismiss(instant = true)
         player.removeListener(listener)
         runCatching { ctx.unregisterReceiver(power) }
+        ctx.unregisterComponentCallbacks(rotation)
+        main.removeCallbacks(singleTap)
         main.removeCallbacks(uncharge)
         main.removeCallbacks(collapse)
         scope.cancel()
@@ -510,6 +556,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             wm = next.getSystemService(WindowManager::class.java)
         }
         if (!player.playWhenReady) dismissed = null // pausing and playing again brings it back
+        if (player.playWhenReady) holdPaused = false
         // the queue panel stands in for the island while it is open, with the same top row
         if (search.isOpen) {
             loadArt()
@@ -519,7 +566,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             return
         }
         val wanted = IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
-            (IslandPref.preview || expanded || charge != null ||
+            (IslandPref.preview || expanded || charge != null || holdPaused ||
                 (player.playWhenReady && player.mediaItemCount > 0 && dismissed != player.currentMediaItem?.mediaId))
         if (!wanted) {
             hide()
@@ -532,12 +579,14 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             player.playWhenReady, player.isPlaying, player.shuffleModeEnabled, player.repeatMode,
             IslandPref.shape(ctx), IslandPref.width(ctx), IslandPref.height(ctx), IslandPref.round(ctx),
             IslandPref.maxWidth(ctx), IslandPref.x(ctx), IslandPref.y(ctx), ctx.resources.displayMetrics.widthPixels,
+            IslandPref.moving(ctx),
         ).joinToString("|")
         if (root != null && state == drawn) return
         drawn = state
         val flare = (-radii().first).coerceAtLeast(0f).toInt()
         val screen = screenWidth()
         val width = when {
+            expanded && IslandPref.landscape(ctx) -> minOf(dp(360), screen - flare * 2) // compact, to leave the game visible
             expanded -> minOf(screen * IslandPref.maxWidth(ctx) / 100, screen - flare * 2)
             charge != null -> dp(IslandPref.width(ctx) + 90).coerceAtMost(screen - flare * 2)
             IslandPref.shape(ctx) == IslandPref.DROP -> dp(44)
@@ -665,8 +714,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     /** The chosen left/right offset, kept on screen, so a full width island is centred. */
     private fun offsetX(width: Int): Int {
-        // the open player always sits in the middle, with equal gaps, wherever the small island is
-        if (expanded) return 0
+        // upright, the open player sits in the middle; in games the compact card opens by the island
+        if (expanded && !IslandPref.landscape(ctx)) return 0
         val room = ((screenWidth() - width) / 2).coerceAtLeast(0)
         return dp(IslandPref.x(ctx)).coerceIn(-room, room)
     }
@@ -674,6 +723,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     /** Distance from the top. By default a pill floats just off the edge. */
     private fun topGap(): Int {
         val y = IslandPref.y(ctx)
+        if (expanded && IslandPref.landscape(ctx)) {
+            val lowest = (ctx.resources.displayMetrics.heightPixels - dp(136)).coerceAtLeast(0)
+            return dp(y.coerceAtLeast(6)).coerceAtMost(lowest)
+        }
         if (y >= 0) return dp(y)
         val fills = expanded && IslandPref.maxWidth(ctx) >= 100
         return if (IslandPref.shape(ctx) == IslandPref.PILL && !fills) dp(4) else 0
@@ -879,7 +932,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         // the rounding setting shapes the expanded player only; the small island never changes with it
         val open = dp(32) * k
         val wide = screenWidth() * IslandPref.maxWidth(ctx) / 100
-        if (IslandPref.shape(ctx) == IslandPref.NOTCH) {
+        val land = IslandPref.landscape(ctx)
+        if (land && expanded) return dp(28).toFloat() to dp(28).toFloat()
+        // a notch dragged away from the edge becomes a pill
+        if (IslandPref.shape(ctx) == IslandPref.NOTCH && !(land && IslandPref.y(ctx) > 0)) {
             val room = if (expanded) ((screenWidth() - wide) / 2).coerceAtLeast(0) else dp(14)
             val flare = if (IslandPref.y(ctx) <= 0) minOf(dp(14), room) else 0
             return -flare.toFloat() to if (expanded) open else dp(18).toFloat()
@@ -897,7 +953,9 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         if (hsv[1] < 0.1f) Color.WHITE else Color.HSVToColor(floatArrayOf(hsv[0], maxOf(hsv[1], 0.45f), maxOf(hsv[2], 0.9f)))
     }.getOrDefault(Color.WHITE)
 
-    private fun shape(radius: Pair<Float, Float>) = IslandShape(radius.first, radius.second)
+    private fun shape(radius: Pair<Float, Float>) = IslandShape(radius.first, radius.second).apply {
+        if (expanded && IslandPref.landscape(ctx)) alpha = 217 // 85%: the game shows through a little
+    }
 
     private fun cover(size: Int, radius: Int = size / 2) = ImageView(ctx).apply {
         tag = "cover"
@@ -933,7 +991,12 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             view.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
             view.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(18), dp(14)))
         }
-        // tap to open; hold to swell and open; swipe sideways to skip, up to put it away
+        // tap to open, double tap to play or pause; hold to swell and open; swipe sideways to skip, up to put it away
+        if (IslandPref.landscape(ctx) && IslandPref.moving(ctx)) {
+            view.setOnClickListener { singleTap.run() }
+            grab(view)
+            return
+        }
         view.setOnClickListener {
             expanded = true
             update()
@@ -976,17 +1039,84 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                         if (dy < -dp(24) && abs(dy) > abs(dx)) {
                             dismissed = player.currentMediaItem?.mediaId
                             charge = null
+                            holdPaused = false
                             update()
                         } else {
                             body?.let { jelly(it, base) }
                             if (abs(dx) >= dp(30)) {
                                 if (dx < 0) player.seekToNext() else player.seekToPrevious()
                             } else if (abs(dy) < dp(10)) {
-                                v.performClick()
+                                val now = SystemClock.uptimeMillis()
+                                if (now - lastTap < 260) {
+                                    lastTap = 0L
+                                    main.removeCallbacks(singleTap)
+                                    if (player.playWhenReady) {
+                                        holdPaused = true
+                                        player.pause()
+                                    } else {
+                                        player.play()
+                                    }
+                                } else {
+                                    lastTap = now
+                                    main.postDelayed(singleTap, 260)
+                                }
                             }
                         }
                     } else if (!held) {
                         body?.let { jelly(it, base) }
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    /** Move mode: drag the small island anywhere on the game and let go to leave it there. */
+    private fun grab(view: View) {
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var endX = 0
+        var endY = 0
+        var moved = false
+        view.setOnTouchListener { v, e ->
+            val box = body ?: return@setOnTouchListener true
+            val dx = e.rawX - downX
+            val dy = e.rawY - downY
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    startX = offsetX(box.width)
+                    startY = topGap()
+                    moved = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!moved && (abs(dx) > dp(6) || abs(dy) > dp(6))) moved = true
+                    if (moved && morph == null) {
+                        val side = ((screenWidth() - box.width) / 2).coerceAtLeast(0)
+                        val lowest = (ctx.resources.displayMetrics.heightPixels - box.height).coerceAtLeast(0)
+                        endX = (startX + dx).toInt().coerceIn(-side, side)
+                        endY = (startY + dy).toInt().coerceIn(0, lowest)
+                        runCatching {
+                            val pad = touch
+                            if (pad != null) {
+                                box.translationX = endX.toFloat()
+                                box.translationY = endY.toFloat()
+                                wm.updateViewLayout(pad, params(box.width, box.height).apply { x = endX; y = endY })
+                            } else {
+                                wm.updateViewLayout(root, params(box.width, WindowManager.LayoutParams.WRAP_CONTENT).apply { x = endX; y = endY })
+                            }
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val density = ctx.resources.displayMetrics.density
+                    if (moved) {
+                        IslandPref.moveTo(ctx, Math.round(endX / density), Math.round(endY / density))
+                    } else if (e.actionMasked == MotionEvent.ACTION_UP) {
+                        v.performClick()
                     }
                 }
             }
@@ -1017,14 +1147,16 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     private fun keepOpen() {
         main.removeCallbacks(collapse)
-        main.postDelayed(collapse, 5000)
+        main.postDelayed(collapse, if (IslandPref.landscape(ctx)) 3000 else 5000)
     }
 
     private fun fillExpanded(view: LinearLayout) {
         view.orientation = LinearLayout.VERTICAL
         // start below the status bar, with room to breathe at the bottom
+        val land = IslandPref.landscape(ctx)
         val clear = dp(IslandPref.statusBarDp(ctx)) - topGap() + dp(10)
-        view.setPadding(dp(20), maxOf(dp(20), clear), dp(20), dp(22))
+        if (land) view.setPadding(dp(14), dp(12), dp(14), dp(10))
+        else view.setPadding(dp(20), maxOf(dp(20), clear), dp(20), dp(22))
         // tap the background or swipe up to close; it follows the finger and wobbles back
         view.setOnClickListener { close() }
         var downY = 0f
@@ -1057,15 +1189,17 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             true
         }
 
-        val top = topRow()
+        val top = topRow(if (land) 50 else 58)
         view.addView(top)
-        view.addView(
-            Progress(ctx, player, tint()) { keepOpen() },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(12) },
-        )
+        if (!land) {
+            view.addView(
+                Progress(ctx, player, tint()) { keepOpen() },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(12) },
+            )
+        }
 
         val buttons = LinearLayout(ctx).apply { gravity = Gravity.CENTER }
-        fun button(icon: Icon, name: String, size: Int, color: Int = Color.WHITE, disc: Int = 0, action: () -> Unit) {
+        fun glyph(icon: Icon, name: String, color: Int = Color.WHITE, disc: Int = 0, action: () -> Unit): Glyph {
             val glyph = Glyph(ctx, icon, color, disc)
             glyph.contentDescription = name
             glyph.setOnClickListener {
@@ -1081,13 +1215,17 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                 }
                 false
             }
+            return glyph
+        }
+        fun button(icon: Icon, name: String, size: Int, color: Int = Color.WHITE, disc: Int = 0, action: () -> Unit) {
+            val glyph = glyph(icon, name, color, disc, action)
             val slot = FrameLayout(ctx)
             slot.addView(glyph, FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER))
             buttons.addView(slot, LinearLayout.LayoutParams(0, dp(56), 1f))
         }
         val off = 0xFF777777.toInt()
-        button(Icon.QUEUE, "Queue", 40) {
-            val box = body ?: return@button
+        val openQueue = openQueue@{
+            val box = body ?: return@openQueue
             val flare = (-radii().first).coerceAtLeast(0f).toInt()
             val screen = screenWidth()
             val width = minOf(screen * IslandPref.maxWidth(ctx) / 100, screen - flare * 2)
@@ -1104,8 +1242,50 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             main.removeCallbacks(collapse)
             collapse.run()
         }
-        button(Icon.PREVIOUS, "Previous", 46) { player.seekToPrevious() }
         val playing = player.playWhenReady
+        if (land) {
+            // two short rows: cover, names and extras, then the controls beside the seek line
+            top.removeViewAt(top.childCount - 1) // no room for the bars
+            fun extra(g: Glyph) = top.addView(g, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) })
+            extra(glyph(Icon.QUEUE, "Queue") { openQueue() })
+            val repeat = player.repeatMode
+            extra(
+                glyph(
+                    if (repeat == Player.REPEAT_MODE_ONE) Icon.REPEAT_ONE else Icon.REPEAT,
+                    "Repeat",
+                    if (repeat == Player.REPEAT_MODE_OFF) 0xFF777777.toInt() else tint(),
+                ) {
+                    player.repeatMode = when (player.repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                },
+            )
+            val moving = IslandPref.moving(ctx)
+            extra(
+                glyph(Icon.MOVE, if (moving) "Lock position" else "Move island", if (moving) Color.BLACK else Color.WHITE, if (moving) Color.WHITE else 0) {
+                    // turning it on folds the card away, ready to be dragged
+                    if (!moving) expanded = false
+                    IslandPref.set(ctx, "move", if (moving) 0 else 1)
+                },
+            )
+            val row = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
+            fun control(g: Glyph, size: Int) = row.addView(g, LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(4) })
+            control(glyph(Icon.PREVIOUS, "Previous") { player.seekToPrevious() }, 36)
+            control(
+                glyph(if (playing) Icon.PAUSE else Icon.PLAY, if (playing) "Pause" else "Play", Color.BLACK, Color.WHITE) {
+                    if (player.playWhenReady) player.pause() else player.play()
+                },
+                40,
+            )
+            control(glyph(Icon.NEXT, "Next") { player.seekToNext() }, 36)
+            row.addView(Progress(ctx, player, tint()) { keepOpen() }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) })
+            view.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(8) })
+            return
+        }
+        button(Icon.QUEUE, "Queue", 40) { openQueue() }
+        button(Icon.PREVIOUS, "Previous", 46) { player.seekToPrevious() }
         button(if (playing) Icon.PAUSE else Icon.PLAY, if (playing) "Pause" else "Play", 54, Color.BLACK, Color.WHITE) {
             if (player.playWhenReady) player.pause() else player.play()
         }
@@ -1139,13 +1319,13 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     /** The queue panel has morphed into the small island: put the real one in its place. */
     private fun back() {
         expanded = false
-        seamless = true
+        seamless = !IslandPref.landscape(ctx) // the side queue slid away, so the island pops back in
         update()
         seamless = false
     }
 
     /** Cover, title, artist and bars: the top of the expanded island and of the queue panel. */
-    private fun topRow(): LinearLayout {
+    private fun topRow(size: Int = 58): LinearLayout {
         val top = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
         // tapping the cover or the title opens the app
         val open = View.OnClickListener {
@@ -1157,7 +1337,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             main.removeCallbacks(collapse)
             collapse.run()
         }
-        top.addView(cover(58, 16).apply { setOnClickListener(open) })
+        top.addView(cover(size, 16).apply { setOnClickListener(open) })
         val meta = player.mediaMetadata
         val text = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
