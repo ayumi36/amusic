@@ -84,7 +84,9 @@ internal fun AppDialog(
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .barSurface(RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
+                .background(if (dark) Color.Black else Color.White)
+                .border(1.dp, colors.onSurface.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
                 .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
