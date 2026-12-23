@@ -103,21 +103,43 @@ object IslandPref {
 private class Bars(ctx: Context, tint: Int, private val playing: Boolean) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint }
     private val speeds = floatArrayOf(7.3f, 9.7f, 6.1f, 8.5f)
-    private val shown = FloatArray(4) { 0.25f }
+    private val shown = FloatArray(4) { 0.2f }
+    private val fall = FloatArray(4) // speed of each falling bar
+    private var last = 0L
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        // the cover colour, fading to white at the tips
+        paint.shader = android.graphics.LinearGradient(
+            0f, h / 2f, 0f, 0f, paint.color,
+            Color.rgb((Color.red(paint.color) + 255) / 2, (Color.green(paint.color) + 255) / 2, (Color.blue(paint.color) + 255) / 2),
+            android.graphics.Shader.TileMode.MIRROR,
+        )
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width / 7f
-        val t = (SystemClock.uptimeMillis() % 1_000_000) / 1000f
+        val now = SystemClock.uptimeMillis()
+        val step = if (last == 0L) 0.016f else ((now - last) / 1000f).coerceAtMost(0.05f)
+        last = now
+        val t = (now % 1_000_000) / 1000f
         // follow the music; fall back to a gentle wave if there are no readings
         val live = if (playing) AudioLevels.now() else null
         for (i in 0..3) {
             val target = when {
-                !playing -> 0.25f
+                !playing -> 0.2f
                 live != null -> 0.2f + 0.8f * live[i]
                 else -> 0.25f + 0.75f * abs(sin(t * speeds[i] + i))
             }
-            shown[i] += (target - shown[i]) * if (target > shown[i]) 0.5f else 0.2f
-            val h = height * shown[i]
+            if (target >= shown[i]) {
+                // jump up almost at once
+                shown[i] += (target - shown[i]) * (step * 35f).coerceAtMost(1f)
+                fall[i] = 0f
+            } else {
+                // drop like something with weight
+                fall[i] += 14f * step
+                shown[i] = maxOf(target, shown[i] - fall[i] * step)
+            }
+            val h = maxOf(height * shown[i], w)
             canvas.drawRoundRect(i * 2 * w, (height - h) / 2, i * 2 * w + w, (height + h) / 2, w / 2, w / 2, paint)
         }
         if (playing) postInvalidateOnAnimation()
