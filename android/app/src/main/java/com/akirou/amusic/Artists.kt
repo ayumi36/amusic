@@ -2,9 +2,13 @@ package com.akirou.amusic
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
@@ -71,7 +75,7 @@ object ArtistRepo {
     private val gate = Semaphore(3) // do not hammer the extractor with 10 searches at once
     private const val WEEK = 7L * 24 * 60 * 60 * 1000
 
-    // Cold start for "Trending Artists" until real plays/follows in Firestore take over.
+    // Used when the YouTube Music charts can't be read.
     private val Seeds = listOf(
         "Taylor Swift", "The Weeknd", "Bad Bunny", "Billie Eilish", "Karan Aujla",
         "Arijit Singh", "Dua Lipa", "YOASOBI", "Ado", "Olivia Rodrigo",
@@ -139,7 +143,7 @@ object ArtistRepo {
     }
 
     // ---- trending cache: in memory + on the device, so Home/Search do not refetch every time ----
-    private const val TRENDING_KEY = "__trending"
+    private const val TRENDING_KEY = "__charts"
     private const val TRENDING_TTL = 6L * 60 * 60 * 1000
     private var trendingMem: List<ArtistInfo>? = null
     private var trendingAt = 0L
@@ -177,24 +181,64 @@ object ArtistRepo {
         return fresh
     }
 
-    /** Most-played / most-followed artists from our own Firestore, topped up with popular artists to 10 cards. */
+    /** The top artists from the YouTube Music charts; our fixed list when those can't be read. */
     private suspend fun loadTrending(ctx: Context): List<ArtistInfo> = coroutineScope {
-        val remote = Cloud.topArtists(10).map { a ->
-            async {
-                if (a.image.isBlank()) {
-                    val f = find(ctx, a.name)
-                    if (f != null) a.copy(image = f.image, subs = f.subs) else a
-                } else {
-                    a
-                }
+        val charts = chartArtists().take(10)
+        charts.ifEmpty { Seeds.map { async { find(ctx, it) } }.awaitAll().filterNotNull() }
+    }
+
+    /** Unofficial web endpoint behind music.youtube.com/charts; empty on any error. */
+    private suspend fun chartArtists(): List<ArtistInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val country = Locale.getDefault().country.ifBlank { "ZZ" }
+            val client = JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", "1.20241211.01.00")
+                .put("hl", "en").put("gl", country)
+            val body = JSONObject()
+                .put("context", JSONObject().put("client", client))
+                .put("browseId", "FEmusic_charts")
+                .put("formData", JSONObject().put("selectedValues", JSONArray().put(country)))
+            val c = URL("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false").openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 8000
+                c.readTimeout = 10000
+                c.requestMethod = "POST"
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.setRequestProperty("Origin", "https://music.youtube.com")
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                val out = mutableListOf<ArtistInfo>()
+                collectArtists(JSONObject(c.inputStream.bufferedReader().use { it.readText() }), out)
+                out.distinctBy { it.id }
+            } finally {
+                c.disconnect()
             }
-        }.awaitAll()
-        val have = remote.map { it.id }.toSet()
-        val seeds = Seeds.filter { slug(it) !in have }
-            .take((10 - remote.size).coerceAtLeast(0))
-            .map { async { find(ctx, it) } }
-            .awaitAll()
-            .filterNotNull()
-        (remote + seeds).distinctBy { it.id }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun collectArtists(node: Any?, out: MutableList<ArtistInfo>) {
+        if (node is JSONArray) {
+            for (i in 0 until node.length()) collectArtists(node.opt(i), out)
+        } else if (node is JSONObject) {
+            val row = node.optJSONObject("musicResponsiveListItemRenderer")
+            if (row != null && row.optJSONObject("navigationEndpoint").toString().contains("MUSIC_PAGE_TYPE_ARTIST")) {
+                fun column(i: Int) = row.optJSONArray("flexColumns")?.optJSONObject(i)
+                    ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")
+                    ?.optJSONArray("runs")?.optJSONObject(0)?.optString("text").orEmpty()
+                val thumbs = row.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")
+                    ?.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+                val image = thumbs?.optJSONObject(thumbs.length() - 1)?.optString("url").orEmpty()
+                val name = column(0)
+                if (name.isNotBlank()) out.add(ArtistInfo(name, bigger(image), parseCount(column(1))))
+            } else {
+                node.keys().forEach { collectArtists(node.opt(it), out) }
+            }
+        }
+    }
+
+    /** "27.4M subscribers" -> 27400000. */
+    private fun parseCount(s: String): Long {
+        val m = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*([KMB])?").find(s) ?: return 0L
+        val unit = when (m.groupValues[2]) { "K" -> 1e3; "M" -> 1e6; "B" -> 1e9; else -> 1.0 }
+        return (m.groupValues[1].toDouble() * unit).toLong()
     }
 }
