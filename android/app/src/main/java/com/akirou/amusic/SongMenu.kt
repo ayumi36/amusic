@@ -45,7 +45,7 @@ internal fun MinimalSheet(onDismiss: () -> Unit, content: @Composable ColumnScop
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = colors.surface,
+        containerColor = if (isDarkUi()) androidx.compose.ui.graphics.Color.Black else colors.surface,
         contentColor = colors.onSurface,
         tonalElevation = 0.dp,
         scrimColor = Color.Black.copy(alpha = 0.40f),
