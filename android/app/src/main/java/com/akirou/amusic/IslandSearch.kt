@@ -70,6 +70,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     private var searching = false
     private var closing = false
     private var dragging = false
+    private var side = false // in games the queue is a panel on the right edge
     private var shown = "" // the queue on screen, so unrelated player events don't rebuild it
     private val covers = LruCache<String, android.graphics.Bitmap>(80)
     private var listHeight = 0
@@ -109,7 +110,17 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     /** Both cards morph together into the small island, then hand back to it. [instant] skips that. */
     fun dismiss(instant: Boolean = false) {
         val view = window
-        val target = if (!instant && view != null) pill?.invoke() else null
+        val target = if (!instant && view != null && !side) pill?.invoke() else null
+        if (!instant && view != null && side) {
+            if (closing) return
+            closing = true
+            job?.cancel()
+            ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
+            setFocusable(false)
+            view.animate().translationX(view.width.toFloat()).alpha(0f).setDuration(220)
+                .withEndAction { if (window === view) finish(handOver = false) }.start()
+            return
+        }
         if (view != null && target != null) {
             if (closing) return
             closing = true
@@ -174,6 +185,8 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         scope = MainScope()
         shown = ""
         val metrics = ctx.resources.displayMetrics
+        side = metrics.widthPixels > metrics.heightPixels
+        if (side) return showSide(host, frame)
         // whatever room is left under the top card, without going behind the keyboard
         listHeight = minOf(dp(290), maxOf(dp(96), metrics.heightPixels * 6 / 10 - frame.topHeight - dp(70)))
 
@@ -234,6 +247,55 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             scroll = scroller
             showQueue()
             drip(box, panel, frame)
+        }
+    }
+
+    /** Landscape has height for neither the split nor a long list under it: slide in from the right. */
+    private fun showSide(host: Context, frame: Frame) {
+        val metrics = ctx.resources.displayMetrics
+        val width = minOf(dp(300), metrics.widthPixels / 2)
+        val height = metrics.heightPixels - dp(16)
+        listHeight = height - dp(60)
+        val box = LiquidBox(host, frame)
+        val head = LinearLayout(host).apply { gravity = Gravity.CENTER_VERTICAL }
+        val rows = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+        val scroller = ScrollView(host).apply {
+            addView(rows)
+            isVerticalScrollBarEnabled = false
+        }
+        box.setPadding(dp(10), dp(6), dp(10), dp(10))
+        box.addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
+        box.addView(scroller, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, listHeight))
+        val p = WindowManager.LayoutParams(
+            width,
+            height,
+            if (host is IslandService) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.RIGHT
+            x = dp(8)
+            y = dp(8)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        }
+        val wm = host.getSystemService(WindowManager::class.java)
+        runCatching {
+            wm.addView(box, p)
+            window = box
+            manager = wm
+            params = p
+            header = LinearLayout(host) // the song stays on the island's side, not in this panel
+            bar = head
+            list = rows
+            scroll = scroller
+            showQueue()
+            box.translationX = width.toFloat()
+            box.animate().translationX(0f).setDuration(280)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
         }
     }
 
@@ -653,7 +715,11 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         }
 
         override fun onDraw(canvas: Canvas) {
-            if (childCount < 2) return
+            if (side) {
+                paint.alpha = 224
+                canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(28).toFloat(), dp(28).toFloat(), paint)
+                return
+            }
             target?.let { return drawClosing(canvas, it) }
             val top = getChildAt(0)
             val low = getChildAt(1)
