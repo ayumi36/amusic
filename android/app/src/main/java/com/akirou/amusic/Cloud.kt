@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
@@ -19,9 +18,8 @@ import org.json.JSONObject
  *
  *   users/{uid}/following/{artistId}   artists this user follows
  *   users/{uid}/events/{autoId}        analytics events (app_open, song_play, artist_open, follow, unfollow, quick_search)
- *   artists/{artistId}                 global counters (followers, plays, score) that drive "Trending Artists"
  *
- * Follows also live in SharedPreferences, so they work signed out; events and counters need a signed-in user.
+ * Follows also live in SharedPreferences, so they work signed out; events need a signed-in user.
  */
 object Cloud {
     private var app: Context? = null
@@ -82,7 +80,6 @@ object Cloud {
                     ),
                 )
             }
-            bump(a, followers = if (was) -1L else 1L, plays = 0L, score = if (was) -5L else 5L)
         }
     }
 
@@ -106,7 +103,6 @@ object Cloud {
                     db().collection("users").document(u).collection("following").document(a.id).set(
                         mapOf("name" to a.name, "image" to a.image, "subs" to a.subs, "ts" to FieldValue.serverTimestamp()),
                     )
-                    bump(a, followers = 1L, plays = 0L, score = 5L)
                 }
             }
         }
@@ -129,12 +125,15 @@ object Cloud {
     }
 
     /** One more play for this artist: always saved on the phone, also in users/{uid} when signed in. */
-    fun noteArtist(name: String) {
-        val id = slug(name)
-        if (id.isEmpty()) return
+    fun noteArtist(raw: String) {
+        val name = tasteName(raw)
+        if (name.isEmpty()) return
         val o = tasteMap()
+        // "50centVEVO" and "50 Cent" are one artist: reuse the entry that is already there
+        val id = o.keys().asSequence().firstOrNull { tasteKey(o.optJSONObject(it)?.optString("n").orEmpty()) == tasteKey(name) }
+            ?: slug(name)
         val e = o.optJSONObject(id) ?: JSONObject().put("n", name).put("c", 0)
-        e.put("c", e.optInt("c") + 1)
+        e.put("c", e.optInt("c") + 1).put("t", System.currentTimeMillis())
         o.put(id, e)
         prefs()?.edit()?.putString("taste", o.toString())?.apply()
         val u = uid() ?: return
@@ -167,10 +166,45 @@ object Cloud {
                 val plays = (v["plays"] as? Number)?.toInt() ?: 0
                 val e = o.optJSONObject(id) ?: JSONObject().put("n", name).put("c", 0)
                 if (plays > e.optInt("c")) e.put("c", plays)
+                val ts = (v["ts"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L
+                if (ts > e.optLong("t")) e.put("t", ts)
                 o.put(id, e)
             }
-            prefs()?.edit()?.putString("taste", o.toString())?.apply()
+            val tidy = tidyTaste(o)
+            prefs()?.edit()?.putString("taste", tidy.toString())?.apply()
+            // replaces the whole map, so duplicates and dropped artists leave the account too
+            val up = tidy.keys().asSequence().associateWith { id ->
+                val e = tidy.getJSONObject(id)
+                mapOf(
+                    "name" to e.optString("n"),
+                    "plays" to e.optInt("c"),
+                    "ts" to com.google.firebase.Timestamp(java.util.Date(e.optLong("t"))),
+                )
+            }
+            db().collection("users").document(u).update("taste", up)
         }
+    }
+
+    private fun tasteName(s: String) =
+        s.trim().replace(Regex("(\\s*-\\s*topic|\\s*vevo|\\s+official)$", RegexOption.IGNORE_CASE), "").trim()
+
+    private fun tasteKey(s: String) = tasteName(s).lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "")
+
+    /** Merges duplicate artists, then keeps the 80 most played plus the 20 latest of the rest. */
+    private fun tidyTaste(o: JSONObject): JSONObject {
+        val merged = o.keys().asSequence().mapNotNull { o.optJSONObject(it) }
+            .filter { tasteKey(it.optString("n")).isNotEmpty() }
+            .groupBy { tasteKey(it.optString("n")) }
+            .values.map { same ->
+                // the spelling with spaces is the real name
+                val name = same.map { tasteName(it.optString("n")) }.maxBy { n -> n.count { it == ' ' } }
+                JSONObject().put("n", name).put("c", same.sumOf { it.optInt("c") }).put("t", same.maxOf { it.optLong("t") })
+            }
+        val top = merged.sortedByDescending { it.optInt("c") }
+        val keep = top.take(80) + top.drop(80).sortedByDescending { it.optLong("t") }.take(20)
+        val out = JSONObject()
+        keep.forEach { out.put(slug(it.optString("n")), it) }
+        return out
     }
 
     /** One analytics event under users/{uid}/events. No-op when signed out. */
@@ -188,7 +222,7 @@ object Cloud {
         }
     }
 
-    /** A track started playing (device or online): analytics event + trending counters. */
+    /** A track started playing (device or online): analytics event + taste. */
     fun logPlay(s: Song) {
         val online = s.uri.scheme?.startsWith("http") == true
         val artist = cleanArtist(s.artist)
@@ -204,41 +238,5 @@ object Cloud {
                 "durationMs" to s.durationMs,
             ),
         )
-        if (uid() != null && artist.isNotBlank() && artist != "Unknown artist") {
-            val c = ArtistRepo.cached(artist)
-            bump(ArtistInfo(artist, c?.image.orEmpty(), c?.subs ?: 0L), followers = 0L, plays = 1L, score = 1L)
-        }
-    }
-
-    /** artists/{id} counters; image/subs are only written when we actually know them. */
-    private fun bump(a: ArtistInfo, followers: Long, plays: Long, score: Long) {
-        runCatching {
-            val m = hashMapOf<String, Any>(
-                "name" to a.name,
-                "followers" to FieldValue.increment(followers),
-                "plays" to FieldValue.increment(plays),
-                "score" to FieldValue.increment(score),
-                "updated" to FieldValue.serverTimestamp(),
-            )
-            if (a.image.isNotBlank()) m["image"] = a.image
-            if (a.subs > 0) m["subs"] = a.subs
-            db().collection("artists").document(a.id).set(m, SetOptions.merge())
-        }
-    }
-
-    /** The artists people play and follow the most (empty when signed out or offline). */
-    suspend fun topArtists(limit: Int): List<ArtistInfo> {
-        if (uid() == null) return emptyList()
-        return runCatching {
-            db().collection("artists")
-                .orderBy("score", Query.Direction.DESCENDING)
-                .limit(limit.toLong())
-                .get().await().documents
-                .mapNotNull { d ->
-                    val name = d.getString("name") ?: return@mapNotNull null
-                    if ((d.getLong("score") ?: 0L) <= 0L) return@mapNotNull null
-                    ArtistInfo(name, d.getString("image").orEmpty(), d.getLong("subs") ?: 0L, d.getLong("followers") ?: 0L)
-                }
-        }.getOrDefault(emptyList())
     }
 }
