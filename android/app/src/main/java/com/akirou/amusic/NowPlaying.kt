@@ -230,7 +230,7 @@ internal fun shareSong(ctx: android.content.Context, song: Song) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueSheet(vm: AppVm, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF16161A), contentColor = Color.White) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color.Black, contentColor = Color.White) {
         Text("Queue", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Box(Modifier.fillMaxWidth().height(480.dp).padding(horizontal = 12.dp)) { QueueList(vm) }
     }
