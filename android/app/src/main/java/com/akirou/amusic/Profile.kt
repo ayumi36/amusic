@@ -300,11 +300,12 @@ private fun SideSection(title: String, items: List<SideItem>) {
     }
 }
 
-/** Artists the user follows (opened from the sidebar). Tap a row for the artist page, tap "Following" to unfollow. */
+/** Artists the user follows (opened from the sidebar). An unfollowed row stays, with Follow, until the page is opened again. */
 @Composable
 fun FollowingScreen(onBack: () -> Unit, goArtist: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val list = Cloud.following.values.reversed()
+    val entered = remember { Cloud.following.values.reversed() }
+    val list = (entered + Cloud.following.values.reversed()).distinctBy { it.id }
     var query by remember { mutableStateOf("") }
     val shown = list.filter { it.name.contains(query, true) }
     Column(Modifier.fillMaxSize()) {
@@ -343,11 +344,16 @@ fun FollowingScreen(onBack: () -> Unit, goArtist: (String) -> Unit) {
                             Text(a.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("Artist", fontSize = 13.sp, color = colors.onSurfaceVariant)
                         }
+                        val followed = a.id in Cloud.following
                         OutlinedButton(
                             onClick = { Cloud.toggleFollow(a) },
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (followed) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.White,
+                                contentColor = if (followed) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black,
+                            ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                             modifier = Modifier.height(34.dp),
-                        ) { Text("Following", fontSize = 13.sp) }
+                        ) { Text(if (followed) "Following" else "Follow", fontSize = 13.sp) }
                     }
                 }
             }
