@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MusicNote
@@ -41,6 +43,8 @@ enum class EmptyArt(val icon: ImageVector) {
     Playlist(Icons.Rounded.QueueMusic),
     Search(Icons.Rounded.Search),
     History(Icons.Rounded.History),
+    Download(Icons.Rounded.Download),
+    Bell(Icons.Rounded.Notifications),
     Sparkle(Icons.Rounded.AutoAwesome),
 }
 
