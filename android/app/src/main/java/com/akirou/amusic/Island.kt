@@ -198,7 +198,7 @@ private class Progress(ctx: Context, private val player: Player, private val tin
     }
 }
 
-private enum class Icon { PREVIOUS, PLAY, PAUSE, NEXT, SHUFFLE, REPEAT, REPEAT_ONE }
+private enum class Icon { PREVIOUS, PLAY, PAUSE, NEXT, SHUFFLE, REPEAT, REPEAT_ONE, QUEUE }
 
 /** Control icons drawn on a 24 unit grid, with an optional round background. */
 private class Glyph(ctx: Context, private val icon: Icon, private val color: Int, private val disc: Int = 0) : View(ctx) {
@@ -237,6 +237,13 @@ private class Glyph(ctx: Context, private val icon: Icon, private val color: Int
         }
         when (icon) {
             Icon.PLAY -> tri(7f, 21f)
+            Icon.QUEUE -> {
+                line(3f, 6f, 19f, 6f)
+                line(3f, 12f, 19f, 12f)
+                line(3f, 18f, 10f, 18f)
+                line(17f, 15f, 17f, 21f)
+                line(14f, 18f, 20f, 18f)
+            }
             Icon.PAUSE -> {
                 bar(5f, 5f)
                 bar(14f, 5f)
@@ -349,6 +356,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private var flyer: ImageView? = null
     private var flying = false
     private var flySize = 1
+    private val search by lazy { IslandSearch(ctx, player).apply { onClose = { update() } } }
     private val flyAt = floatArrayOf(0f, 0f, 1f, 0.5f) // centre x, centre y, size, roundness
     private var expanded = false
     private var art: Bitmap? = null
@@ -371,6 +379,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     fun release() {
         IslandPref.onChange = null
+        search.onClose = null
+        search.dismiss()
         player.removeListener(listener)
         runCatching { ctx.unregisterReceiver(power) }
         main.removeCallbacks(uncharge)
@@ -423,7 +433,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             wm = next.getSystemService(WindowManager::class.java)
         }
         if (!player.playWhenReady) dismissed = null // pausing and playing again brings it back
-        val wanted = IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
+        // hidden while the search panel is open, so it does not cover the search box
+        val wanted = !search.isOpen && IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
             (IslandPref.preview || expanded || charge != null ||
                 (player.playWhenReady && player.mediaItemCount > 0 && dismissed != player.currentMediaItem?.mediaId))
         if (!wanted) {
@@ -969,6 +980,15 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         text.addView(label(meta.artist?.toString()?.removeSuffix(" - Topic") ?: "", 13f, 0xFFAAAAAA.toInt()))
         top.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(22), dp(18)))
+        val queue = Glyph(ctx, Icon.QUEUE, Color.WHITE, 0xFF222222.toInt()).apply {
+            contentDescription = "Queue search"
+            setOnClickListener {
+                search.show(host)
+                main.removeCallbacks(collapse)
+                collapse.run()
+            }
+        }
+        top.addView(queue, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(12) })
         view.addView(top)
         view.addView(
             Progress(ctx, player, tint()) { keepOpen() },
