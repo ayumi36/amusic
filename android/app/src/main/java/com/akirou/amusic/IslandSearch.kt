@@ -461,7 +461,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             if (i == current) {
                 // tinted with the cover's colour, with the same little bars as in the app
                 row.background = round((color and 0x00FFFFFF) or 0x26000000, 14)
-                row.addView(EqBars(row.context, color, player.isPlaying), LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginStart = dp(8) })
+                row.addView(RowBars(row.context, color, player.isPlaying), LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginStart = dp(8) })
             }
             row.setOnClickListener {
                 player.seekTo(i, 0L)
@@ -650,7 +650,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     }
 
     /** The app's EqBars: three bars that bounce while the song plays and rest when paused. */
-    private class EqBars(context: Context, color: Int, private val playing: Boolean) : View(context) {
+    private class RowBars(context: Context, color: Int, private val playing: Boolean) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
 
         override fun onDraw(canvas: Canvas) {
