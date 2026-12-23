@@ -720,6 +720,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                 canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(28).toFloat(), dp(28).toFloat(), paint)
                 return
             }
+            if (childCount < 2) return
             target?.let { return drawClosing(canvas, it) }
             val top = getChildAt(0)
             val low = getChildAt(1)
