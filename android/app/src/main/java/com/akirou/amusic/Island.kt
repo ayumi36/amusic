@@ -656,6 +656,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     /** The chosen left/right offset, kept on screen, so a full width island is centred. */
     private fun offsetX(width: Int): Int {
+        // the open player always sits in the middle, with equal gaps, wherever the small island is
+        if (expanded) return 0
         val room = ((screenWidth() - width) / 2).coerceAtLeast(0)
         return dp(IslandPref.x(ctx)).coerceIn(-room, room)
     }
