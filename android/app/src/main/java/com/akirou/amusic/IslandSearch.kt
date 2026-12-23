@@ -254,7 +254,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     /** Landscape has height for neither the split nor a long list under it: slide in from the right. */
     private fun showSide(host: Context, frame: Frame) {
         val metrics = ctx.resources.displayMetrics
-        val width = minOf(dp(276), metrics.widthPixels / 2)
+        val width = minOf(dp(300), metrics.widthPixels / 2)
         val height = metrics.heightPixels - dp(16)
         listHeight = height - dp(60)
         val box = LiquidBox(host, frame)
