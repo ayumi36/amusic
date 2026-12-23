@@ -273,6 +273,41 @@ private class Glyph(ctx: Context, private val icon: Icon, private val color: Int
     }
 }
 
+/** A battery that fills up to [level], with a soft light running along the charge. */
+private class BatteryView(context: Context, private val level: Int, private val since: Long) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val green = 0xFF34C759.toInt()
+
+    override fun onDraw(canvas: Canvas) {
+        val d = resources.displayMetrics.density
+        val age = android.os.SystemClock.uptimeMillis() - since
+        val t = (age / 800f).coerceIn(0f, 1f)
+        val eased = 1f - (1f - t) * (1f - t) * (1f - t)
+        val cap = 2.5f * d
+        val body = width - cap
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.2f * d
+        paint.color = 0x73FFFFFF
+        canvas.drawRoundRect(d * 0.6f, d * 0.6f, body - d * 0.6f, height - d * 0.6f, 4f * d, 4f * d, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawRoundRect(body + d * 0.8f, height * 0.32f, width.toFloat(), height * 0.68f, d, d, paint)
+        val inset = 2.4f * d
+        val end = inset + (body - inset * 2) * eased * level.coerceIn(0, 100) / 100f
+        paint.color = green
+        canvas.drawRoundRect(inset, inset, end, height - inset, 2.2f * d, 2.2f * d, paint)
+        // the light: a pale band that crosses the filled part again and again
+        val band = 8f * d
+        val x = inset - band + ((age % 1400) / 1400f) * (end - inset + band * 2)
+        paint.shader = android.graphics.LinearGradient(
+            x, 0f, x + band, 0f,
+            intArrayOf(0x00FFFFFF, 0x99FFFFFF.toInt(), 0x00FFFFFF), null, android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(inset, inset, end, height - inset, 2.2f * d, 2.2f * d, paint)
+        postInvalidateOnAnimation()
+    }
+}
+
 /** The black island. A negative top radius flares the top corners out into the screen edge. */
 internal class IslandShape(private val top: Float, private val bottom: Float) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
@@ -337,6 +372,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private var shownMode = 0 // 0 small, 1 charging, 2 expanded
     private var charge: Int? = null // battery %, for a few seconds after plugging in
     private var dismissed: String? = null // swiped away until the next song
+    private var chargedAt = 0L // when it was plugged in, so a redraw doesn't restart the fill
     private val uncharge = Runnable {
         charge = null
         update()
@@ -345,6 +381,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         override fun onReceive(context: Context, intent: Intent) {
             charge = ctx.getSystemService(BatteryManager::class.java)
                 .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            chargedAt = SystemClock.uptimeMillis()
             main.removeCallbacks(uncharge)
             main.postDelayed(uncharge, 3000)
             update()
@@ -961,8 +998,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         view.orientation = LinearLayout.HORIZONTAL
         view.gravity = Gravity.CENTER_VERTICAL
         view.setPadding(dp(16), 0, dp(16), 0)
-        view.addView(label("\u26A1 Charging", 13f, Color.WHITE), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        view.addView(label("$charge%", 13f, 0xFF4CD964.toInt()).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
+        val medium = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        view.addView(label("Charging", 13f, Color.WHITE).apply { typeface = medium }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        view.addView(label("$charge%", 13f, 0xFF34C759.toInt()).apply { typeface = medium })
+        view.addView(BatteryView(ctx, charge ?: 0, chargedAt), LinearLayout.LayoutParams(dp(28), dp(14)).apply { marginStart = dp(8) })
     }
 
     private fun keepOpen() {
