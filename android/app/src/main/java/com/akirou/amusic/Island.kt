@@ -446,6 +446,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                     }
                     corners = dot / 2f to dot / 2f
                     newBox.background = shape(corners)
+                    velocity.fill(0f) // nothing carries over from a closed island
+                    flying = false
                     morphTo(newWindow, newBox, width + flare * 2, height, 220L)
                 }
             }
