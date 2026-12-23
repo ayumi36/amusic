@@ -134,7 +134,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         val box = LiquidBox(host, frame)
         val top = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), frame.topPad, dp(20), 0)
+            setPadding(dp(16), frame.topPad, dp(16), 0)
         }
         val head = LinearLayout(host).apply { gravity = Gravity.CENTER_VERTICAL }
         val rows = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
@@ -144,14 +144,14 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         }
         val panel = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(10), dp(6), dp(10), dp(10))
             clipToPadding = true
         }
         panel.addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
         panel.addView(scroller, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, listHeight))
         box.addView(top, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, frame.topHeight))
         // laid out at its final size once: the split only moves and clips, so nothing is resized per frame
-        box.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10) * 2 + dp(44) + listHeight))
+        box.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(16) + dp(44) + listHeight))
         box.setPadding(0, 0, 0, dp(16)) // room for the gap and its bounce
 
         val p = WindowManager.LayoutParams(
@@ -192,7 +192,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     }
 
     private fun drip(box: LiquidBox, panel: LinearLayout, frame: Frame) {
-        val full = dp(10) * 2 + dp(44) + listHeight
+        val full = dp(16) + dp(44) + listHeight
         fun part(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
         fun smooth(t: Float) = t * t * (3 - 2 * t)
         val clip = android.graphics.Rect()
@@ -244,7 +244,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         head.addView(
             text("Queue", 15f, Color.WHITE).apply {
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setPadding(dp(8), 0, 0, 0)
+                setPadding(dp(6), 0, 0, 0)
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
         )
@@ -264,7 +264,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     private fun art(item: MediaItem?, url: String = ""): ImageView {
         val image = ImageView(ctx).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = round(0xFF1C1C1E.toInt(), 10)
+            background = round(0xFF1C1C1E.toInt(), 12)
             clipToOutline = true
         }
         val key = item?.mediaId ?: url
@@ -382,7 +382,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                     to = at
                     v.parent.requestDisallowInterceptTouchEvent(true)
                     row.translationZ = dp(4).toFloat()
-                    row.background = round(0xFF222222.toInt(), 14)
+                    row.background = round(0xFF222222.toInt(), 18)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val spot = IntArray(2)
@@ -566,7 +566,12 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             val y1 = top.bottom.toFloat()
             val y2 = low.top + low.translationY
             // the facing corners are square while joined and round off as the drop forms
-            val joint = frame.radius * (progress / 0.5f).coerceAtMost(1f)
+            // outer radius = inner radius + padding: cover 16 + 16 above, cover 12 + 16 in the queue.
+            // The island's own rounding setting only shapes the first frame of the split.
+            val k = (progress / 0.5f).coerceAtMost(1f)
+            val upper = dp(32).toFloat()
+            val lower = dp(28).toFloat()
+            fun blend(from: Float, to: Float) = from + (to - from) * k
 
             fun slab(t: Float, b: Float, upper: Float, lower: Float) {
                 path.reset()
@@ -574,8 +579,8 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                 path.addRoundRect(rect, floatArrayOf(upper, upper, upper, upper, lower, lower, lower, lower), Path.Direction.CW)
                 canvas.drawPath(path, paint)
             }
-            if (header?.visibility != View.INVISIBLE) slab(0f, y1, frame.topRadius, joint)
-            slab(y2, y2 + lowHeight, joint, frame.radius)
+            if (header?.visibility != View.INVISIBLE) slab(0f, y1, blend(frame.topRadius, if (frame.y > 0) upper else 0f), upper * k)
+            slab(y2, y2 + lowHeight, lower * k, blend(frame.radius, lower))
 
             val mid = (y1 + y2) / 2
             val cx = w / 2
