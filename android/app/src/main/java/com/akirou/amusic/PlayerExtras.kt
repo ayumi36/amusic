@@ -42,7 +42,14 @@ suspend fun coverHue(ctx: Context, song: Song): FloatArray {
     hueCache[song.id]?.let { return it }
     val result = withContext(Dispatchers.IO) {
             runCatching {
-                val src = Covers.load(ctx, song, 160)!!
+                // the picture can still be on its way when a song starts: try a few times
+                var found = Covers.load(ctx, song, 160)
+                var attempt = 0
+                while (found == null && attempt < 3) {
+                    delay(1500L * ++attempt)
+                    found = Covers.load(ctx, song, 160)
+                }
+                val src = found!!
                 val small = Bitmap.createScaledBitmap(src.copy(Bitmap.Config.ARGB_8888, false), 24, 24, true)
                 // Group pixels into 12 hue buckets and take the strongest one.
                 val weight = FloatArray(12)
@@ -60,8 +67,8 @@ suspend fun coverHue(ctx: Context, song: Song): FloatArray {
                 val best = weight.indices.maxBy { weight[it] }
                 if (weight[best] < 1f) floatArrayOf(0f, 0f)
                 else floatArrayOf(hues[best] / weight[best], (sats[best] / weight[best]).coerceAtMost(0.75f))
-            }.getOrElse { floatArrayOf(0f, 0f) }
-    }
+            }.getOrNull()
+    } ?: return floatArrayOf(0f, 0f) // no picture: grey for now, but don't remember it
     hueCache[song.id] = result
     return result
 }
@@ -132,7 +139,9 @@ object SleepTimer {
 @Composable
 fun PlayerMenu(vm: AppVm, song: Song, open: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    AppMenu(open, onClose) {
+    // tinted with the song's cover, so it belongs to the player behind it
+    val hue by produceState(floatArrayOf(0f, 0f), song.id) { value = coverHue(ctx, song) }
+    AppMenu(open, onClose, Color.hsv(hue[0].coerceIn(0f, 360f), hue[1], 0.22f)) {
         AppMenuItem("Download", {
             onClose()
             downloadSong(ctx, song)
