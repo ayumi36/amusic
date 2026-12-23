@@ -433,8 +433,14 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             wm = next.getSystemService(WindowManager::class.java)
         }
         if (!player.playWhenReady) dismissed = null // pausing and playing again brings it back
-        // hidden while the search panel is open, so it does not cover the search box
-        val wanted = !search.isOpen && IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
+        // while search is open the island gives way to the panel, which shows the cover and bars itself
+        if (search.isOpen) {
+            loadArt()
+            search.now(cover(44, 12), Bars(ctx, tint(), player.isPlaying))
+            hide()
+            return
+        }
+        val wanted = IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
             (IslandPref.preview || expanded || charge != null ||
                 (player.playWhenReady && player.mediaItemCount > 0 && dismissed != player.currentMediaItem?.mediaId))
         if (!wanted) {
@@ -980,15 +986,6 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         text.addView(label(meta.artist?.toString()?.removeSuffix(" - Topic") ?: "", 13f, 0xFFAAAAAA.toInt()))
         top.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(22), dp(18)))
-        val queue = Glyph(ctx, Icon.QUEUE, Color.WHITE, 0xFF222222.toInt()).apply {
-            contentDescription = "Queue search"
-            setOnClickListener {
-                search.show(host)
-                main.removeCallbacks(collapse)
-                collapse.run()
-            }
-        }
-        top.addView(queue, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(12) })
         view.addView(top)
         view.addView(
             Progress(ctx, player, tint()) { keepOpen() },
@@ -1017,8 +1014,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             buttons.addView(slot, LinearLayout.LayoutParams(0, dp(56), 1f))
         }
         val off = 0xFF777777.toInt()
-        button(Icon.SHUFFLE, "Shuffle", 40, if (player.shuffleModeEnabled) tint() else off) {
-            player.shuffleModeEnabled = !player.shuffleModeEnabled
+        button(Icon.QUEUE, "Queue search", 40) {
+            search.show(host)
+            main.removeCallbacks(collapse)
+            collapse.run()
         }
         button(Icon.PREVIOUS, "Previous", 46) { player.seekToPrevious() }
         val playing = player.playWhenReady
