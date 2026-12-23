@@ -1030,13 +1030,29 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         artKey = key
         art = null
         artJob?.cancel()
+        // the same lookup the app uses: files without their own cover get one matched online
+        val item = player.currentMediaItem
+        val song = item?.mediaId?.toLongOrNull()?.let { id ->
+            Song(
+                id = id,
+                title = meta.title?.toString().orEmpty(),
+                artist = meta.artist?.toString().orEmpty(),
+                album = meta.albumTitle?.toString().orEmpty(),
+                albumId = -1L,
+                durationMs = 0L,
+                uri = item.localConfiguration?.uri
+                    ?: Uri.parse("content://media/external/audio/media/$id"),
+                dateAdded = 0L,
+            )
+        }
         artJob = scope.launch {
             val data = meta.artworkData
             val loaded = runCatching {
                 when {
                     data != null -> BitmapFactory.decodeByteArray(data, 0, data.size)
+                    uri?.scheme?.startsWith("http") == true -> Covers.fromUrl(ctx, uri.toString(), 160)
+                    song != null -> Covers.load(ctx, song, 160)
                     uri == null -> null
-                    uri.scheme?.startsWith("http") == true -> Covers.fromUrl(ctx, uri.toString(), 160)
                     else -> withContext(Dispatchers.IO) { ctx.contentResolver.loadThumbnail(uri, Size(160, 160), null) }
                 }
             }.getOrNull()
