@@ -79,6 +79,9 @@ object IslandPref {
     fun y(ctx: Context) = spot(ctx, "y", -1) // dp from the top, -1 = the very top
     fun moving(ctx: Context) = prefs(ctx).getInt("move", 0) == 1
 
+    /** Puts the game island back at the top centre. */
+    fun recentre(ctx: Context) = moveTo(ctx, 0, -1)
+
     fun moveTo(ctx: Context, x: Int, y: Int) {
         prefs(ctx).edit().putInt("lx", x).putInt("ly", y).apply()
         onChange?.invoke()
@@ -219,7 +222,7 @@ private class Progress(ctx: Context, private val player: Player, private val tin
     }
 }
 
-private enum class Icon { PREVIOUS, PLAY, PAUSE, NEXT, SHUFFLE, REPEAT, REPEAT_ONE, QUEUE, MOVE }
+private enum class Icon { PREVIOUS, PLAY, PAUSE, NEXT, SHUFFLE, REPEAT, REPEAT_ONE, QUEUE, MOVE, CENTRE }
 
 /** Control icons drawn on a 24 unit grid, with an optional round background. */
 private class Glyph(ctx: Context, private val icon: Icon, private val color: Int, private val disc: Int = 0) : View(ctx) {
@@ -257,6 +260,18 @@ private class Glyph(ctx: Context, private val icon: Icon, private val color: Int
             canvas.drawPath(path, paint)
         }
         when (icon) {
+            Icon.CENTRE -> {
+                // a target: ring, centre dot and four ticks
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2.2f
+                canvas.drawCircle(12f, 12f, 6.5f, paint)
+                line(12f, 2f, 12f, 5f)
+                line(12f, 19f, 12f, 22f)
+                line(2f, 12f, 5f, 12f)
+                line(19f, 12f, 22f, 12f)
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(12f, 12f, 2f, paint)
+            }
             Icon.MOVE -> {
                 line(12f, 3f, 12f, 21f)
                 line(3f, 12f, 21f, 12f)
@@ -426,6 +441,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         IslandSearch(ctx, player).apply {
             onClose = { back() }
             pill = { smallIsland() }
+            accent = { tint() }
         }
     }
     private val flyAt = floatArrayOf(0f, 0f, 1f, 0.5f) // centre x, centre y, size, roundness
@@ -1246,7 +1262,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         if (land) {
             // two short rows: cover, names and extras, then the controls beside the seek line
             top.removeViewAt(top.childCount - 1) // no room for the bars
-            fun extra(g: Glyph) = top.addView(g, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) })
+            fun extra(g: Glyph) = top.addView(g, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginStart = dp(5) })
             extra(glyph(Icon.QUEUE, "Queue") { openQueue() })
             val repeat = player.repeatMode
             extra(
@@ -1270,6 +1286,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                     IslandPref.set(ctx, "move", if (moving) 0 else 1)
                 },
             )
+            extra(glyph(Icon.CENTRE, "Reset position") { IslandPref.recentre(ctx) })
             val row = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
             fun control(g: Glyph, size: Int) = row.addView(g, LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(4) })
             control(glyph(Icon.PREVIOUS, "Previous") { player.seekToPrevious() }, 36)
