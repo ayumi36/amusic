@@ -42,21 +42,34 @@ data class Playlist(val id: String, val name: String, val created: Long, val tra
 /** Playlists saved on this device. Newest first. */
 object Playlists {
     private const val KEY = "playlists"
-    var all by mutableStateOf<List<Playlist>>(emptyList())
-        private set
+    private var mine by mutableStateOf<List<Playlist>>(emptyList())
     private var loaded = false
+
+    /** This account's own playlists plus the shared ones. */
+    val all: List<Playlist>
+        get() = (SharedPlaylists.all + mine.filterNot { SharedPlaylists.has(it.id) }).sortedByDescending { it.created }
+
+    /** Turns one of your playlists into a shared one. Returns its invite code, or null when it could not be done. */
+    suspend fun share(ctx: Context, id: String): String? {
+        if (SharedPlaylists.has(id)) return SharedPlaylists.code(id)
+        val p = mine.firstOrNull { it.id == id } ?: return null
+        if (!SharedPlaylists.create(p)) return null
+        update(ctx, mine.filterNot { it.id == id })
+        return SharedPlaylists.code(id)
+    }
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("amusic", Context.MODE_PRIVATE)
 
     fun reset() {
-        all = emptyList()
+        mine = emptyList()
         loaded = false
     }
 
     fun load(ctx: Context) {
+        SharedPlaylists.start()
         if (loaded) return
         loaded = true
-        all = runCatching {
+        mine = runCatching {
             val a = JSONArray(prefs(ctx).getString(KEY, "[]"))
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
@@ -82,7 +95,7 @@ object Playlists {
     }
 
     private fun update(ctx: Context, list: List<Playlist>) {
-        val before = all.associateBy { it.id }
+        val before = mine.associateBy { it.id }
         save(ctx, list)
         val ids = list.map { it.id }.toSet()
         before.keys.filter { it !in ids }.forEach { LibrarySync.removePlaylist(it) }
@@ -94,13 +107,13 @@ object Playlists {
         load(ctx)
         val remote = LibrarySync.playlists() ?: return
         val there = remote.map { it.id }.toSet()
-        val onlyHere = all.filter { it.id !in there }
+        val onlyHere = mine.filter { it.id !in there }
         onlyHere.forEach { LibrarySync.putPlaylist(it) }
         save(ctx, (remote + onlyHere).sortedByDescending { it.created })
     }
 
     private fun save(ctx: Context, list: List<Playlist>) {
-        all = list
+        mine = list
         val a = JSONArray()
         list.forEach { p ->
             val t = JSONArray()
@@ -118,7 +131,7 @@ object Playlists {
     fun create(ctx: Context, name: String): Playlist {
         load(ctx)
         val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { "My playlist" }, System.currentTimeMillis(), emptyList())
-        update(ctx, listOf(p) + all)
+        update(ctx, listOf(p) + mine)
         return p
     }
 
@@ -131,25 +144,39 @@ object Playlists {
             System.currentTimeMillis(),
             tracks.distinctBy { it.key },
         )
-        update(ctx, listOf(p) + all)
+        update(ctx, listOf(p) + mine)
         return p
     }
 
-    fun rename(ctx: Context, id: String, name: String) =
-        update(ctx, all.map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }) else it })
+    fun rename(ctx: Context, id: String, name: String) {
+        if (SharedPlaylists.has(id)) return SharedPlaylists.rename(id, name)
+        update(ctx, mine.map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }) else it })
+    }
 
-    fun delete(ctx: Context, id: String) = update(ctx, all.filterNot { it.id == id })
+    fun delete(ctx: Context, id: String) {
+        if (SharedPlaylists.has(id)) SharedPlaylists.remove(id)
+        update(ctx, mine.filterNot { it.id == id })
+    }
 
     /** False when the song is already in the playlist. */
     fun add(ctx: Context, id: String, r: PluginResult): Boolean {
         val p = all.firstOrNull { it.id == id } ?: return false
         if (p.tracks.any { it.key == r.key }) return false
-        update(ctx, all.map { if (it.id == id) it.copy(tracks = it.tracks + r) else it })
+        if (SharedPlaylists.has(id)) {
+            SharedPlaylists.editTracks(ctx, id) { now -> if (now.any { it.key == r.key }) now else now + r }
+        } else {
+            update(ctx, mine.map { if (it.id == id) it.copy(tracks = it.tracks + r) else it })
+        }
         return true
     }
 
-    fun removeTrack(ctx: Context, id: String, key: String) =
-        update(ctx, all.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t.key == key }) else it })
+    fun removeTrack(ctx: Context, id: String, key: String) {
+        if (SharedPlaylists.has(id)) {
+            SharedPlaylists.editTracks(ctx, id) { now -> now.filterNot { it.key == key } }
+        } else {
+            update(ctx, mine.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t.key == key }) else it })
+        }
+    }
 }
 
 @Composable
