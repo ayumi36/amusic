@@ -356,7 +356,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private var flyer: ImageView? = null
     private var flying = false
     private var flySize = 1
-    private val search by lazy { IslandSearch(ctx, player).apply { onClose = { back() } } }
+    private val search by lazy { IslandSearch(ctx, player).apply { onClose = { back(it) } } }
     private val flyAt = floatArrayOf(0f, 0f, 1f, 0.5f) // centre x, centre y, size, roundness
     private var expanded = false
     private var art: Bitmap? = null
@@ -557,17 +557,19 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                         .setInterpolator(OvershootInterpolator(1f)).start()
                 }
                 if (!expanded) {
-                    // pops in as a circle, then stretches into the island
+                    // pops in as a circle, then stretches into the island; after the queue it
+                    // starts at the size of the queue's top card and folds straight down
+                    val card = closedCard
                     val dot = height
                     newBox.layoutParams = newBox.layoutParams.apply {
-                        this.width = dot
-                        this.height = dot
+                        this.width = card?.width ?: dot
+                        this.height = card?.topHeight ?: dot
                     }
-                    corners = dot / 2f to dot / 2f
+                    corners = if (card != null) card.topRadius to dp(32).toFloat() else dot / 2f to dot / 2f
                     newBox.background = shape(corners)
                     velocity.fill(0f) // nothing carries over from a closed island
                     flying = false
-                    morphTo(newWindow, newBox, width + flare * 2, height, 220L)
+                    morphTo(newWindow, newBox, width + flare * 2, height, if (card != null) 0L else 220L)
                 }
             }
             return
@@ -1069,13 +1071,16 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     private var seamless = false
 
-    /** The queue panel has merged back: show the open island in its place, then fold it into the pill. */
-    private fun back() {
-        expanded = true
+    private var closedCard: IslandSearch.Frame? = null
+
+    /** The queue panel closed: its top card folds straight into the small island. */
+    private fun back(card: IslandSearch.Frame) {
+        expanded = false
         seamless = true
+        closedCard = card
         update()
+        closedCard = null
         seamless = false
-        main.postDelayed({ close() }, 90)
     }
 
     /** Cover, title, artist and bars: the top of the expanded island and of the queue panel. */
