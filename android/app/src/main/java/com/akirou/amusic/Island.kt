@@ -905,13 +905,11 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                     downY = e.rawY
                     keepOpen()
                 }
-                MotionEvent.ACTION_MOVE -> body?.let {
-                    if (morph == null) {
-                        val pull = minOf(dy, 0f) * 0.4f
-                        it.pivotX = it.width / 2f
-                        it.translationY = base + pull
-                        it.scaleX = 1f + pull / dp(1500)
-                    }
+                MotionEvent.ACTION_MOVE -> body?.takeIf { morph == null }?.let {
+                    val pull = minOf(dy, 0f) * 0.4f
+                    it.pivotX = it.width / 2f
+                    it.translationY = base + pull
+                    it.scaleX = 1f + pull / dp(1500)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val up = e.actionMasked == MotionEvent.ACTION_UP
