@@ -173,10 +173,10 @@ fun LibraryScreen(
             }
             Box {
                 IconButton(onClick = { plusMenu = true }) { Icon(Icons.Rounded.Add, "Add playlist") }
-                DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
-                    DropdownMenuItem(text = { Text("New playlist") }, onClick = { plusMenu = false; creating = true })
-                    DropdownMenuItem(text = { Text("Import from YouTube") }, onClick = { plusMenu = false; importing = true })
-                    DropdownMenuItem(text = { Text("Import from Spotify") }, onClick = { plusMenu = false; importingSpotify = true })
+                AppMenu(plusMenu, { plusMenu = false }) {
+                    AppMenuItem("New playlist", { plusMenu = false; creating = true })
+                    AppMenuItem("Import from YouTube", { plusMenu = false; importing = true })
+                    AppMenuItem("Import from Spotify", { plusMenu = false; importingSpotify = true })
                 }
             }
         }
