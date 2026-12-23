@@ -1063,7 +1063,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                                 if (dx < 0) player.seekToNext() else player.seekToPrevious()
                             } else if (abs(dy) < dp(10)) {
                                 val now = SystemClock.uptimeMillis()
-                                if (now - lastTap < 260) {
+                                if (!IslandPref.landscape(ctx)) {
+                                    // no double tap upright, so nothing to wait for
+                                    singleTap.run()
+                                } else if (now - lastTap < 200) {
                                     lastTap = 0L
                                     main.removeCallbacks(singleTap)
                                     if (player.playWhenReady) {
