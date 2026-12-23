@@ -7,7 +7,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Tune
@@ -59,6 +65,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -72,7 +88,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -257,7 +272,6 @@ private fun IslandPage(onBack: () -> Unit) {
     var overBar by remember { mutableStateOf(IslandService.instance != null) }
     var on by remember { mutableStateOf(IslandPref.enabled(ctx) && (overBar || Settings.canDrawOverlays(ctx))) }
     var shape by remember { mutableStateOf(IslandPref.shape(ctx)) }
-    var styleOpen by rememberSaveable { mutableStateOf(false) }
     var customise by rememberSaveable { mutableStateOf(false) }
 
     // back from the system "display over other apps" page
@@ -317,44 +331,88 @@ private fun IslandPage(onBack: () -> Unit) {
         if (!on) return@Column
 
         Section("Appearance") {
-            val angle by animateFloatAsState(if (styleOpen) 90f else 0f, label = "chevron")
-            SettingRow(
-                "Style",
-                { styleOpen = !styleOpen },
-                leading = { Chevron(angle, 24) },
-                trailing = {
-                    Text(
-                        if (shape == IslandPref.PILL) "Pill" else "Notch",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-            )
-            AnimatedVisibility(styleOpen) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(IslandPref.PILL to "Pill", IslandPref.NOTCH to "Notch").forEach { (id, name) ->
-                        val picked = shape == id
-                        Text(
-                            name,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                            color = if (picked) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (picked) 1f else 0.08f))
-                                .clickable {
-                                    shape = id
-                                    IslandPref.set(ctx, "shape", id)
-                                }
-                                .padding(vertical = 8.dp),
-                        )
-                    }
-                }
+            StyleRow(shape) {
+                shape = it
+                IslandPref.set(ctx, "shape", it)
             }
             RowDivider()
             SettingRow("Customise", { customise = true }, Icons.Outlined.Tune)
+        }
+    }
+}
+
+/** The Style row and its small floating card of choices. */
+@Composable
+private fun StyleRow(shape: Int, pick: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = open
+    val angle by animateFloatAsState(if (open) -90f else 90f, label = "chevron")
+    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
+    // under the row and against its right end; above it when there is no room below
+    val position = remember(gap) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val x = (anchorBounds.right - popupContentSize.width).coerceAtLeast(0)
+                val below = anchorBounds.bottom
+                val y = if (below + popupContentSize.height <= windowSize.height - gap) below
+                else (anchorBounds.top - popupContentSize.height).coerceAtLeast(0)
+                return IntOffset(x, y)
+            }
+        }
+    }
+    Box {
+        SettingRow(
+            "Style",
+            { open = !open },
+            Icons.Outlined.Palette,
+            if (shape == IslandPref.PILL) "Pill" else "Notch",
+        ) { Chevron(angle) }
+        if (shown.currentState || shown.targetState) {
+            Popup(position, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+                AnimatedVisibility(
+                    shown,
+                    enter = fadeIn() + scaleIn(initialScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f)),
+                    exit = fadeOut() + scaleOut(targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f)),
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).width(260.dp)
+                            .shadow(12.dp, RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.surfaceVariant)
+                            .padding(8.dp),
+                    ) {
+                        listOf(
+                            Triple(IslandPref.PILL, "Pill", "A floating capsule"),
+                            Triple(IslandPref.NOTCH, "Notch", "Flares into the top edge"),
+                        ).forEach { (id, name, about) ->
+                            val picked = shape == id
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .background(if (picked) colors.onSurface.copy(alpha = 0.1f) else Color.Transparent)
+                                    .clickable {
+                                        pick(id)
+                                        open = false
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(about, fontSize = 12.sp, color = colors.onSurfaceVariant)
+                                }
+                                if (picked) Icon(Icons.Rounded.Check, null, tint = colors.onSurface, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
