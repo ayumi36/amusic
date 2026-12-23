@@ -30,12 +30,17 @@ import androidx.compose.ui.unit.sp
 
 /** The one dropdown used everywhere: a soft rounded card with rounded ripple rows. */
 @Composable
-fun AppMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun AppMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    color: Color = Color.Unspecified, // the player passes its cover colour
+    content: @Composable ColumnScope.() -> Unit,
+) {
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        containerColor = if (color == Color.Unspecified) MaterialTheme.colorScheme.surfaceVariant else color,
         tonalElevation = 0.dp,
         shadowElevation = 12.dp,
         content = content,
