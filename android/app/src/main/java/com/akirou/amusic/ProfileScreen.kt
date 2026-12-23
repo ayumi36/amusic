@@ -249,7 +249,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
             onDismissRequest = { editName = false },
             sheetState = sheetState,
             shape = sheetShape,
-            containerColor = Color(0xFF0A0A0F).copy(alpha = 0.72f), // blackish glass
+            containerColor = Color.Black,
             scrimColor = Color.Black.copy(alpha = 0.25f),
             tonalElevation = 0.dp,
             dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.35f)) },
