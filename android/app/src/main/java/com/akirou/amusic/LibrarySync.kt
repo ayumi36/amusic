@@ -17,7 +17,7 @@ object LibrarySync {
 
     private fun favId(pluginId: String, key: String) = "${pluginId}_$key".replace("/", "_")
 
-    private fun toMap(r: PluginResult) = mapOf(
+    internal fun toMap(r: PluginResult) = mapOf(
         "title" to r.title,
         "subtitle" to r.subtitle,
         "key" to r.key,
@@ -26,7 +26,7 @@ object LibrarySync {
         "dur" to r.durationSec,
     )
 
-    private fun fromMap(m: Map<*, *>): PluginResult? {
+    internal fun fromMap(m: Map<*, *>): PluginResult? {
         val key = m["key"] as? String ?: return null
         return PluginResult(
             title = m["title"] as? String ?: "",
