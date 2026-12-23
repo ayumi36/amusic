@@ -69,12 +69,11 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     private var anim: ValueAnimator? = null
     private var searching = false
     private var closing = false
-    private var opened: Frame? = null
     private var dragging = false
     private var shown = "" // the queue on screen, so unrelated player events don't rebuild it
     private val covers = LruCache<String, android.graphics.Bitmap>(80)
     private var listHeight = 0
-    var onClose: ((Frame) -> Unit)? = null
+    var onClose: (() -> Unit)? = null
     val isOpen get() = window != null
 
     private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
@@ -107,43 +106,67 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         top.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
-    /**
-     * Hands straight back to the small island: the queue fades up into it, without merging with
-     * the top card first. [instant] skips the fade.
-     */
+    /** Both cards morph together into the small island, then hand back to it. [instant] skips that. */
     fun dismiss(instant: Boolean = false) {
+        val view = window
+        val target = if (!instant && view != null) pill?.invoke() else null
+        if (view != null && target != null) {
+            if (closing) return
+            closing = true
+            anim?.cancel()
+            job?.cancel()
+            ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
+            setFocusable(false) // the game gets focus back at once
+            view.target = target
+            val run = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 420L
+                interpolator = android.view.animation.PathInterpolator(0.3f, 0f, 0.1f, 1f)
+                addUpdateListener { view.morphTo(it.animatedValue as Float) }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: android.animation.Animator) {
+                        cancelled = true
+                    }
+
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        if (!cancelled) finish(handOver = true)
+                    }
+                })
+            }
+            anim = run
+            run.start()
+            return
+        }
+        finish(handOver = false)
+    }
+
+    /** [handOver] keeps the morphed shape up until the real island has been drawn over it. */
+    private fun finish(handOver: Boolean) {
         val running = anim
         anim = null
         running?.cancel()
         scope.cancel()
         val view = window ?: return
         val owner = manager
-        val frame = opened
-        if (!instant) setFocusable(false) // the game gets focus back at once
         window = null
         header = null
         bar = null
         list = null
         scroll = null
-        opened = null
         closing = false
         dragging = false
         searching = false
         ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
         val remove = Runnable { runCatching { owner?.removeView(view) } }
-        if (instant) {
-            remove.run()
-        } else {
-            // the island takes over the top card, so only the queue is left to fade out
-            view.leaving = true
-            view.getChildAt(0)?.visibility = View.INVISIBLE
-            view.invalidate()
-            view.pivotX = view.width / 2f
-            view.pivotY = 0f
-            view.animate().alpha(0f).scaleX(0.4f).scaleY(0.2f).setDuration(180).withEndAction(remove).start()
-        }
-        if (frame != null) onClose?.invoke(frame)
+        onClose?.invoke()
+        // the same black shape lies underneath, so this fade can't be seen
+        if (handOver) view.animate().alpha(0f).setStartDelay(80).setDuration(120).withEndAction(remove).start() else remove.run()
     }
+
+    /** The small island as it will be: size, offset from the screen centre and top, corner radii. */
+    class Pill(val width: Int, val height: Int, val x: Int, val y: Int, val top: Float, val bottom: Float)
+
+    var pill: (() -> Pill)? = null
 
     /** [host] is the accessibility service when it is on, so the panel can sit over everything. */
     fun show(host: Context, frame: Frame) {
@@ -203,7 +226,6 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         runCatching {
             wm.addView(box, p)
             window = box
-            opened = frame
             manager = wm
             params = p
             header = top
@@ -572,7 +594,51 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     /** Draws both black shapes and the liquid neck that joins them while they pull apart. */
     private inner class LiquidBox(host: Context, private val frame: Frame) : LinearLayout(host) {
         var progress = 0f
-        var leaving = false // closing: only the queue card is drawn
+        var target: Pill? = null // set while closing
+        private var closed = 0f
+
+        fun morphTo(t: Float) {
+            closed = t
+            val end = target ?: return
+            val fade = (1f - t * 3f).coerceAtLeast(0f)
+            val left = width / 2f + end.x - frame.x - end.width / 2f
+            for (i in 0 until childCount) {
+                // the contents ride along with their card while they fade
+                val child = getChildAt(i)
+                child.alpha = fade
+                child.pivotX = child.width / 2f
+                child.pivotY = 0f
+                val scale = 1f + (end.width / width.toFloat() - 1f) * t
+                child.scaleX = scale
+                child.scaleY = scale
+                child.translationX = (left + end.width / 2f - width / 2f) * t
+                if (i == 0) child.translationY = (end.y - frame.y) * t
+                else child.translationY = dp(10) + (end.y - frame.y - child.top - dp(10)) * t
+            }
+            invalidate()
+        }
+
+        private fun drawClosing(canvas: Canvas, end: Pill) {
+            val t = closed
+            val low = getChildAt(1)
+            fun mix(a: Float, b: Float) = a + (b - a) * t
+            val left = width / 2f + end.x - frame.x - end.width / 2f
+            val top = (end.y - frame.y).toFloat()
+            fun card(y1: Float, y2: Float, upper: Float, lower: Float) {
+                IslandShape(mix(upper, end.top), mix(lower, end.bottom)).apply {
+                    setBounds(
+                        mix(0f, left).toInt(), mix(y1, top).toInt(),
+                        mix(width.toFloat(), left + end.width).toInt(), mix(y2, top + end.height).toInt(),
+                    )
+                    draw(canvas)
+                }
+            }
+            // the lower card is inside the upper one by the end; dropping it keeps the pill's flare clean
+            val lowTop = low.top + dp(10).toFloat()
+            if (t < 0.92f) card(lowTop, lowTop + lowHeight, dp(28).toFloat(), dp(28).toFloat())
+            card(0f, getChildAt(0).bottom.toFloat(), if (frame.y > 0) dp(32).toFloat() else 0f, dp(32).toFloat())
+        }
+
         var lowHeight = 0f
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
         private val path = Path()
@@ -585,6 +651,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
 
         override fun onDraw(canvas: Canvas) {
             if (childCount < 2) return
+            target?.let { return drawClosing(canvas, it) }
             val top = getChildAt(0)
             val low = getChildAt(1)
             val w = width.toFloat()
@@ -604,9 +671,8 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                 path.addRoundRect(rect, floatArrayOf(upper, upper, upper, upper, lower, lower, lower, lower), Path.Direction.CW)
                 canvas.drawPath(path, paint)
             }
-            if (!leaving && header?.visibility != View.INVISIBLE) slab(0f, y1, blend(frame.topRadius, if (frame.y > 0) upper else 0f), upper * k)
+            if (header?.visibility != View.INVISIBLE) slab(0f, y1, blend(frame.topRadius, if (frame.y > 0) upper else 0f), upper * k)
             slab(y2, y2 + lowHeight, lower * k, blend(frame.radius, lower))
-            if (leaving) return
 
             val mid = (y1 + y2) / 2
             val cx = w / 2
