@@ -149,26 +149,10 @@ fun DotsLoader(modifier: Modifier = Modifier, color: Color = Accent, dot: Dp = 6
 /** Small rounded 3-dots dropdown with short rows. */
 @Composable
 fun CompactMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(14.dp))) {
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = onDismiss,
-            modifier = Modifier.background(colors.surfaceVariant),
-            content = content,
-        )
-    }
+    AppMenu(expanded, onDismiss, content)
 }
 
 @Composable
 fun CompactMenuItem(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().height(38.dp).clickable(onClick = onClick).padding(start = 14.dp, end = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(17.dp), tint = colors.onSurfaceVariant)
-        Spacer(Modifier.width(10.dp))
-        Text(label, fontSize = 14.sp, color = colors.onSurface, maxLines = 1)
-    }
+    AppMenuItem(label, onClick, icon)
 }
