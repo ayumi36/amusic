@@ -128,42 +128,19 @@ object SleepTimer {
     }
 }
 
-@Composable
-private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(42.dp).rippleClickable(onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = Color.White.copy(alpha = 0.85f))
-        Spacer(Modifier.width(12.dp))
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
 /** Compact 3-dots menu: Download and Share only (the sleep timer has its own button on the player). */
 @Composable
 fun PlayerMenu(vm: AppVm, song: Song, open: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    DropdownMenu(
-        expanded = open,
-        onDismissRequest = onClose,
-        modifier = Modifier.width(168.dp),
-        shape = RoundedCornerShape(18.dp),
-        containerColor = Color(0xFF2C2D38),
-        tonalElevation = 0.dp,
-        shadowElevation = 12.dp,
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.10f)),
-    ) {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            MenuRow(Icons.Rounded.Download, "Download") {
-                onClose()
-                downloadSong(ctx, song)
-            }
-            MenuRow(Icons.Rounded.Share, "Share") {
-                onClose()
-                shareSong(ctx, song)
-            }
-        }
+    AppMenu(open, onClose) {
+        AppMenuItem("Download", {
+            onClose()
+            downloadSong(ctx, song)
+        }, Icons.Rounded.Download)
+        AppMenuItem("Share", {
+            onClose()
+            shareSong(ctx, song)
+        }, Icons.Rounded.Share)
     }
 }
 
