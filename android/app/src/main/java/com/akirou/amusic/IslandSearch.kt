@@ -38,6 +38,8 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     private var manager: WindowManager? = null
     private var scope = MainScope()
     private var job: Job? = null
+    var onClose: (() -> Unit)? = null
+    val isOpen get() = window != null
 
     private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 
@@ -60,6 +62,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         window = null
         ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
         runCatching { manager?.removeView(view) }
+        onClose?.invoke()
     }
 
     /** [host] is the accessibility service when it is on, so the panel can sit over everything. */
