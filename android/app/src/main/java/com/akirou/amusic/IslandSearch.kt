@@ -75,6 +75,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     private val covers = LruCache<String, android.graphics.Bitmap>(80)
     private var listHeight = 0
     var onClose: (() -> Unit)? = null
+    var accent: () -> Int = { Color.WHITE } // the cover's colour, for the playing song
     val isOpen get() = window != null
 
     private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
@@ -253,7 +254,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     /** Landscape has height for neither the split nor a long list under it: slide in from the right. */
     private fun showSide(host: Context, frame: Frame) {
         val metrics = ctx.resources.displayMetrics
-        val width = minOf(dp(300), metrics.widthPixels / 2)
+        val width = minOf(dp(276), metrics.widthPixels / 2)
         val height = metrics.heightPixels - dp(16)
         listHeight = height - dp(60)
         val box = LiquidBox(host, frame)
@@ -349,14 +350,16 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         setFocusable(false)
         header?.visibility = View.VISIBLE
         head.removeAllViews()
-        head.addView(
-            text("Queue", 15f, Color.WHITE).apply {
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setPadding(dp(6), 0, 0, 0)
-            },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        head.addView(chip("+", "Add songs") { showSearch() }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val count = player.mediaItemCount
+        val title = LinearLayout(head.context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, 0, 0)
+            addView(text("Queue", 16f, Color.WHITE).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
+            addView(text(if (count == 1) "1 song" else "$count songs", 11f, 0xFF8E8E93.toInt()))
+        }
+        head.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(chip("+", "Add songs") { showSearch() }, LinearLayout.LayoutParams(dp(32), dp(32)))
+        head.addView(chip("\u00D7", "Close queue") { dismiss() }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) })
         shown = ""
         fillQueue()
     }
@@ -417,14 +420,14 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
 
     private fun names(title: CharSequence, subtitle: CharSequence, color: Int) = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        addView(text(title, 14f, color))
-        addView(text(subtitle, 12f, 0xFF999999.toInt()))
+        addView(text(title, 13.5f, color))
+        addView(text(subtitle, 11.5f, 0xFF8E8E93.toInt()))
     }
 
     private fun row(cover: View, names: View) = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(6), 0, 0, 0)
-        addView(cover, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
+        addView(cover, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) })
         addView(names, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
     }
 
@@ -435,7 +438,8 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         // a long library queue would be too many views: start just before the current song
         val first = maxOf(0, current - 2)
         val last = minOf(count, first + 60)
-        val state = (first until last).joinToString("|") { player.getMediaItemAt(it).mediaId } + "@$current/$count"
+        val color = accent()
+        val state = (first until last).joinToString("|") { player.getMediaItemAt(it).mediaId } + "@$current/$count/$color/${player.isPlaying}"
         if (state == shown) return
         shown = state
         rows.removeAllViews()
@@ -451,27 +455,36 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                 names(
                     meta.title ?: "Unknown",
                     meta.artist?.toString()?.removeSuffix(" - Topic") ?: "",
-                    if (i == current) 0xFFB794F6.toInt() else Color.WHITE,
+                    if (i == current) color else Color.WHITE,
                 ),
             )
+            if (i == current) {
+                // tinted with the cover's colour, with the same little bars as in the app
+                row.background = round((color and 0x00FFFFFF) or 0x26000000, 14)
+                row.addView(EqBars(row.context, color, player.isPlaying), LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginStart = dp(8) })
+            }
             row.setOnClickListener {
                 player.seekTo(i, 0L)
                 player.play()
             }
             row.addView(
-                chip("−", "Remove") {
-                    player.removeMediaItem(i)
-                    refresh()
+                text("\u00D7", 19f, 0xFF8E8E93.toInt()).apply {
+                    gravity = Gravity.CENTER
+                    contentDescription = "Remove"
+                    setOnClickListener {
+                        player.removeMediaItem(i)
+                        refresh()
+                    }
                 },
-                LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) },
+                LinearLayout.LayoutParams(dp(30), dp(48)).apply { marginStart = dp(4) },
             )
-            val handle = text("≡", 22f, 0xFF999999.toInt()).apply {
+            val handle = text("\u2261", 19f, 0xFF636366.toInt()).apply {
                 gravity = Gravity.CENTER
                 contentDescription = "Drag to reorder"
             }
             drag(handle, row, rows, i - first, first)
-            row.addView(handle, LinearLayout.LayoutParams(dp(40), dp(52)))
-            rows.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
+            row.addView(handle, LinearLayout.LayoutParams(dp(32), dp(48)))
+            rows.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)))
         }
     }
 
@@ -634,6 +647,28 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             field.requestFocus()
             ctx.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
         }, 150)
+    }
+
+    /** The app's EqBars: three bars that bounce while the song plays and rest when paused. */
+    private class EqBars(context: Context, color: Int, private val playing: Boolean) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+
+        override fun onDraw(canvas: Canvas) {
+            val now = android.os.SystemClock.uptimeMillis()
+            val w = width / 5f
+            for (i in 0 until 3) {
+                val level = if (playing) {
+                    val ms = intArrayOf(420, 310, 520)[i]
+                    val phase = (now % (ms * 2)) / ms.toFloat()
+                    val t = if (phase < 1f) phase else 2f - phase
+                    0.2f + 0.8f * t * t * (3 - 2 * t)
+                } else {
+                    floatArrayOf(0.7f, 1f, 0.5f)[i]
+                }
+                canvas.drawRoundRect(i * 2 * w, height - height * level, i * 2 * w + w, height.toFloat(), w / 2, w / 2, paint)
+            }
+            if (playing) postInvalidateOnAnimation()
+        }
     }
 
     /** Three dots that light up one after another, like DotsLoader in the app. */
