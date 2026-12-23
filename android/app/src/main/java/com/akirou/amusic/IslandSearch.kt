@@ -58,6 +58,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     )
 
     private var window: LiquidBox? = null
+    private var shell: View? = null // the side panel slides inside this still window, so closing doesn't flicker
     private var manager: WindowManager? = null
     private var params: WindowManager.LayoutParams? = null
     private var header: LinearLayout? = null
@@ -169,7 +170,9 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         dragging = false
         searching = false
         ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
-        val remove = Runnable { runCatching { owner?.removeView(view) } }
+        val root = shell ?: view
+        shell = null
+        val remove = Runnable { runCatching { owner?.removeView(root) } }
         onClose?.invoke()
         // the same black shape lies underneath, so this fade can't be seen
         if (handOver) view.animate().alpha(0f).setStartDelay(80).setDuration(120).withEndAction(remove).start() else remove.run()
@@ -284,8 +287,17 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         }
         val wm = host.getSystemService(WindowManager::class.java)
+        val still = android.widget.FrameLayout(host)
+        still.addView(box, android.widget.FrameLayout.LayoutParams(width, height))
+        still.setOnTouchListener { _, e ->
+            val outside = e.actionMasked == MotionEvent.ACTION_OUTSIDE
+            if (outside) dismiss()
+            outside
+        }
+        p.windowAnimations = 0
         runCatching {
-            wm.addView(box, p)
+            wm.addView(still, p)
+            shell = still
             window = box
             manager = wm
             params = p
@@ -369,7 +381,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         val view = window ?: return
         p.flags = if (on) p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         else p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        runCatching { manager?.updateViewLayout(view, p) }
+        runCatching { manager?.updateViewLayout(shell ?: view, p) }
     }
 
     private fun art(item: MediaItem?, url: String = ""): ImageView {
@@ -585,6 +597,8 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             })
         }
 
+        val adding = HashSet<String>() // picks still loading, so a second tap doesn't add them again
+
         fun search(query: String, wait: Long) {
             job?.cancel()
             if (query.isBlank()) {
@@ -610,12 +624,14 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                     val names = names(r.title, r.subtitle, Color.WHITE)
                     val dots = Dots(rows.context).apply { visibility = View.GONE }
                     fun add(now: Boolean) {
+                        if (!adding.add(r.key)) return
                         val status = names.getChildAt(1) as TextView
                         dots.visibility = View.VISIBLE
                         // not tied to the search job, so typing again does not drop the pick
                         scope.launch {
                             val song = runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull()
                             dots.visibility = View.GONE
+                            adding.remove(r.key)
                             if (song == null) {
                                 status.text = "Could not load"
                                 return@launch
@@ -839,6 +855,22 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                     .build(),
             )
             .build()
+        // already queued: bring that one up instead of adding a copy
+        val have = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == item.mediaId }
+        if (have != null) {
+            val current = player.currentMediaItemIndex
+            var spot: Int = have
+            if (have != current) {
+                spot = if (have < current) current else current + 1
+                player.moveMediaItem(have, spot)
+            }
+            if (now) {
+                if (spot != player.currentMediaItemIndex) player.seekTo(spot, 0L)
+                player.prepare()
+                player.play()
+            }
+            return
+        }
         val at = if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1
         player.addMediaItem(at, item)
         if (now || player.mediaItemCount == 1) {
