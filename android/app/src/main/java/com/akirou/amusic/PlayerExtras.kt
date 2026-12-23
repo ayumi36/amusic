@@ -98,9 +98,9 @@ fun downloadSong(ctx: Context, song: Song) {
         val request = DownloadManager.Request(song.uri)
             .setTitle(song.title)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, "Amusic/$name.$ext")
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Amusic/$name.$ext")
         ctx.getSystemService(DownloadManager::class.java).enqueue(request)
-        toast("Downloading to Music/Amusic")
+        toast("Downloading to Download/Amusic")
     }.onFailure { toast("Download failed: ${it.message}") }
 }
 
