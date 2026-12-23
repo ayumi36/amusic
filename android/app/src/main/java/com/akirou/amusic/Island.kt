@@ -62,7 +62,8 @@ object IslandPref {
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("amusic_island", Context.MODE_PRIVATE)
 
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false)
-    fun shape(ctx: Context) = prefs(ctx).getInt("shape", NOTCH)
+    // water drop is no longer offered, so anyone who had it gets the notch
+    fun shape(ctx: Context) = prefs(ctx).getInt("shape", NOTCH).let { if (it == DROP) NOTCH else it }
     fun width(ctx: Context) = prefs(ctx).getInt("width", 110) // dp
     fun x(ctx: Context) = prefs(ctx).getInt("x", 0) // dp from the centre
     fun y(ctx: Context) = prefs(ctx).getInt("y", -1) // dp from the top, -1 = the very top
