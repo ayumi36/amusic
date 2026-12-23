@@ -1001,8 +1001,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             val flare = (-radii().first).coerceAtLeast(0f).toInt()
             val screen = screenWidth()
             val width = minOf(screen * IslandPref.maxWidth(ctx) / 100, screen - flare * 2)
-            // the split runs just under the cover
-            val topHeight = view.paddingTop + top.height + dp(12)
+            // the split runs under the cover, with the same padding as beside it (16)
+            val topHeight = view.paddingTop + top.height + dp(16)
             search.show(
                 host,
                 IslandSearch.Frame(
