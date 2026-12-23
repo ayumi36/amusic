@@ -356,7 +356,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private var flyer: ImageView? = null
     private var flying = false
     private var flySize = 1
-    private val search by lazy { IslandSearch(ctx, player).apply { onClose = { update() } } }
+    private val search by lazy { IslandSearch(ctx, player).apply { onClose = { back() } } }
     private val flyAt = floatArrayOf(0f, 0f, 1f, 0.5f) // centre x, centre y, size, roundness
     private var expanded = false
     private var art: Bitmap? = null
@@ -380,7 +380,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     fun release() {
         IslandPref.onChange = null
         search.onClose = null
-        search.dismiss()
+        search.dismiss(instant = true)
         player.removeListener(listener)
         runCatching { ctx.unregisterReceiver(power) }
         main.removeCallbacks(uncharge)
@@ -413,10 +413,35 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             remove.run()
             return
         }
-        box.pivotX = box.width / 2f
-        box.pivotY = 0f
-        box.animate().alpha(0f).scaleX(0.3f).scaleY(0.3f).setDuration(260)
-            .setInterpolator(android.view.animation.AnticipateInterpolator(1f)).withEndAction(remove).start()
+        // the reverse of popping in: both sides close into a circle, which then shrinks away
+        val fromWidth = box.layoutParams.width
+        val fromHeight = box.layoutParams.height
+        val dot = minOf(fromWidth, fromHeight, dp(IslandPref.height(ctx)))
+        val from = corners
+        box.animate().cancel()
+        box.getChildAt(0)?.animate()?.alpha(0f)?.setDuration(110)?.start()
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260L
+            interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                fun mix(a: Float, b: Float) = a + (b - a) * t
+                box.layoutParams = box.layoutParams.apply {
+                    this.width = mix(fromWidth.toFloat(), dot.toFloat()).toInt()
+                    this.height = mix(fromHeight.toFloat(), dot.toFloat()).toInt()
+                }
+                box.background = shape(mix(from.first, dot / 2f) to mix(from.second, dot / 2f))
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    box.pivotX = dot / 2f
+                    box.pivotY = dot / 2f
+                    box.animate().alpha(0f).scaleX(0f).scaleY(0f).setDuration(200)
+                        .setInterpolator(android.view.animation.AnticipateInterpolator(1.5f)).withEndAction(remove).start()
+                }
+            })
+            start()
+        }
     }
 
     private fun update() {
@@ -520,11 +545,17 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                 newBox.pivotY = 0f
                 shownMode = mode
                 fade = 1f
-                newBox.alpha = 0f
-                newBox.scaleX = 0f
-                newBox.scaleY = 0f
-                newBox.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
-                    .setInterpolator(OvershootInterpolator(1f)).start()
+                if (seamless) {
+                    // taking over from the queue panel: already there, so no pop
+                    velocity.fill(0f)
+                    flying = false
+                } else {
+                    newBox.alpha = 0f
+                    newBox.scaleX = 0f
+                    newBox.scaleY = 0f
+                    newBox.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
+                        .setInterpolator(OvershootInterpolator(1f)).start()
+                }
                 if (!expanded) {
                     // pops in as a circle, then stretches into the island
                     val dot = height
@@ -1036,6 +1067,17 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         view.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
     }
 
+    private var seamless = false
+
+    /** The queue panel has merged back: show the open island in its place, then fold it into the pill. */
+    private fun back() {
+        expanded = true
+        seamless = true
+        update()
+        seamless = false
+        main.postDelayed({ close() }, 90)
+    }
+
     /** Cover, title, artist and bars: the top of the expanded island and of the queue panel. */
     private fun topRow(): LinearLayout {
         val top = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -1045,7 +1087,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                 Intent(ctx, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
-            search.dismiss()
+            search.dismiss(instant = true)
             main.removeCallbacks(collapse)
             collapse.run()
         }
