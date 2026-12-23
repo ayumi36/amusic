@@ -100,7 +100,7 @@ object Covers {
 
     // ---------------------------------------------------------------- download + disk cache
 
-    private fun dir(ctx: Context) = File(ctx.cacheDir, "covers").apply { mkdirs() }
+    private fun dir(ctx: Context) = File(ctx.cacheDir, "covers2").apply { mkdirs() } // "covers" may hold half images
 
     private fun name(s: String) =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -139,11 +139,16 @@ object Covers {
         c.setRequestProperty("User-Agent", "AMusic/0.2")
         try {
             if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
-            val tmp = File(out.parentFile, out.name + ".tmp")
-            c.inputStream.use { input -> tmp.outputStream().use { o -> input.copyTo(o) } }
-            if (!tmp.renameTo(out)) {
+            // a private temp file per download: two spots asking for the same cover used to write into
+            // one shared file, and the half-written picture got shown and cached
+            val tmp = File.createTempFile("art", ".tmp", out.parentFile)
+            try {
+                val expected = c.contentLength
+                c.inputStream.use { input -> tmp.outputStream().use { o -> input.copyTo(o) } }
+                if (expected > 0 && tmp.length() < expected) throw IOException("cut off")
+                if (!tmp.renameTo(out)) throw IOException("rename failed")
+            } finally {
                 tmp.delete()
-                throw IOException("rename failed")
             }
         } finally {
             c.disconnect()
