@@ -72,14 +72,15 @@ fun PageHeader(title: String, onBack: () -> Unit, query: String = "", onQuery: (
             spring(dampingRatio = 0.85f, stiffness = 420f),
             label = "searchPill",
         )
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        // the name sits in the true middle, whatever is beside it
+        Box(Modifier.fillMaxSize()) {
             Box(
-                Modifier.size(42.dp).clip(CircleShape).background(colors.surfaceVariant).clickable(onClick = onBack),
+                Modifier.align(Alignment.CenterStart).size(42.dp).clip(CircleShape).background(colors.surfaceVariant).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.ChevronLeft, "Back", tint = colors.onSurface) }
             Text(
                 title,
-                Modifier.weight(1f).padding(start = 12.dp, end = if (onQuery != null) 54.dp else 0.dp),
+                Modifier.align(Alignment.Center).padding(horizontal = 54.dp),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
