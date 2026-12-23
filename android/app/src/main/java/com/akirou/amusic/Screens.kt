@@ -87,6 +87,8 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     var showFavs by rememberSaveable { mutableStateOf(false) }
     var showDevice by rememberSaveable { mutableStateOf(false) }
     var showFollowing by rememberSaveable { mutableStateOf(false) }
+    var showDownloads by rememberSaveable { mutableStateOf(false) }
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
     var playlistId by rememberSaveable { mutableStateOf<String?>(null) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showAccounts by rememberSaveable { mutableStateOf(false) }
@@ -140,15 +142,19 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
     BackHandler(enabled = !playerOpen && !showLogin && showSettings) { showSettings = false }
     BackHandler(enabled = !playerOpen && !showLogin && showProfile) { showProfile = false }
     BackHandler(enabled = !playerOpen && !showLogin && showMenu) { showMenu = false }
+    BackHandler(enabled = !playerOpen && !showLogin && showDownloads) { showDownloads = false }
+    BackHandler(enabled = !playerOpen && !showLogin && showNotifications) { showNotifications = false }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // the artist page draws its picture under the status bar, so it skips the status-bar padding
         // (the profile page keeps a solid status bar, its photo starts below it)
         val homeTop = tab == 0 && !showProfile && !showSettings && !showHistory && !showRecent && !showFavs && !showDevice &&
-            moodId == null && artistName == null && !showFollowing && playlistId == null
+            moodId == null && artistName == null && !showFollowing && playlistId == null && !showDownloads && !showNotifications
         // which page is on screen: a new key restarts the page-enter animation
         val pageKey = when {
             showProfile -> "profile"
+            showDownloads -> "downloads"
+            showNotifications -> "notifications"
             showSettings -> "settings"
             showHistory -> "history"
             showRecent -> "recent"
@@ -169,6 +175,8 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                 Box(Modifier.fillMaxSize().pageEnter(pageKey.startsWith("tab"))) {
                 when {
                     showProfile -> ProfileScreen(onBack = { showProfile = false }, onSignedOut = { showProfile = false; OnboardingPref.load(ctx) })
+                    showDownloads -> DownloadsScreen(vm) { showDownloads = false }
+                    showNotifications -> NotificationsScreen { showNotifications = false }
                     showSettings -> SettingsScreen { showSettings = false }
                     showHistory -> HistoryScreen(vm, "History") { showHistory = false }
                     showRecent -> HistoryScreen(vm, "Recently Played") { showRecent = false }
@@ -195,6 +203,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                             goRecent = { showRecent = true },
                             goFollowing = { showFollowing = true },
                             goMood = { moodId = it },
+                            goNotifications = { showNotifications = true },
                         )
                         1 -> OnlineSearchScreen(vm, goArtist = { artistName = it }, openMenu = { showMenu = true })
                         2 -> PlaceholderScreen("AI", Icons.Rounded.AutoAwesome)
@@ -224,7 +233,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
                             onCreate = { showCreate = true },
                             createOpen = showCreate,
                             onMeasured = { px -> onNavInset(with(density) { px.toDp() }) },
-                        ) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showRecent = false; showProfile = false; artistName = null; moodId = null }
+                        ) { tab = it; showFavs = false; showDevice = false; showFollowing = false; playlistId = null; showSettings = false; showHistory = false; showRecent = false; showProfile = false; showDownloads = false; showNotifications = false; artistName = null; moodId = null }
                     }
                 }
             }
@@ -241,7 +250,7 @@ private fun ShellBody(vm: AppVm, onNavInset: (androidx.compose.ui.unit.Dp) -> Un
             onClose = { showMenu = false },
             onLogin = { showMenu = false; loginEmail = ""; showLogin = true },
             onProfile = { showMenu = false; showProfile = true },
-            onDownloads = { showMenu = false; comingSoon(ctx, "Downloads") },
+            onDownloads = { showMenu = false; showSettings = false; showProfile = false; showHistory = false; showDownloads = true },
             onHistory = { showMenu = false; showRecent = false; showHistory = true },
             onFollowing = { showMenu = false; showFollowing = true },
             onSwitchAccount = { showMenu = false; showAccounts = true },
