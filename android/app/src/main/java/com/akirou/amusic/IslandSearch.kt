@@ -1,6 +1,7 @@
 package com.akirou.amusic
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -17,12 +18,14 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -30,12 +33,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * A small search panel over whatever is on screen (a game, say): tap a song to play it now,
- * or + to play it next. Tapping outside or pressing back closes it.
+ * Two cards over whatever is on screen (a game, say): the playing cover with its bars, and a
+ * search below. Tap a song to play it now, or + to play it next. Tapping outside, back, or
+ * the top card closes it.
  */
 class IslandSearch(private val ctx: Context, private val player: Player) {
     private var window: View? = null
     private var manager: WindowManager? = null
+    private var header: LinearLayout? = null
     private var scope = MainScope()
     private var job: Job? = null
     var onClose: (() -> Unit)? = null
@@ -48,6 +53,8 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         cornerRadius = dp(radius).toFloat()
     }
 
+    private fun card() = round(0xFF000000.toInt(), 28).apply { setStroke(dp(1), 0x22FFFFFF) }
+
     private fun text(value: CharSequence, size: Float, color: Int) = TextView(ctx).apply {
         text = value
         textSize = size
@@ -56,10 +63,20 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         ellipsize = TextUtils.TruncateAt.END
     }
 
+    /** Fills the top card with the playing song's cover and bars. */
+    fun now(cover: View, bars: View) {
+        val top = header ?: return
+        top.removeAllViews()
+        top.addView(cover)
+        top.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        top.addView(bars, LinearLayout.LayoutParams(dp(24), dp(20)).apply { marginEnd = dp(6) })
+    }
+
     fun dismiss() {
         scope.cancel()
         val view = window ?: return
         window = null
+        header = null
         ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
         runCatching { manager?.removeView(view) }
         onClose?.invoke()
@@ -69,8 +86,18 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     fun show(host: Context) {
         dismiss()
         scope = MainScope()
+        val metrics = ctx.resources.displayMetrics
+        val landscape = metrics.widthPixels > metrics.heightPixels
         val results = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
-        val status = text("Search a song", 13f, 0xFF999999.toInt()).apply { setPadding(dp(6), dp(10), dp(6), dp(4)) }
+        val scroll = ScrollView(host).apply {
+            addView(results)
+            visibility = View.GONE
+            isVerticalScrollBarEnabled = false
+        }
+        val status = text("Tap a song to play, + to play next", 12f, 0xFF888888.toInt()).apply {
+            maxLines = 3
+            setPadding(dp(10), dp(10), dp(10), dp(4))
+        }
         val field = EditText(host).apply {
             hint = "Search songs"
             setTextColor(Color.WHITE)
@@ -80,26 +107,42 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             inputType = InputType.TYPE_CLASS_TEXT
             // no full screen keyboard in landscape games
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            background = round(0xFF1F1F1F.toInt(), 22)
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = round(0xFF1C1C1E.toInt(), 22)
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
+            compoundDrawableTintList = ColorStateList.valueOf(0xFF888888.toInt())
+            compoundDrawablePadding = dp(8)
+        }
+
+        fun clear() {
+            results.removeAllViews()
+            scroll.visibility = View.GONE
         }
 
         fun search(query: String, wait: Long) {
             job?.cancel()
             if (query.isBlank()) {
-                results.removeAllViews()
-                status.text = "Search a song"
+                clear()
+                status.text = "Tap a song to play, + to play next"
                 return
             }
             job = scope.launch {
                 delay(wait)
                 status.text = "Searching…"
-                val found = runCatching { NewPipeResolver.searchSongs(query) }.getOrNull()
-                results.removeAllViews()
+                var error = ""
+                val found = try {
+                    NewPipeResolver.searchSongs(query)
+                } catch (e: CancellationException) {
+                    throw e // newer typing replaced this search: not an error
+                } catch (e: Exception) {
+                    error = "${e.javaClass.simpleName} ${e.message.orEmpty().take(120)}"
+                    null
+                }
+                clear()
                 status.text = when {
-                    found == null -> "Could not search. Check your internet."
+                    found == null -> "Could not search: $error"
                     found.isEmpty() -> "Nothing found"
-                    else -> "Tap to play, + to play next"
+                    else -> "Tap a song to play, + to play next"
                 }
                 found.orEmpty().take(15).forEach { r ->
                     fun add(now: Boolean) {
@@ -117,21 +160,35 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                     }
                     val row = LinearLayout(host).apply {
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(6), dp(7), 0, dp(7))
+                        setPadding(dp(6), dp(6), dp(2), dp(6))
                         setOnClickListener { add(true) }
                     }
+                    val art = ImageView(host).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        background = round(0xFF1C1C1E.toInt(), 10)
+                        clipToOutline = true
+                    }
+                    if (r.art.isNotEmpty()) {
+                        scope.launch {
+                            runCatching { Covers.fromUrl(ctx, r.art, 120) }.getOrNull()?.let { art.setImageBitmap(it) }
+                        }
+                    }
+                    row.addView(art, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
                     val names = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
                     names.addView(text(r.title, 14f, Color.WHITE))
                     names.addView(text(r.subtitle, 12f, 0xFF999999.toInt()))
                     row.addView(names, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    val plus = text("+", 22f, Color.WHITE).apply {
+                    val plus = text("+", 20f, Color.WHITE).apply {
                         gravity = Gravity.CENTER
+                        includeFontPadding = false
+                        background = round(0xFF222222.toInt(), 18)
                         contentDescription = "Play next"
                         setOnClickListener { add(false) }
                     }
-                    row.addView(plus, LinearLayout.LayoutParams(dp(44), dp(40)))
+                    row.addView(plus, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(8) })
                     results.addView(row)
                 }
+                if (results.childCount > 0) scroll.visibility = View.VISIBLE
             }
         }
 
@@ -156,21 +213,33 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
-            background = round(Color.BLACK, 28)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
             setOnTouchListener { _, e ->
                 val outside = e.actionMasked == MotionEvent.ACTION_OUTSIDE
                 if (outside) dismiss()
                 outside
             }
         }
-        val metrics = ctx.resources.displayMetrics
-        panel.addView(field)
-        panel.addView(status)
+        val top = LinearLayout(host).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = card()
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minimumHeight = dp(64)
+            setOnClickListener { dismiss() }
+        }
+        val body = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            background = card()
+            setPadding(dp(12), dp(12), dp(12), dp(8))
+        }
+        body.addView(field)
+        body.addView(status)
         // short enough to stay clear of the keyboard, in landscape too
+        val tall = if (landscape) metrics.heightPixels / 5 else minOf(dp(280), metrics.heightPixels * 3 / 10)
+        body.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, tall))
+        panel.addView(top)
         panel.addView(
-            ScrollView(host).apply { addView(results) },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, minOf(dp(280), metrics.heightPixels * 3 / 10)),
+            body,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) },
         )
 
         val params = WindowManager.LayoutParams(
@@ -189,6 +258,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         runCatching {
             wm.addView(panel, params)
             window = panel
+            header = top
             manager = wm
             field.requestFocus()
             field.postDelayed({
