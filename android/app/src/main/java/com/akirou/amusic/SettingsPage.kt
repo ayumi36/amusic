@@ -68,18 +68,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-/** Round back button, then the page name in large type. */
+/** Back button with the page name in the middle. */
 @Composable
 private fun TitleBar(title: String, onBack: () -> Unit) {
-    PageHeader("", onBack)
-    Text(
-        title,
-        Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.5).sp,
-    )
+    PageHeader(title, onBack)
 }
 
 @Composable
