@@ -6,33 +6,15 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,21 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -92,68 +68,95 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-/** Same look as the sidebar: a small caption over a rounded group of rows. */
+/** Round back button, then the page name in large type. */
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val colors = MaterialTheme.colorScheme
+private fun TitleBar(title: String, onBack: () -> Unit) {
+    PageHeader("", onBack)
     Text(
-        title.uppercase(),
-        Modifier.padding(start = 28.dp, top = 14.dp, bottom = 6.dp),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.sp,
-        color = colors.onSurfaceVariant,
+        title,
+        Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp,
     )
+}
+
+@Composable
+private fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
+        TitleBar(title, onBack)
+        content()
+    }
+}
+
+@Composable
+private fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.surfaceVariant.copy(alpha = 0.6f)),
+        modifier.padding(horizontal = 16.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
         content = content,
     )
+}
+
+/** A quiet caption over a rounded group of rows. */
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(
+        title,
+        Modifier.padding(start = 24.dp, top = 22.dp, bottom = 10.dp),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Group(content = content)
 }
 
 @Composable
 private fun RowDivider() {
     Box(
-        Modifier.padding(start = 54.dp, end = 16.dp).fillMaxWidth().height(1.dp)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)),
+        Modifier.padding(start = 72.dp, end = 18.dp).fillMaxWidth().height(1.dp)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
     )
 }
 
 @Composable
-private fun Chevron(angle: Float = 0f, size: Int = 20) {
+private fun Chevron(angle: Float = 0f) {
     Icon(
         Icons.Rounded.ChevronRight,
         null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(size.dp).rotate(angle),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        modifier = Modifier.size(22.dp).rotate(angle),
     )
 }
 
-/** Plain white icon, title, optional second line, then whatever sits at the end. */
+/** Icon in a soft tile, title and second line, then whatever sits at the end. */
 @Composable
 private fun SettingRow(
     title: String,
     onClick: (() -> Unit)?,
-    icon: ImageVector? = null,
+    icon: ImageVector,
     subtitle: String? = null,
-    leading: @Composable () -> Unit = {
-        if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
-    },
     trailing: @Composable () -> Unit = { if (onClick != null) Chevron() },
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.rippleClickable(onClick = onClick) else Modifier)
+            .heightIn(min = 72.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { leading() }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp)
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(colors.onSurface.copy(alpha = 0.07f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(21.dp), tint = colors.onSurface) }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
             if (subtitle != null) {
-                Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant)
             }
         }
         trailing()
@@ -185,17 +188,23 @@ private fun SpinSwitch(on: Boolean, label: String, onChange: (Boolean) -> Unit) 
     }
 }
 
-/** Title and value on one line, then a thin white line with a round thumb. */
+/** Title with its value in a chip, then a thick track with a bar thumb. */
 @Composable
 private fun Adjust(title: String, value: Int, range: IntRange, unit: String, set: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val white = colors.onSurface
     val latest by rememberUpdatedState(set)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row {
-            Text(title, Modifier.weight(1f), fontSize = 14.sp)
-            Text("$value$unit", fontSize = 13.sp, color = colors.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "$value$unit",
+                Modifier.clip(CircleShape).background(white.copy(alpha = 0.08f)).padding(horizontal = 10.dp, vertical = 3.dp),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
+        Spacer(Modifier.height(8.dp))
         Canvas(
             Modifier.fillMaxWidth().height(32.dp)
                 .semantics {
@@ -205,34 +214,41 @@ private fun Adjust(title: String, value: Int, range: IntRange, unit: String, set
                 }
                 .pointerInput(range) {
                     detectTapGestures { p ->
-                        val r = 7.dp.toPx()
-                        val f = ((p.x - r) / (size.width - 2 * r)).coerceIn(0f, 1f)
+                        val f = (p.x / size.width).coerceIn(0f, 1f)
                         latest(range.first + (f * (range.last - range.first)).roundToInt())
                     }
                 }
                 .pointerInput(range) {
                     detectHorizontalDragGestures { change, _ ->
                         change.consume()
-                        val r = 7.dp.toPx()
-                        val f = ((change.position.x - r) / (size.width - 2 * r)).coerceIn(0f, 1f)
+                        val f = (change.position.x / size.width).coerceIn(0f, 1f)
                         latest(range.first + (f * (range.last - range.first)).roundToInt())
                     }
                 },
         ) {
-            val r = 7.dp.toPx()
-            val f = ((value - range.first).toFloat() / (range.last - range.first)).coerceIn(0f, 1f)
+            val span = (range.last - range.first).coerceAtLeast(1)
+            val f = ((value - range.first).toFloat() / span).coerceIn(0f, 1f)
             val cy = size.height / 2
-            val thumb = Offset(r + f * (size.width - 2 * r), cy)
-            val line = 2.dp.toPx()
-            drawLine(white.copy(alpha = 0.2f), Offset(r, cy), Offset(size.width - r, cy), line, StrokeCap.Round)
-            drawLine(white, Offset(r, cy), thumb, line, StrokeCap.Round)
-            drawCircle(white, r, thumb)
+            val edge = 5.dp.toPx()
+            val x = edge + f * (size.width - edge * 2)
+            val line = 10.dp.toPx()
+            drawLine(white.copy(alpha = 0.14f), Offset(edge, cy), Offset(size.width - edge, cy), line, StrokeCap.Round)
+            drawLine(white.copy(alpha = 0.85f), Offset(edge, cy), Offset(x, cy), line, StrokeCap.Round)
+            val w = 5.dp.toPx()
+            val h = 26.dp.toPx()
+            drawRoundRect(white, Offset(x - w / 2, cy - h / 2), Size(w, h), CornerRadius(w / 2, w / 2))
         }
     }
 }
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
+    // every tap inside settings ripples instead of shrinking
+    CompositionLocalProvider(LocalIndication provides PressRipple) { SettingsHome(onBack) }
+}
+
+@Composable
+private fun SettingsHome(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var island by rememberSaveable { mutableStateOf(false) }
     if (island) {
@@ -242,21 +258,20 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
     val pkg = Uri.fromParts("package", ctx.packageName, null)
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
-        PageHeader("Settings", onBack)
+    Page("Settings", onBack) {
         Section("Player") {
-            SettingRow("Floating Island", { island = true }, Icons.Outlined.Smartphone)
+            SettingRow("Floating Island", { island = true }, Icons.Outlined.Smartphone, "Now playing, over any app")
         }
         Section("System") {
             SettingRow("Notifications", {
                 ctx.startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
                 )
-            }, Icons.Outlined.Notifications)
+            }, Icons.Outlined.Notifications, "Playback controls and alerts")
             RowDivider()
             SettingRow("App permissions", {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
-            }, Icons.Outlined.Security)
+            }, Icons.Outlined.Security, "Manage what Amusic can access")
         }
         Section("About") {
             SettingRow("Version", null, Icons.Outlined.Info, trailing = {
@@ -273,6 +288,7 @@ private fun IslandPage(onBack: () -> Unit) {
     var on by remember { mutableStateOf(IslandPref.enabled(ctx) && (overBar || Settings.canDrawOverlays(ctx))) }
     var shape by remember { mutableStateOf(IslandPref.shape(ctx)) }
     var customise by rememberSaveable { mutableStateOf(false) }
+    var styles by remember { mutableStateOf(false) }
 
     // back from the system "display over other apps" page
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -305,6 +321,11 @@ private fun IslandPage(onBack: () -> Unit) {
         }
     }
     fun openAccessibility() = accessibility.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    fun pick(id: Int) {
+        styles = false
+        shape = id
+        IslandPref.set(ctx, "shape", id)
+    }
 
     if (customise) {
         BackHandler { customise = false }
@@ -312,8 +333,7 @@ private fun IslandPage(onBack: () -> Unit) {
         return
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
-        PageHeader("Floating Island", onBack)
+    Page("Floating Island", onBack) {
         Section("General") {
             SettingRow("Show Floating Island", { toggle(!on) }, Icons.Outlined.Layers, "Play a song to use it") {
                 SpinSwitch(on, "Show Floating Island") { toggle(it) }
@@ -323,94 +343,69 @@ private fun IslandPage(onBack: () -> Unit) {
                 "Show over status bar",
                 { openAccessibility() },
                 Icons.Outlined.VerticalAlignTop,
-                if (overBar) null else "Needs Accessibility access",
+                if (overBar) "Uses Accessibility access" else "Needs Accessibility access",
             ) {
                 SpinSwitch(overBar, "Show over status bar") { openAccessibility() }
             }
         }
-        if (!on) return@Column
+        if (!on) return@Page
 
         Section("Appearance") {
-            StyleRow(shape) {
-                shape = it
-                IslandPref.set(ctx, "shape", it)
+            SettingRow("Style", { styles = true }, Icons.Outlined.Palette, if (shape == IslandPref.PILL) "Pill" else "Notch") {
+                Box {
+                    Chevron(90f)
+                    AppMenu(styles, { styles = false }) {
+                        AppMenuItem("Pill", { pick(IslandPref.PILL) }, subtitle = "A floating capsule", selected = shape == IslandPref.PILL)
+                        AppMenuItem("Notch", { pick(IslandPref.NOTCH) }, subtitle = "Flares into the top edge", selected = shape == IslandPref.NOTCH)
+                    }
+                }
             }
             RowDivider()
-            SettingRow("Customise", { customise = true }, Icons.Outlined.Tune)
+            SettingRow("Customise", { customise = true }, Icons.Outlined.Tune, "Size, corners and position")
         }
     }
 }
 
-/** The Style row and its small floating card of choices. */
+/** A small drawing of the top of the phone, showing the island as it is being set. */
 @Composable
-private fun StyleRow(shape: Int, pick: (Int) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    var open by remember { mutableStateOf(false) }
-    val shown = remember { MutableTransitionState(false) }
-    shown.targetState = open
-    val angle by animateFloatAsState(if (open) -90f else 90f, label = "chevron")
-    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
-    // under the row and against its right end; above it when there is no room below
-    val position = remember(gap) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize,
-            ): IntOffset {
-                val x = (anchorBounds.right - popupContentSize.width).coerceAtLeast(0)
-                val below = anchorBounds.bottom
-                val y = if (below + popupContentSize.height <= windowSize.height - gap) below
-                else (anchorBounds.top - popupContentSize.height).coerceAtLeast(0)
-                return IntOffset(x, y)
-            }
+private fun Preview(expanded: Boolean, notch: Boolean, width: Int, height: Int, x: Int, y: Int, round: Int, maxWidth: Int) {
+    val screen = LocalConfiguration.current.screenWidthDp.coerceAtLeast(1)
+    Group {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(172.dp).background(Color.White.copy(alpha = 0.05f))) {
+            val scale = this.maxWidth.value / screen
+            val w = if (expanded) this.maxWidth * (maxWidth / 100f) else (width * scale).dp
+            val h = if (expanded) 108.dp else (height * scale).dp
+            val bottom = if (expanded) (32 * round / 100f).dp else h / 2
+            val top = if (notch && y == 0) 0.dp else bottom
+            Box(
+                Modifier.align(Alignment.TopCenter)
+                    .offset(x = if (expanded) 0.dp else (x * scale).dp, y = (y * scale).coerceAtMost(60f).dp)
+                    .size(w, h)
+                    .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+                    .background(Color.Black),
+            )
         }
     }
-    Box {
-        SettingRow(
-            "Style",
-            { open = !open },
-            Icons.Outlined.Palette,
-            if (shape == IslandPref.PILL) "Pill" else "Notch",
-        ) { Chevron(angle) }
-        if (shown.currentState || shown.targetState) {
-            Popup(position, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-                AnimatedVisibility(
-                    shown,
-                    enter = fadeIn() + scaleIn(initialScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f)),
-                    exit = fadeOut() + scaleOut(targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f)),
+}
+
+@Composable
+private fun Tabs(selected: Int, pick: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Group(Modifier.padding(top = 12.dp, bottom = 12.dp)) {
+        Row(Modifier.padding(5.dp)) {
+            listOf("Island", "Expanded", "Position").forEachIndexed { i, name ->
+                Box(
+                    Modifier.weight(1f).height(42.dp).clip(CircleShape)
+                        .background(if (selected == i) colors.onSurface.copy(alpha = 0.12f) else Color.Transparent)
+                        .rippleClickable { pick(i) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).width(260.dp)
-                            .shadow(12.dp, RoundedCornerShape(24.dp))
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(colors.surfaceVariant)
-                            .padding(8.dp),
-                    ) {
-                        listOf(
-                            Triple(IslandPref.PILL, "Pill", "A floating capsule"),
-                            Triple(IslandPref.NOTCH, "Notch", "Flares into the top edge"),
-                        ).forEach { (id, name, about) ->
-                            val picked = shape == id
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                    .background(if (picked) colors.onSurface.copy(alpha = 0.1f) else Color.Transparent)
-                                    .clickable {
-                                        pick(id)
-                                        open = false
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(about, fontSize = 12.sp, color = colors.onSurfaceVariant)
-                                }
-                                if (picked) Icon(Icons.Rounded.Check, null, tint = colors.onSurface, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
+                    Text(
+                        name,
+                        fontSize = 14.sp,
+                        fontWeight = if (selected == i) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected == i) colors.onSurface else colors.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -427,6 +422,7 @@ private fun CustomisePage(onBack: () -> Unit) {
     var round by remember { mutableStateOf(IslandPref.round(ctx)) }
     var maxWidth by remember { mutableStateOf(IslandPref.maxWidth(ctx)) }
     var edges by remember { mutableStateOf(IslandPref.edges(ctx)) }
+    var tab by rememberSaveable { mutableStateOf(0) }
     fun save(key: String, v: Int) = IslandPref.set(ctx, key, v)
     fun matchEdges(value: Boolean) {
         edges = value
@@ -436,25 +432,34 @@ private fun CustomisePage(onBack: () -> Unit) {
     // the slider stops where the island meets the screen edge
     val room = remember(width, y) { IslandPref.room(ctx) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
-        PageHeader("Customise", onBack)
-        Section("Size") {
-            Adjust("Width", width, 80..260, " dp") { width = it; save("width", it) }
-            Adjust("Height", height, 28..56, " dp") { height = it; save("height", it) }
-            Adjust("Expanded corner rounding", round, 0..200, "%") { round = it; save("round", it) }
-            SettingRow("Expand to island edges", { matchEdges(!edges) }, Icons.Outlined.Layers, "As wide as the island can travel") {
-                SpinSwitch(edges, "Expand to island edges") { matchEdges(it) }
+    Page("Customise", onBack) {
+        Spacer(Modifier.height(16.dp))
+        Preview(tab == 1, IslandPref.shape(ctx) == IslandPref.NOTCH, width, height, x.coerceIn(-room, room), y, round, maxWidth)
+        Tabs(tab) { tab = it }
+        Group(Modifier.animateContentSize()) {
+            Spacer(Modifier.height(4.dp))
+            when (tab) {
+                0 -> {
+                    Adjust("Width", width, 80..260, " dp") { width = it; save("width", it) }
+                    Adjust("Height", height, 28..56, " dp") { height = it; save("height", it) }
+                }
+                1 -> {
+                    Adjust("Corner rounding", round, 0..200, "%") { round = it; save("round", it) }
+                    SettingRow("Expand to island edges", { matchEdges(!edges) }, Icons.Outlined.Layers, "As wide as the island can travel") {
+                        SpinSwitch(edges, "Expand to island edges") { matchEdges(it) }
+                    }
+                    if (!edges) Adjust("Width", maxWidth, 70..100, "%") { maxWidth = it; save("maxw", it) }
+                }
+                else -> {
+                    Adjust("Left / right", x.coerceIn(-room, room), -room..room, " dp") { x = it; save("x", it) }
+                    Adjust("From top", y, 0..120, " dp") { y = it; save("y", it) }
+                }
             }
-            if (!edges) Adjust("Expanded width", maxWidth, 70..100, "%") { maxWidth = it; save("maxw", it) }
+            Spacer(Modifier.height(4.dp))
         }
-        Section("Position") {
-            Adjust("Left / right", x.coerceIn(-room, room), -room..room, " dp") { x = it; save("x", it) }
-            Adjust("From top", y, 0..120, " dp") { y = it; save("y", it) }
-        }
-        Text(
-            "Reset to default",
-            Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp).clip(CircleShape)
-                .clickable {
+        Group(Modifier.padding(top = 16.dp)) {
+            Box(
+                Modifier.fillMaxWidth().height(54.dp).rippleClickable {
                     // reset keeps the chosen style
                     val style = IslandPref.shape(ctx)
                     IslandPref.reset(ctx)
@@ -466,9 +471,9 @@ private fun CustomisePage(onBack: () -> Unit) {
                     round = IslandPref.round(ctx)
                     maxWidth = IslandPref.maxWidth(ctx)
                     edges = false
-                }
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            fontWeight = FontWeight.SemiBold,
-        )
+                },
+                contentAlignment = Alignment.Center,
+            ) { Text("Reset to default", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
