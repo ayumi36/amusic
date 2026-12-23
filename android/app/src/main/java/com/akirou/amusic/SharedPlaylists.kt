@@ -17,9 +17,10 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Playlists shared by up to [MAX] accounts (owner included). The invite code is the playlist's random id.
+ * Playlists shared by up to [MAX] accounts (owner included). The invite code is the playlist's random id
+ * plus a secret the owner can reset.
  *
- *   shared_playlists/{id}: name, created, owner, members[], tracks[]
+ *   shared_playlists/{id}: name, created, owner, members[], tracks[], code, join{by, code}
  */
 object SharedPlaylists {
     const val MAX = 4
@@ -28,6 +29,7 @@ object SharedPlaylists {
     var all by mutableStateOf<List<Playlist>>(emptyList())
         private set
     private var owners = emptyMap<String, String>()
+    private var secrets = emptyMap<String, String>()
     private var listener: ListenerRegistration? = null
     private var started = false
 
@@ -36,7 +38,19 @@ object SharedPlaylists {
 
     fun has(id: String) = all.any { it.id == id }
     fun isOwner(id: String) = owners[id] == uid()
-    fun code(id: String) = PREFIX + id
+    fun code(id: String) = PREFIX + id + "." + secrets[id].orEmpty()
+    private fun newSecret() = java.util.UUID.randomUUID().toString().replace("-", "").take(12)
+
+    /** Owner only: the old code stops working, people already in stay. False when it could not be saved. */
+    suspend fun resetCode(id: String): Boolean {
+        if (!isOwner(id)) return false
+        val secret = newSecret()
+        val ok = runCatching {
+            withTimeoutOrNull(10_000) { col().document(id).update("code", secret).await(); true }
+        }.getOrNull() == true
+        if (ok) secrets = secrets + (id to secret)
+        return ok
+    }
 
     /** Follows the signed-in account, so changes by other members show up live. */
     fun start() {
@@ -47,10 +61,12 @@ object SharedPlaylists {
             listener = null
             all = emptyList()
             owners = emptyMap()
+            secrets = emptyMap()
             val me = auth.currentUser?.uid ?: return@addAuthStateListener
             listener = col().whereArrayContains("members", me).addSnapshotListener { snap, _ ->
                 val docs = snap?.documents ?: return@addSnapshotListener
                 owners = docs.associate { it.id to it.getString("owner").orEmpty() }
+                secrets = docs.associate { it.id to it.getString("code").orEmpty() }
                 all = docs.map { d ->
                     val tracks = (d.get("tracks") as? List<*>).orEmpty()
                         .mapNotNull { (it as? Map<*, *>)?.let(LibrarySync::fromMap) }
@@ -63,24 +79,32 @@ object SharedPlaylists {
     /** Moves [p] to the shared collection. False when signed out or the server did not answer. */
     suspend fun create(p: Playlist): Boolean {
         val me = uid() ?: return false
+        val secret = newSecret()
         val data = mapOf(
+            "code" to secret,
             "name" to p.name,
             "created" to p.created,
             "owner" to me,
             "members" to listOf(me),
             "tracks" to p.tracks.map { LibrarySync.toMap(it) },
         )
-        return runCatching { withTimeoutOrNull(10_000) { col().document(p.id).set(data).await(); true } }.getOrNull() == true
+        val ok = runCatching { withTimeoutOrNull(10_000) { col().document(p.id).set(data).await(); true } }.getOrNull() == true
+        if (ok) {
+            secrets = secrets + (p.id to secret)
+            owners = owners + (p.id to me)
+        }
+        return ok
     }
 
     /** Returns the playlist id, or null when the code is wrong, the playlist is full or there is no network. */
     suspend fun join(code: String): String? {
         val me = uid() ?: return null
-        val id = code.substringAfter(PREFIX).trim().take(36)
-        if (!id.matches(Regex("[0-9a-fA-F-]{36}"))) return null
+        val match = Regex("([0-9a-fA-F-]{36})\\.([0-9a-f]{12})").find(code) ?: return null
+        val (id, secret) = match.destructured
         if (has(id)) return id
         val ok = runCatching {
-            withTimeoutOrNull(10_000) { col().document(id).update("members", FieldValue.arrayUnion(me)).await(); true }
+            withTimeoutOrNull(10_000) { col().document(id)
+                .update("members", FieldValue.arrayUnion(me), "join", mapOf("by" to me, "code" to secret)).await(); true }
         }.getOrNull() == true
         return if (ok) id else null
     }
