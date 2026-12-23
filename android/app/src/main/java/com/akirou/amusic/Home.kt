@@ -92,6 +92,7 @@ fun HomeScreen(
     goRecent: () -> Unit,
     goFollowing: () -> Unit,
     goMood: (String) -> Unit,
+    goNotifications: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -183,7 +184,7 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize()) {
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp + LocalNavInset.current)) {
         // 0 header: profile, bell, greeting and name on the plain page background
-        item { HomeHeader(greeting, displayName, goProfile, goSearch) }
+        item { HomeHeader(greeting, displayName, goProfile, goSearch, goNotifications) }
         // 1 compact shortcuts, two in a row
         item {
           Column {
@@ -328,7 +329,7 @@ fun HomeScreen(
 
 /** Profile picture on the left, bell on the right, then the greeting. */
 @Composable
-private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit, goSearch: () -> Unit) {
+private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit, goSearch: () -> Unit, goNotifications: () -> Unit) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
@@ -356,7 +357,7 @@ private fun HomeHeader(greeting: String, name: String, goProfile: () -> Unit, go
             }
             Spacer(Modifier.width(12.dp))
             Box(
-                Modifier.size(46.dp).glass(CircleShape).popClickable { comingSoon(ctx, "Notifications") },
+                Modifier.size(46.dp).glass(CircleShape).popClickable(onClick = goNotifications),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.Notifications, "Notifications", tint = colors.onSurface, modifier = Modifier.size(22.dp))
