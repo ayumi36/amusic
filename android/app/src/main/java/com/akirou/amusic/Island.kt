@@ -397,7 +397,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         running?.cancel()
     }
 
-    private fun hide() {
+    /** [instant] skips the shrink, for when the queue panel has already taken the island's place. */
+    private fun hide(instant: Boolean = false) {
         stopMorph()
         val window = root ?: return
         val box = body
@@ -408,7 +409,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         touch?.let { runCatching { manager.removeViewImmediate(it) } }
         touch = null
         val remove = Runnable { runCatching { manager.removeView(window) } }
-        if (box == null) {
+        if (box == null || instant) {
             remove.run()
             return
         }
@@ -433,11 +434,12 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             wm = next.getSystemService(WindowManager::class.java)
         }
         if (!player.playWhenReady) dismissed = null // pausing and playing again brings it back
-        // while search is open the island gives way to the panel, which shows the cover and bars itself
+        // the queue panel stands in for the island while it is open, with the same top row
         if (search.isOpen) {
             loadArt()
-            search.now(cover(44, 12), Bars(ctx, tint(), player.isPlaying))
-            hide()
+            search.now(topRow())
+            search.refresh()
+            hide(instant = true)
             return
         }
         val wanted = IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
@@ -965,27 +967,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             true
         }
 
-        val top = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
-        // tapping the cover or the title opens the app
-        val open = View.OnClickListener {
-            ctx.startActivity(
-                Intent(ctx, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            )
-            main.removeCallbacks(collapse)
-            collapse.run()
-        }
-        top.addView(cover(58, 16).apply { setOnClickListener(open) })
-        val meta = player.mediaMetadata
-        val text = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, dp(10), 0)
-            setOnClickListener(open)
-        }
-        text.addView(label(meta.title ?: "Amusic", 17f, Color.WHITE).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
-        text.addView(label(meta.artist?.toString()?.removeSuffix(" - Topic") ?: "", 13f, 0xFFAAAAAA.toInt()))
-        top.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        top.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(22), dp(18)))
+        val top = topRow()
         view.addView(top)
         view.addView(
             Progress(ctx, player, tint()) { keepOpen() },
@@ -1014,8 +996,21 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             buttons.addView(slot, LinearLayout.LayoutParams(0, dp(56), 1f))
         }
         val off = 0xFF777777.toInt()
-        button(Icon.QUEUE, "Queue search", 40) {
-            search.show(host)
+        button(Icon.QUEUE, "Queue", 40) {
+            val box = body ?: return@button
+            val flare = (-radii().first).coerceAtLeast(0f).toInt()
+            val screen = screenWidth()
+            val width = minOf(screen * IslandPref.maxWidth(ctx) / 100, screen - flare * 2)
+            // the split runs just under the cover
+            val topHeight = view.paddingTop + top.height + dp(12)
+            search.show(
+                host,
+                IslandSearch.Frame(
+                    width, offsetX(width + flare * 2), topGap(),
+                    radii().first.coerceAtLeast(0f), radii().second,
+                    view.paddingTop, topHeight, (box.height - topHeight).coerceAtLeast(dp(80)),
+                ),
+            )
             main.removeCallbacks(collapse)
             collapse.run()
         }
@@ -1039,6 +1034,33 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             }
         }
         view.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+    }
+
+    /** Cover, title, artist and bars: the top of the expanded island and of the queue panel. */
+    private fun topRow(): LinearLayout {
+        val top = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
+        // tapping the cover or the title opens the app
+        val open = View.OnClickListener {
+            ctx.startActivity(
+                Intent(ctx, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
+            search.dismiss()
+            main.removeCallbacks(collapse)
+            collapse.run()
+        }
+        top.addView(cover(58, 16).apply { setOnClickListener(open) })
+        val meta = player.mediaMetadata
+        val text = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, dp(10), 0)
+            setOnClickListener(open)
+        }
+        text.addView(label(meta.title ?: "Amusic", 17f, Color.WHITE).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
+        text.addView(label(meta.artist?.toString()?.removeSuffix(" - Topic") ?: "", 13f, 0xFFAAAAAA.toInt()))
+        top.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(22), dp(18)))
+        return top
     }
 
     private fun loadArt() {
