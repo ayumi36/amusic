@@ -68,6 +68,8 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
     private var job: Job? = null
     private var anim: ValueAnimator? = null
     private var searching = false
+    private var closing = false
+    private var splitAt: ((Float) -> Unit)? = null
     private var dragging = false
     private var shown = "" // the queue on screen, so unrelated player events don't rebuild it
     private val covers = LruCache<String, android.graphics.Bitmap>(80)
@@ -105,26 +107,65 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         top.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
-    fun dismiss() {
-        anim?.cancel()
+    /** Plays the split backwards, then hands back to the island. [instant] skips that. */
+    fun dismiss(instant: Boolean = false) {
+        val view = window
+        if (!instant && view != null) {
+            if (closing) return
+            closing = true
+            anim?.cancel()
+            job?.cancel()
+            ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
+            setFocusable(false) // the game gets focus back at once
+            header?.visibility = View.VISIBLE
+            val merge = ValueAnimator.ofFloat(view.progress, 0f).apply {
+                duration = 360L
+                interpolator = LinearInterpolator()
+                addUpdateListener { splitAt?.invoke(it.animatedValue as Float) }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: android.animation.Animator) {
+                        cancelled = true
+                    }
+
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        if (!cancelled) finish(wait = 80L)
+                    }
+                })
+            }
+            anim = merge
+            merge.start()
+            return
+        }
+        finish(wait = 0L)
+    }
+
+    /** [wait] keeps the old window up until the island behind it has been drawn. */
+    private fun finish(wait: Long) {
+        val running = anim
         anim = null
+        running?.cancel()
         scope.cancel()
         val view = window ?: return
+        val owner = manager
         window = null
         header = null
         bar = null
         list = null
         scroll = null
+        splitAt = null
+        closing = false
         dragging = false
         searching = false
         ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
-        runCatching { manager?.removeView(view) }
+        val remove = Runnable { runCatching { owner?.removeView(view) } }
+        if (wait == 0L) remove.run() else view.postDelayed(remove, wait)
         onClose?.invoke()
     }
 
     /** [host] is the accessibility service when it is on, so the panel can sit over everything. */
     fun show(host: Context, frame: Frame) {
-        dismiss()
+        dismiss(instant = true)
         scope = MainScope()
         shown = ""
         val metrics = ctx.resources.displayMetrics
@@ -211,6 +252,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             box.invalidate()
         }
         panel.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        splitAt = { frameAt(it) }
         frameAt(0f)
         val run = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 560L
@@ -229,7 +271,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
 
     /** Redraws the queue if it changed. */
     fun refresh() {
-        if (window != null && !searching && !dragging) fillQueue()
+        if (window != null && !closing && !searching && !dragging) fillQueue()
     }
 
     private fun showQueue() {
