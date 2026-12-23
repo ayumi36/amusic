@@ -150,7 +150,7 @@ fun DotsLoader(modifier: Modifier = Modifier, color: Color = Accent, dot: Dp = 6
 /** Small rounded 3-dots dropdown with short rows. */
 @Composable
 fun CompactMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    AppMenu(expanded, onDismiss, content)
+    AppMenu(expanded, onDismiss, content = content)
 }
 
 @Composable
