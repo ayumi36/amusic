@@ -295,6 +295,11 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private var shownExpanded = false
     private var corners = 0f to 0f // top, bottom radius on screen
     private var fade = 1f // content alpha while morphing
+    private val velocity = FloatArray(10) // of the morph springs
+    private var flyer: ImageView? = null
+    private var flying = false
+    private var flySize = 1
+    private val flyAt = floatArrayOf(0f, 0f, 1f, 0.5f) // centre x, centre y, size, roundness
     private var expanded = false
     private var art: Bitmap? = null
     private var artKey: String? = null
@@ -446,14 +451,19 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             }
             return
         }
+        // where the cover is now, before the old views go
+        val from = if (expanded != shownExpanded) coverSpot(box) else null
         box.removeAllViews()
         content.alpha = fade
         box.addView(content, FrameLayout.LayoutParams(width, height, top))
         if (expanded != shownExpanded) {
             shownExpanded = expanded
-            morphTo(window, box, width + flare * 2, height)
+            morphTo(window, box, width + flare * 2, height, from = from)
         } else if (morph == null) {
             settle(window, box, width + flare * 2, height)
+        } else {
+            flyer = null
+            if (flying) fly(box)
         }
     }
 
@@ -504,8 +514,50 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         }
     }
 
+    /** Where a view's cover sits: centre x from the middle, centre y from the top, size, roundness. */
+    private fun spot(content: View): FloatArray? {
+        val cover = content.findViewWithTag<View>("cover") ?: return null
+        var x = cover.width / 2f
+        var y = cover.height / 2f
+        var view: View = cover
+        while (view !== content) {
+            x += view.left
+            y += view.top
+            view = view.parent as? View ?: return null
+        }
+        return floatArrayOf(x - content.width / 2f, y, cover.width.toFloat(), if (cover.width > dp(48)) 16f / 58f else 0.5f)
+    }
+
+    private fun coverSpot(box: FrameLayout): FloatArray? =
+        if (flying && morph != null) flyAt.copyOf() else box.getChildAt(0)?.let { spot(it) }
+
+    /** A copy of the cover that glides between the small and the big island while the real one hides. */
+    private fun fly(box: FrameLayout) {
+        box.getChildAt(0)?.findViewWithTag<View>("cover")?.visibility = View.INVISIBLE
+        val view = flyer ?: cover(1).also { new ->
+            new.tag = null
+            new.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, v.width, v.height, v.width * flyAt[3])
+            }
+            flyer = new
+            box.addView(new, FrameLayout.LayoutParams(flySize, flySize, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        }
+        view.translationX = flyAt[0]
+        view.translationY = flyAt[1] - flySize / 2f
+        view.scaleX = flyAt[2] / flySize
+        view.scaleY = view.scaleX
+        view.invalidateOutline()
+    }
+
     private fun settle(window: View, box: FrameLayout, width: Int, height: Int) {
         fade = 1f
+        flying = false
+        flyer?.let { box.removeView(it) }
+        flyer = null
+        velocity.fill(0f)
+        box.getChildAt(0)?.findViewWithTag<View>("cover")?.visibility = View.VISIBLE
+        box.getChildAt(0)?.translationY = 0f
         box.getChildAt(0)?.alpha = 1f
         box.layoutParams = box.layoutParams.apply {
             this.width = width
@@ -520,48 +572,97 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         place(window, width, if (touch != null) height else WindowManager.LayoutParams.WRAP_CONTENT)
     }
 
-    private fun morphTo(window: View, box: FrameLayout, width: Int, height: Int, delay: Long = 0L) {
-        stopMorph()
+    private fun morphTo(window: View, box: FrameLayout, width: Int, height: Int, delay: Long = 0L, from: FloatArray? = null) {
+        stopMorph() // the velocities stay, so turning round mid-way carries the momentum
         val fromWidth = box.layoutParams.width
         val fromHeight = box.layoutParams.height
-        val from = corners
         val to = radii()
         // grow the window once (with room for the bounce) instead of resizing it every frame
         val screen = screenWidth()
         place(window, minOf((maxOf(fromWidth, width) * 1.15f).toInt(), screen), (maxOf(fromHeight, height) * 1.15f).toInt())
-        val fromX = box.translationX
-        val fromY = box.translationY
-        val toX = offsetX(width).toFloat()
-        val toY = topGap().toFloat()
         fade = 0f
         box.getChildAt(0)?.alpha = 0f
-        // a well damped spring: eases in from rest and overshoots only a few percent
+
+        val content = box.getChildAt(0)
+        var end: FloatArray? = null
+        if (from != null && content != null) {
+            val size = content.layoutParams
+            content.measure(
+                View.MeasureSpec.makeMeasureSpec(size.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(size.height, View.MeasureSpec.EXACTLY),
+            )
+            content.layout(0, 0, size.width, size.height)
+            end = spot(content)
+        }
+        flying = from != null && end != null
+        flyer = null
+        if (flying) {
+            from!!.copyInto(flyAt)
+            flySize = end!![2].toInt()
+            fly(box)
+        }
+
+        // every moving value is one spring: width, height, two radii, position, then the cover
+        val value = floatArrayOf(
+            fromWidth.toFloat(), fromHeight.toFloat(), corners.first, corners.second,
+            box.translationX, box.translationY, flyAt[0], flyAt[1], flyAt[2], flyAt[3],
+        )
+        val goal = floatArrayOf(
+            width.toFloat(), height.toFloat(), to.first, to.second,
+            offsetX(width).toFloat(), topGap().toFloat(),
+            end?.get(0) ?: flyAt[0], end?.get(1) ?: flyAt[1], end?.get(2) ?: flyAt[2], end?.get(3) ?: flyAt[3],
+        )
+        // stiffness and damping: eases in from rest and overshoots only a few percent
         val grows = width >= fromWidth
-        val damping = 9f
-        val swing = if (grows) 8f else 6.5f
-        fun spring(t: Float) = if (t >= 1f) 1f else
-            1f - kotlin.math.exp(-damping * t) * (kotlin.math.cos(swing * t) + damping / swing * sin(swing * t))
-        fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+        val stiffness = if (grows) 460f else 580f
+        val damping = if (grows) 32f else 39f
+        var last = -1L
+        var elapsed = 0f
+
         val animator = ValueAnimator.ofFloat(0f, 1f)
-        animator.duration = if (grows) 620L else 500L
+        animator.duration = 1500L // a ceiling: it stops as soon as the springs rest
         animator.startDelay = delay
         animator.interpolator = LinearInterpolator()
         animator.addUpdateListener {
-            val time = it.animatedFraction
-            val t = spring(time)
+            val now = SystemClock.uptimeMillis()
+            var step = if (last < 0) 0.016f else ((now - last) / 1000f).coerceAtMost(0.05f)
+            last = now
+            elapsed += step
+            while (step > 0f) {
+                val h = minOf(step, 0.004f)
+                for (i in value.indices) {
+                    velocity[i] += (stiffness * (goal[i] - value[i]) - damping * velocity[i]) * h
+                    value[i] += velocity[i] * h
+                }
+                step -= h
+            }
             box.layoutParams = box.layoutParams.apply {
-                this.width = mix(fromWidth.toFloat(), width.toFloat(), t).toInt().coerceAtMost(screen)
-                this.height = mix(fromHeight.toFloat(), height.toFloat(), t).toInt().coerceAtLeast((height * 0.85f).toInt().coerceAtMost(fromHeight))
+                this.width = value[0].toInt().coerceIn(1, screen)
+                this.height = value[1].toInt().coerceAtLeast(1)
             }
-            if (touch != null) {
-                box.translationX = mix(fromX, toX, t)
-                box.translationY = mix(fromY, toY, t)
-            }
-            corners = mix(from.first, to.first, t) to mix(from.second, to.second, t).coerceAtLeast(0f)
+            corners = value[2] to value[3].coerceAtLeast(0f)
             box.background = shape(corners)
-            fade = ((time - 0.3f) / 0.5f).coerceIn(0f, 1f)
+            if (touch != null) {
+                box.translationX = value[4]
+                box.translationY = value[5]
+            }
+            if (flying) {
+                value.copyInto(flyAt, 0, 6, 10)
+                fly(box)
+            }
+            fade = ((elapsed - 0.12f) / 0.22f).coerceIn(0f, 1f)
             box.getChildAt(0)?.alpha = fade
             box.getChildAt(0)?.translationY = (1f - fade) * -dp(8)
+            val resting = value.indices.all { i -> kotlin.math.abs(goal[i] - value[i]) < 0.6f && kotlin.math.abs(velocity[i]) < 15f }
+            if (resting && fade >= 1f) {
+                main.post {
+                    if (morph === animator) {
+                        morph = null
+                        animator.cancel()
+                        settle(window, box, width, height)
+                    }
+                }
+            }
         }
         animator.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
@@ -619,6 +720,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private fun shape(radius: Pair<Float, Float>) = IslandShape(radius.first, radius.second)
 
     private fun cover(size: Int, radius: Int = size / 2) = ImageView(ctx).apply {
+        tag = "cover"
         layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
         scaleType = ImageView.ScaleType.CENTER_CROP
         val a = art
