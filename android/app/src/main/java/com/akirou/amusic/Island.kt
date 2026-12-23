@@ -74,10 +74,19 @@ object IslandPref {
 
     fun height(ctx: Context) = prefs(ctx).getInt("height", 34) // dp, collapsed
     fun round(ctx: Context) = prefs(ctx).getInt("round", 100) // % of the shape's usual radius
-    fun maxWidth(ctx: Context) = prefs(ctx).getInt("maxw", 90) // % of screen, expanded
+    fun edges(ctx: Context) = prefs(ctx).getInt("edges", 0) == 1 // expanded reaches the small island's furthest spots
+    fun maxWidth(ctx: Context) = if (edges(ctx)) 100 else prefs(ctx).getInt("maxw", 90) // % of screen, expanded
+
+    /** How far left or right of centre the small island can go before it meets the screen edge, in dp. */
+    fun room(ctx: Context): Int {
+        val metrics = ctx.resources.displayMetrics
+        val flare = if (shape(ctx) == NOTCH && y(ctx) <= 0) 14 else 0
+        val free = metrics.widthPixels / metrics.density - width(ctx) - flare * 2
+        return kotlin.math.ceil(free / 2f).toInt().coerceAtLeast(1)
+    }
 
     fun reset(ctx: Context) {
-        prefs(ctx).edit().remove("width").remove("height").remove("x").remove("y").remove("round").remove("maxw").apply()
+        prefs(ctx).edit().remove("width").remove("height").remove("x").remove("y").remove("round").remove("maxw").remove("edges").apply()
         onChange?.invoke()
     }
 
