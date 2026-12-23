@@ -106,7 +106,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HeroButton(Icons.Rounded.ChevronLeft, "Back", onBack)
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.weight(1f))
                 Text(
                     "Profile",
                     color = Color.White,
