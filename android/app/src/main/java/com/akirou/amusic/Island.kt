@@ -261,16 +261,10 @@ private class Glyph(ctx: Context, private val icon: Icon, private val color: Int
         }
         when (icon) {
             Icon.CENTRE -> {
-                // a target: ring, centre dot and four ticks
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 2.2f
-                canvas.drawCircle(12f, 12f, 6.5f, paint)
-                line(12f, 2f, 12f, 5f)
-                line(12f, 19f, 12f, 22f)
-                line(2f, 12f, 5f, 12f)
-                line(19f, 12f, 22f, 12f)
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle(12f, 12f, 2f, paint)
+                // reset: an arrow going back round a circle
+                line(4f, 4f, 4f, 9f, 9f, 9f)
+                line(4f, 9f, 6f, 6f)
+                canvas.drawArc(3.5f, 3.5f, 20.5f, 20.5f, -135f, 290f, false, paint)
             }
             Icon.MOVE -> {
                 line(12f, 3f, 12f, 21f)
@@ -456,13 +450,6 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = update()
     }
-    private var lastTap = 0L
-    private var holdPaused = false // paused by a double tap: stay, so another one can resume
-    private val singleTap = Runnable {
-        expanded = true
-        update()
-        keepOpen()
-    }
     private var wasLandscape = IslandPref.landscape(ctx)
     private val rotation = object : android.content.ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -495,7 +482,6 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         player.removeListener(listener)
         runCatching { ctx.unregisterReceiver(power) }
         ctx.unregisterComponentCallbacks(rotation)
-        main.removeCallbacks(singleTap)
         main.removeCallbacks(uncharge)
         main.removeCallbacks(collapse)
         scope.cancel()
@@ -572,7 +558,6 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             wm = next.getSystemService(WindowManager::class.java)
         }
         if (!player.playWhenReady) dismissed = null // pausing and playing again brings it back
-        if (player.playWhenReady) holdPaused = false
         // the queue panel stands in for the island while it is open, with the same top row
         if (search.isOpen) {
             loadArt()
@@ -582,7 +567,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             return
         }
         val wanted = IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
-            (IslandPref.preview || expanded || charge != null || holdPaused ||
+            (IslandPref.preview || expanded || charge != null ||
                 (player.playWhenReady && player.mediaItemCount > 0 && dismissed != player.currentMediaItem?.mediaId))
         if (!wanted) {
             hide()
@@ -1007,16 +992,15 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             view.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
             view.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(18), dp(14)))
         }
-        // tap to open, double tap to play or pause; hold to swell and open; swipe sideways to skip, up to put it away
-        if (IslandPref.landscape(ctx) && IslandPref.moving(ctx)) {
-            view.setOnClickListener { singleTap.run() }
-            grab(view)
-            return
-        }
+        // tap or hold to open; swipe sideways to skip, up to put it away
         view.setOnClickListener {
             expanded = true
             update()
             keepOpen()
+        }
+        if (IslandPref.landscape(ctx) && IslandPref.moving(ctx)) {
+            grab(view)
+            return
         }
         var downX = 0f
         var downY = 0f
@@ -1055,30 +1039,13 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                         if (dy < -dp(24) && abs(dy) > abs(dx)) {
                             dismissed = player.currentMediaItem?.mediaId
                             charge = null
-                            holdPaused = false
                             update()
                         } else {
                             body?.let { jelly(it, base) }
                             if (abs(dx) >= dp(30)) {
                                 if (dx < 0) player.seekToNext() else player.seekToPrevious()
                             } else if (abs(dy) < dp(10)) {
-                                val now = SystemClock.uptimeMillis()
-                                if (!IslandPref.landscape(ctx)) {
-                                    // no double tap upright, so nothing to wait for
-                                    singleTap.run()
-                                } else if (now - lastTap < 200) {
-                                    lastTap = 0L
-                                    main.removeCallbacks(singleTap)
-                                    if (player.playWhenReady) {
-                                        holdPaused = true
-                                        player.pause()
-                                    } else {
-                                        player.play()
-                                    }
-                                } else {
-                                    lastTap = now
-                                    main.postDelayed(singleTap, 260)
-                                }
+                                view.performClick()
                             }
                         }
                     } else if (!held) {
