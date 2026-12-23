@@ -239,34 +239,30 @@ private class IslandShape(private val top: Float, private val bottom: Float) : D
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
         val flare = (-top).coerceAtLeast(0f)
-        val t = top.coerceAtLeast(0f).coerceAtMost(h / 2)
+        if (flare <= 0f) {
+            // true arcs, so a pill has fully round ends and the opening dot is a real circle
+            val t = top.coerceIn(0f, minOf(w, h) / 2)
+            val b = bottom.coerceIn(0f, minOf(w / 2, h - t).coerceAtLeast(0f))
+            val path = Path().apply { addRoundRect(0f, 0f, w, h, floatArrayOf(t, t, t, t, b, b, b, b), Path.Direction.CW) }
+            canvas.drawPath(path, paint)
+            return
+        }
         // at high rounding the flare and the bottom corners share the height, but both keep getting wider
         val drop = minOf(flare, h * 0.6f) // how far down the flare reaches
-        val by = bottom.coerceIn(0f, (h - maxOf(drop, t)).coerceAtLeast(0f))
-        val bx = if (flare > 0) bottom.coerceIn(0f, ((w - flare * 2) / 2).coerceAtLeast(0f)) else by
+        val by = bottom.coerceIn(0f, (h - drop).coerceAtLeast(0f))
+        val bx = bottom.coerceIn(0f, ((w - flare * 2) / 2).coerceAtLeast(0f))
         val l = flare
         val r = w - flare
         val path = Path()
-        if (flare > 0) {
-            path.moveTo(0f, 0f)
-            path.lineTo(w, 0f)
-            path.cubicTo(w - flare * 0.55f, 0f, r, drop * 0.45f, r, drop)
-        } else {
-            path.moveTo(l + t, 0f)
-            path.lineTo(r - t, 0f)
-            path.quadTo(r, 0f, r, t)
-        }
+        path.moveTo(0f, 0f)
+        path.lineTo(w, 0f)
+        path.cubicTo(w - flare * 0.55f, 0f, r, drop * 0.45f, r, drop)
         path.lineTo(r, h - by)
-        path.quadTo(r, h, r - bx, h)
+        path.cubicTo(r, h - by * 0.45f, r - bx * 0.45f, h, r - bx, h)
         path.lineTo(l + bx, h)
-        path.quadTo(l, h, l, h - by)
-        if (flare > 0) {
-            path.lineTo(l, drop)
-            path.cubicTo(l, drop * 0.45f, flare * 0.55f, 0f, 0f, 0f)
-        } else {
-            path.lineTo(l, t)
-            path.quadTo(l, 0f, l + t, 0f)
-        }
+        path.cubicTo(l + bx * 0.45f, h, l, h - by * 0.45f, l, h - by)
+        path.lineTo(l, drop)
+        path.cubicTo(l, drop * 0.45f, flare * 0.55f, 0f, 0f, 0f)
         path.close()
         canvas.drawPath(path, paint)
     }
@@ -350,7 +346,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         }
         box.pivotX = box.width / 2f
         box.pivotY = 0f
-        box.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(160).withEndAction(remove).start()
+        box.animate().alpha(0f).scaleX(0.3f).scaleY(0.3f).setDuration(260)
+            .setInterpolator(android.view.animation.AnticipateInterpolator(2f)).withEndAction(remove).start()
     }
 
     private fun update() {
@@ -384,7 +381,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         if (root != null && state == drawn) return
         drawn = state
         val flare = (-radii().first).coerceAtLeast(0f).toInt()
-        val screen = ctx.resources.displayMetrics.widthPixels
+        val screen = screenWidth()
         val width = when {
             expanded -> minOf(screen * IslandPref.maxWidth(ctx) / 100, screen - flare * 2)
             IslandPref.shape(ctx) == IslandPref.DROP -> dp(44)
@@ -415,6 +412,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             runCatching {
                 if (host is IslandService) {
                     wm.addView(newWindow, canvasParams())
+                    newBox.translationX = offsetX(width + flare * 2).toFloat()
+                    newBox.translationY = topGap().toFloat()
                     val pad = View(ctx)
                     pad.setOnTouchListener { _, e -> forward(e) }
                     wm.addView(pad, params(width + flare * 2, height))
@@ -429,9 +428,21 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                 shownExpanded = expanded
                 fade = 1f
                 newBox.alpha = 0f
-                newBox.scaleX = 0.6f
-                newBox.scaleY = 0.6f
-                newBox.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start()
+                newBox.scaleX = 0f
+                newBox.scaleY = 0f
+                newBox.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
+                    .setInterpolator(OvershootInterpolator(2f)).start()
+                if (!expanded) {
+                    // pops in as a circle, then stretches into the island
+                    val dot = height
+                    newBox.layoutParams = newBox.layoutParams.apply {
+                        this.width = dot
+                        this.height = dot
+                    }
+                    corners = dot / 2f to dot / 2f
+                    newBox.background = shape(corners)
+                    morphTo(newWindow, newBox, width + flare * 2, height, 220L)
+                }
             }
             return
         }
@@ -457,8 +468,27 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         return true
     }
 
-    private fun canvasParams() = params(WindowManager.LayoutParams.MATCH_PARENT, dp(380)).apply {
+    private fun canvasParams() = params(WindowManager.LayoutParams.MATCH_PARENT, dp(440)).apply {
         flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        // the canvas stays put; the island moves inside it
+        x = 0
+        y = 0
+    }
+
+    private fun screenWidth() = ctx.resources.displayMetrics.widthPixels
+
+    /** The chosen left/right offset, kept on screen, so a full width island is centred. */
+    private fun offsetX(width: Int): Int {
+        val room = ((screenWidth() - width) / 2).coerceAtLeast(0)
+        return dp(IslandPref.x(ctx)).coerceIn(-room, room)
+    }
+
+    /** Distance from the top. By default a pill floats just off the edge. */
+    private fun topGap(): Int {
+        val y = IslandPref.y(ctx)
+        if (y >= 0) return dp(y)
+        val fills = expanded && IslandPref.maxWidth(ctx) >= 100
+        return if (IslandPref.shape(ctx) == IslandPref.PILL && !fills) dp(4) else 0
     }
 
     /** Sizes whatever takes the touches. */
@@ -483,31 +513,48 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         }
         corners = radii()
         box.background = shape(corners)
+        if (touch != null) {
+            box.translationX = offsetX(width).toFloat()
+            box.translationY = topGap().toFloat()
+        }
         place(window, width, if (touch != null) height else WindowManager.LayoutParams.WRAP_CONTENT)
     }
 
-    private fun morphTo(window: View, box: FrameLayout, width: Int, height: Int) {
+    private fun morphTo(window: View, box: FrameLayout, width: Int, height: Int, delay: Long = 0L) {
         stopMorph()
         val fromWidth = box.layoutParams.width
         val fromHeight = box.layoutParams.height
         val from = corners
         val to = radii()
         // grow the window once (with room for the bounce) instead of resizing it every frame
-        val screen = ctx.resources.displayMetrics.widthPixels
-        place(window, minOf((maxOf(fromWidth, width) * 1.1f).toInt(), screen), (maxOf(fromHeight, height) * 1.1f).toInt())
+        val screen = screenWidth()
+        place(window, minOf((maxOf(fromWidth, width) * 1.15f).toInt(), screen), (maxOf(fromHeight, height) * 1.15f).toInt())
+        val fromX = box.translationX
+        val fromY = box.translationY
+        val toX = offsetX(width).toFloat()
+        val toY = topGap().toFloat()
         fade = 0f
         box.getChildAt(0)?.alpha = 0f
-        val curve = if (expanded) OvershootInterpolator(0.9f) else PathInterpolator(0.2f, 0f, 0f, 1f)
+        // a damped spring: springier when it grows, calmer when it closes
+        val grows = width >= fromWidth
+        val damping = if (grows) 6.5f else 8f
+        val swing = if (grows) 10f else 8f
+        fun spring(t: Float) = if (t >= 1f) 1f else 1f - kotlin.math.exp(-damping * t) * kotlin.math.cos(swing * t)
         fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
         val animator = ValueAnimator.ofFloat(0f, 1f)
-        animator.duration = if (expanded) 450L else 340L
+        animator.duration = if (grows) 620L else 500L
+        animator.startDelay = delay
         animator.interpolator = LinearInterpolator()
         animator.addUpdateListener {
             val time = it.animatedFraction
-            val t = curve.getInterpolation(time)
+            val t = spring(time)
             box.layoutParams = box.layoutParams.apply {
-                this.width = mix(fromWidth.toFloat(), width.toFloat(), t).toInt()
-                this.height = mix(fromHeight.toFloat(), height.toFloat(), t).toInt()
+                this.width = mix(fromWidth.toFloat(), width.toFloat(), t).toInt().coerceAtMost(screen)
+                this.height = mix(fromHeight.toFloat(), height.toFloat(), t).toInt().coerceAtLeast((height * 0.85f).toInt().coerceAtMost(fromHeight))
+            }
+            if (touch != null) {
+                box.translationX = mix(fromX, toX, t)
+                box.translationY = mix(fromY, toY, t)
             }
             corners = mix(from.first, to.first, t) to mix(from.second, to.second, t).coerceAtLeast(0f)
             box.background = shape(corners)
@@ -537,9 +584,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             PixelFormat.TRANSLUCENT,
         )
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        p.x = dp(IslandPref.x(ctx))
-        val y = IslandPref.y(ctx)
-        p.y = dp(if (y < 0) 0 else y) // very top by default
+        p.x = if (width > 0) offsetX(width) else 0
+        p.y = topGap()
         if (Build.VERSION.SDK_INT >= 28) {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
@@ -548,11 +594,18 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     private fun radii(): Pair<Float, Float> {
         val k = IslandPref.round(ctx) / 100f
-        return when (IslandPref.shape(ctx)) {
-            IslandPref.NOTCH -> (if (IslandPref.y(ctx) <= 0) -dp(14) * k else 0f) to dp(if (expanded) 32 else 18) * k
-            IslandPref.DROP -> dp(6) * k to dp(40) * k
-            else -> (dp(if (expanded) 28 else maxOf(20, IslandPref.height(ctx) / 2)) * k).let { it to it }
+        // the rounding setting shapes the expanded player only; the small island never changes with it
+        val open = dp(32) * k
+        val wide = screenWidth() * IslandPref.maxWidth(ctx) / 100
+        if (IslandPref.shape(ctx) == IslandPref.NOTCH) {
+            val room = if (expanded) ((screenWidth() - wide) / 2).coerceAtLeast(0) else dp(14)
+            val flare = if (IslandPref.y(ctx) <= 0) minOf(dp(14), room) else 0
+            return -flare.toFloat() to if (expanded) open else dp(18).toFloat()
         }
+        if (!expanded) return (dp(IslandPref.height(ctx)) / 2f).let { it to it }
+        // square top corners when it covers the whole top edge
+        val flush = topGap() == 0 && wide >= screenWidth()
+        return (if (flush) 0f else open) to open
     }
 
     /** A bright colour taken from the cover, white for grey or missing art. */
@@ -587,7 +640,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private fun fillCollapsed(view: LinearLayout) {
         view.orientation = LinearLayout.HORIZONTAL
         view.gravity = Gravity.CENTER_VERTICAL
-        view.setPadding(dp(8), dp(5), dp(10), dp(5))
+        val pill = IslandPref.shape(ctx) == IslandPref.PILL
+        view.setPadding(dp(if (pill) 5 else 8), dp(5), dp(if (pill) 12 else 10), dp(5))
         view.addView(cover((IslandPref.height(ctx) - 10).coerceIn(18, 40)))
         if (IslandPref.shape(ctx) == IslandPref.DROP) {
             view.gravity = Gravity.CENTER
@@ -620,7 +674,9 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     private fun fillExpanded(view: LinearLayout) {
         view.orientation = LinearLayout.VERTICAL
-        view.setPadding(dp(18), dp(18), dp(18), dp(14))
+        // start below the status bar, with room to breathe at the bottom
+        val clear = dp(IslandPref.statusBarDp(ctx)) - topGap() + dp(10)
+        view.setPadding(dp(20), maxOf(dp(20), clear), dp(20), dp(22))
         // tap the background or swipe up to close
         view.setOnClickListener {
             main.removeCallbacks(collapse)
@@ -665,7 +721,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             // shrink a little while pressed
             glyph.setOnTouchListener { v, e ->
                 val scale = if (e.actionMasked == MotionEvent.ACTION_DOWN) 0.85f else 1f
-                if (e.actionMasked != MotionEvent.ACTION_MOVE) v.animate().scaleX(scale).scaleY(scale).setDuration(90).start()
+                if (e.actionMasked != MotionEvent.ACTION_MOVE) {
+                    v.animate().scaleX(scale).scaleY(scale).setDuration(if (scale < 1f) 90 else 320)
+                        .setInterpolator(OvershootInterpolator(4f)).start()
+                }
                 false
             }
             val slot = FrameLayout(ctx)
