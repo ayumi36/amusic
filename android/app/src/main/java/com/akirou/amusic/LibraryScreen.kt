@@ -19,6 +19,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Share
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -134,6 +136,7 @@ fun LibraryScreen(
     var plusMenu by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var importingSpotify by remember { mutableStateOf(false) }
+    var joining by remember { mutableStateOf(false) }
 
     val likedCount = vm.songs.count { it.id in vm.favs } + vm.favOnline.size
     val q = query.trim().lowercase()
@@ -174,6 +177,7 @@ fun LibraryScreen(
                     AppMenuItem("New playlist", { plusMenu = false; creating = true })
                     AppMenuItem("Import from YouTube", { plusMenu = false; importing = true })
                     AppMenuItem("Import from Spotify", { plusMenu = false; importingSpotify = true })
+                    AppMenuItem("Join shared playlist", { plusMenu = false; joining = true })
                 }
             }
         }
@@ -257,6 +261,13 @@ fun LibraryScreen(
             goPlaylist(id)
         }
     }
+    if (joining) {
+        JoinPlaylistDialog(onDismiss = { joining = false }) { id ->
+            joining = false
+            // the shared list arrives a moment later through the listener, so open it from the Library
+            if (SharedPlaylists.has(id)) goPlaylist(id)
+        }
+    }
     if (importingSpotify) {
         ImportSpotifyDialog(onDismiss = { importingSpotify = false }) { id ->
             importingSpotify = false
@@ -291,7 +302,25 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     val p = Playlists.all.firstOrNull { it.id == id }
     LaunchedEffect(p == null) { if (p == null) onBack() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (p == null) return
+    val shared = SharedPlaylists.has(p.id)
+    val member = shared && !SharedPlaylists.isOwner(p.id)
+    val removeLabel = if (member) "Leave playlist" else "Delete playlist"
+
+    fun share() {
+        scope.launch {
+            val code = Playlists.share(ctx, p.id)
+            if (code == null) {
+                android.widget.Toast.makeText(ctx, "Sign in and check your internet to share", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val text = "Join my Amusic playlist \"${p.name}\". In Library tap + then Join shared playlist, and paste:\n$code"
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, text)
+            ctx.startActivity(android.content.Intent.createChooser(send, "Share playlist"))
+        }
+    }
 
     fun play(shuffled: Boolean, start: Int = 0) {
         if (p.tracks.isEmpty()) return
@@ -307,8 +336,9 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                 CompactMenu(expanded = menu, onDismiss = { menu = false }) {
+                    CompactMenuItem(Icons.Rounded.Share, "Share playlist") { menu = false; share() }
                     CompactMenuItem(Icons.Rounded.Edit, "Rename") { menu = false; renaming = true }
-                    CompactMenuItem(Icons.Rounded.DeleteOutline, "Delete playlist") { menu = false; deleting = true }
+                    CompactMenuItem(Icons.Rounded.DeleteOutline, removeLabel) { menu = false; deleting = true }
                 }
             }
         }
@@ -386,11 +416,15 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
     }
     if (deleting) {
         AppDialog(
-            title = "Delete \"${p.name}\"?",
-            hint = "The songs themselves are not deleted.",
+            title = if (member) "Leave \"${p.name}\"?" else "Delete \"${p.name}\"?",
+            hint = when {
+                member -> "It stays for the others."
+                shared -> "It is deleted for everyone who joined."
+                else -> "The songs themselves are not deleted."
+            },
             icon = Icons.Rounded.Delete,
             onDismiss = { deleting = false },
-            confirmText = "Delete",
+            confirmText = if (member) "Leave" else "Delete",
             confirmColor = Color(0xFFE5484D),
             onConfirm = { deleting = false; Playlists.delete(ctx, p.id) },
         )
