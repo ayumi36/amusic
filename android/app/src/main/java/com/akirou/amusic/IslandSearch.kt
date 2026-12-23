@@ -129,7 +129,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         shown = ""
         val metrics = ctx.resources.displayMetrics
         // whatever room is left under the top card, without going behind the keyboard
-        listHeight = minOf(dp(232), maxOf(dp(96), metrics.heightPixels * 6 / 10 - frame.topHeight - dp(80)))
+        listHeight = minOf(dp(290), maxOf(dp(96), metrics.heightPixels * 6 / 10 - frame.topHeight - dp(70)))
 
         val box = LiquidBox(host, frame)
         val top = LinearLayout(host).apply {
@@ -146,12 +146,13 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
             clipToPadding = true
-            alpha = 1f
         }
         panel.addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
         panel.addView(scroller, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, listHeight))
         box.addView(top, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, frame.topHeight))
-        box.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, frame.bottomHeight))
+        // laid out at its final size once: the split only moves and clips, so nothing is resized per frame
+        box.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10) * 2 + dp(44) + listHeight))
+        box.setPadding(0, 0, 0, dp(16)) // room for the gap and its bounce
 
         val p = WindowManager.LayoutParams(
             frame.width,
@@ -162,7 +163,9 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                // a window added by hand is drawn in software without this, which stutters
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -192,25 +195,36 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         val full = dp(10) * 2 + dp(44) + listHeight
         fun part(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
         fun smooth(t: Float) = t * t * (3 - 2 * t)
+        val clip = android.graphics.Rect()
         fun frameAt(t: Float) {
             box.progress = t
-            // stretches a bit past, then springs back
-            val pull = part(t, 0f, 0.8f)
-            val spring = smooth(pull) + 0.35f * kotlin.math.sin(pull * Math.PI.toFloat()) * pull
-            panel.layoutParams = (panel.layoutParams as LinearLayout.LayoutParams).apply {
-                topMargin = (dp(10) * spring).toInt()
-                height = (frame.bottomHeight + (full - frame.bottomHeight) * smooth(part(t, 0.25f, 1f))).toInt()
-            }
-            panel.alpha = part(t, 0.5f, 0.95f)
+            // a damped spring: stretches a little past, then settles
+            val pull = part(t, 0f, 0.9f)
+            val spring = 1f - kotlin.math.exp(-5f * pull) * kotlin.math.cos(7f * pull)
+            val rest = 1f - part(t, 0.12f, 1f)
+            val height = frame.bottomHeight + (full - frame.bottomHeight) * (1f - rest * rest * rest)
+            panel.translationY = dp(10) * spring
+            clip.set(0, 0, frame.width, height.toInt())
+            panel.clipBounds = clip
+            box.lowHeight = height
+            panel.alpha = smooth(part(t, 0.25f, 0.8f))
             box.invalidate()
         }
+        panel.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         frameAt(0f)
-        anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 620L
+        val run = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 560L
             interpolator = LinearInterpolator()
             addUpdateListener { frameAt(it.animatedValue as Float) }
-            start()
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    panel.setLayerType(View.LAYER_TYPE_NONE, null)
+                }
+            })
         }
+        anim = run
+        // start after the rows are laid out, so the first frames are not spent on that
+        box.post { if (window === box) run.start() }
     }
 
     /** Redraws the queue if it changed. */
@@ -433,6 +447,15 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         head.addView(field, LinearLayout.LayoutParams(0, dp(40), 1f))
         head.addView(chip("×", "Back to queue") { showQueue() }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(8) })
 
+        // the same three dots the Search tab shows
+        fun loading() {
+            rows.removeAllViews()
+            rows.addView(Dots(rows.context), LinearLayout.LayoutParams(dp(32), dp(8)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(28)
+            })
+        }
+
         fun note(value: String) {
             rows.removeAllViews()
             rows.addView(text(value, 13f, 0xFF888888.toInt()).apply {
@@ -447,9 +470,9 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                 rows.removeAllViews()
                 return
             }
+            loading()
             job = scope.launch {
                 delay(wait)
-                note("Searching…")
                 var error = ""
                 val found = try {
                     NewPipeResolver.searchSongs(query)
@@ -464,12 +487,14 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                 rows.removeAllViews()
                 found.take(15).forEach { r ->
                     val names = names(r.title, r.subtitle, Color.WHITE)
+                    val dots = Dots(rows.context).apply { visibility = View.GONE }
                     fun add(now: Boolean) {
                         val status = names.getChildAt(1) as TextView
-                        status.text = "Loading…"
+                        dots.visibility = View.VISIBLE
                         // not tied to the search job, so typing again does not drop the pick
                         scope.launch {
                             val song = runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull()
+                            dots.visibility = View.GONE
                             if (song == null) {
                                 status.text = "Could not load"
                                 return@launch
@@ -480,6 +505,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                     }
                     val row = row(art(null, r.art), names)
                     row.setOnClickListener { add(true) }
+                    row.addView(dots, LinearLayout.LayoutParams(dp(24), dp(6)).apply { marginStart = dp(8) })
                     row.addView(chip("+", "Play next") { add(false) }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) })
                     rows.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
                 }
@@ -502,9 +528,27 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         }, 150)
     }
 
+    /** Three dots that light up one after another, like DotsLoader in the app. */
+    private class Dots(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8B7CFF.toInt() }
+
+        override fun onDraw(canvas: Canvas) {
+            val phase = (android.os.SystemClock.uptimeMillis() % 900) / 300f
+            val r = height / 2f
+            for (i in 0 until 3) {
+                val gap = kotlin.math.abs(phase - i)
+                val lit = (1f - minOf(gap, 3f - gap)).coerceAtLeast(0f)
+                paint.alpha = (255 * (0.3f + 0.7f * lit)).toInt()
+                canvas.drawCircle(r + i * r * 3f, r, r * (0.75f + 0.25f * lit), paint)
+            }
+            postInvalidateOnAnimation()
+        }
+    }
+
     /** Draws both black shapes and the liquid neck that joins them while they pull apart. */
     private inner class LiquidBox(host: Context, private val frame: Frame) : LinearLayout(host) {
         var progress = 0f
+        var lowHeight = 0f
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
         private val path = Path()
         private val rect = RectF()
@@ -520,7 +564,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             val low = getChildAt(1)
             val w = width.toFloat()
             val y1 = top.bottom.toFloat()
-            val y2 = low.top.toFloat()
+            val y2 = low.top + low.translationY
             // the facing corners are square while joined and round off as the drop forms
             val joint = frame.radius * (progress / 0.5f).coerceAtMost(1f)
 
@@ -531,12 +575,13 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                 canvas.drawPath(path, paint)
             }
             if (header?.visibility != View.INVISIBLE) slab(0f, y1, frame.topRadius, joint)
-            slab(y2, low.bottom.toFloat(), joint, frame.radius)
+            slab(y2, y2 + lowHeight, joint, frame.radius)
 
             val mid = (y1 + y2) / 2
             val cx = w / 2
             if (progress < 0.6f) {
-                val half = cx * (1f - progress / 0.6f) + dp(6)
+                val k = progress / 0.6f
+                val half = cx * (1f - k * k * (3 - 2 * k)) + dp(6)
                 val waist = half * (1f - progress)
                 path.reset()
                 path.moveTo(cx - half, y1 - 1)
