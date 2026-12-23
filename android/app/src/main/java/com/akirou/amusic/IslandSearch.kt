@@ -625,13 +625,16 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             val left = width / 2f + end.x - frame.x - end.width / 2f
             val top = (end.y - frame.y).toFloat()
             fun card(y1: Float, y2: Float, upper: Float, lower: Float) {
+                // the shape draws from its own origin, so the canvas is moved to where it belongs
+                val x = mix(0f, left)
+                val y = mix(y1, top)
+                canvas.save()
+                canvas.translate(x, y)
                 IslandShape(mix(upper, end.top), mix(lower, end.bottom)).apply {
-                    setBounds(
-                        mix(0f, left).toInt(), mix(y1, top).toInt(),
-                        mix(width.toFloat(), left + end.width).toInt(), mix(y2, top + end.height).toInt(),
-                    )
+                    setBounds(0, 0, (mix(width.toFloat(), left + end.width) - x).toInt(), (mix(y2, top + end.height) - y).toInt())
                     draw(canvas)
                 }
+                canvas.restore()
             }
             // the lower card is inside the upper one by the end; dropping it keeps the pill's flare clean
             val lowTop = low.top + dp(10).toFloat()
