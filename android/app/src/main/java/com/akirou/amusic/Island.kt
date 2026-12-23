@@ -274,7 +274,7 @@ private class Glyph(ctx: Context, private val icon: Icon, private val color: Int
 }
 
 /** The black island. A negative top radius flares the top corners out into the screen edge. */
-private class IslandShape(private val top: Float, private val bottom: Float) : Drawable() {
+internal class IslandShape(private val top: Float, private val bottom: Float) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
 
     override fun draw(canvas: Canvas) {
@@ -356,7 +356,12 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private var flyer: ImageView? = null
     private var flying = false
     private var flySize = 1
-    private val search by lazy { IslandSearch(ctx, player).apply { onClose = { back(it) } } }
+    private val search by lazy {
+        IslandSearch(ctx, player).apply {
+            onClose = { back() }
+            pill = { smallIsland() }
+        }
+    }
     private val flyAt = floatArrayOf(0f, 0f, 1f, 0.5f) // centre x, centre y, size, roundness
     private var expanded = false
     private var art: Bitmap? = null
@@ -556,20 +561,22 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                     newBox.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
                         .setInterpolator(OvershootInterpolator(1f)).start()
                 }
-                if (!expanded) {
-                    // pops in as a circle, then stretches into the island; after the queue it
-                    // starts at the size of the queue's top card and folds straight down
-                    val card = closedCard
+                if (seamless) {
+                    // the queue morphed into exactly this shape, so only the contents fade in
+                    content.alpha = 0f
+                    content.animate().alpha(1f).setDuration(180).start()
+                } else if (!expanded) {
+                    // pops in as a circle, then stretches into the island
                     val dot = height
                     newBox.layoutParams = newBox.layoutParams.apply {
-                        this.width = card?.width ?: dot
-                        this.height = card?.topHeight ?: dot
+                        this.width = dot
+                        this.height = dot
                     }
-                    corners = if (card != null) card.topRadius to dp(32).toFloat() else dot / 2f to dot / 2f
+                    corners = dot / 2f to dot / 2f
                     newBox.background = shape(corners)
                     velocity.fill(0f) // nothing carries over from a closed island
                     flying = false
-                    morphTo(newWindow, newBox, width + flare * 2, height, if (card != null) 0L else 220L)
+                    morphTo(newWindow, newBox, width + flare * 2, height, 220L)
                 }
             }
             return
@@ -1071,15 +1078,19 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     private var seamless = false
 
-    private var closedCard: IslandSearch.Frame? = null
+    /** Where the small island will sit, for the queue panel to morph into. */
+    private fun smallIsland(): IslandSearch.Pill {
+        expanded = false
+        val radius = radii()
+        val width = dp(IslandPref.width(ctx)) + (-radius.first).coerceAtLeast(0f).toInt() * 2
+        return IslandSearch.Pill(width, dp(IslandPref.height(ctx)), offsetX(width), topGap(), radius.first, radius.second)
+    }
 
-    /** The queue panel closed: its top card folds straight into the small island. */
-    private fun back(card: IslandSearch.Frame) {
+    /** The queue panel has morphed into the small island: put the real one in its place. */
+    private fun back() {
         expanded = false
         seamless = true
-        closedCard = card
         update()
-        closedCard = null
         seamless = false
     }
 
