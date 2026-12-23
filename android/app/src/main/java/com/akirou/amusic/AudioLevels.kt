@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.log10
 import kotlin.math.sqrt
 
 /**
@@ -52,7 +53,7 @@ object AudioLevels : TeeAudioProcessor.AudioBufferSink {
         if (!pcm16 || rate <= 0) return
         val data = buffer.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val total = data.remaining() / channels
-        val chunk = rate / 25 // 40 ms
+        val chunk = rate / 40 // 25 ms, quick enough to catch a drum hit
         val k = floatArrayOf(200f, 800f, 3000f).map { (6.28f * it / rate).coerceAtMost(1f) }
         var start = 0
         while (start < total) {
@@ -66,8 +67,12 @@ object AudioLevels : TeeAudioProcessor.AudioBufferSink {
             }
             val bands = FloatArray(4) { j ->
                 val level = sqrt(sum[j] / count)
-                peak[j] = maxOf(level, peak[j] * 0.99f, 0.02f)
-                (level / peak[j]).coerceIn(0f, 1f)
+                // the loudest recent moment of each band is full height, so quiet songs move too
+                peak[j] = maxOf(level, peak[j] * 0.995f, 0.01f)
+                // measured in decibels over a 24 dB window: beats stand out instead of every bar staying tall
+                val db = 20f * log10(maxOf(level, 0.00001f) / peak[j])
+                val v = (1f + db / 24f).coerceIn(0f, 1f)
+                v * sqrt(v)
             }
             val time = SystemClock.uptimeMillis()
             if (next < time) next = time
