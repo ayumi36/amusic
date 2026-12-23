@@ -433,7 +433,7 @@ private fun CustomisePage(onBack: () -> Unit) {
         Section("Size") {
             Adjust("Width", width, 80..260, " dp") { width = it; save("width", it) }
             Adjust("Height", height, 28..56, " dp") { height = it; save("height", it) }
-            Adjust("Edge rounding", round, 0..200, "%") { round = it; save("round", it) }
+            Adjust("Expanded corner rounding", round, 0..200, "%") { round = it; save("round", it) }
             Adjust("Expanded width", maxWidth, 70..100, "%") { maxWidth = it; save("maxw", it) }
         }
         Section("Position") {
