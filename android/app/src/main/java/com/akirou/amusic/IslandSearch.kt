@@ -276,7 +276,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                             album = meta?.albumTitle?.toString().orEmpty(),
                             albumId = -1L,
                             durationMs = 0L,
-                            uri = item.localConfiguration?.uri ?: Uri.parse("content://media/external/audio/media/$id"),
+                            uri = item?.localConfiguration?.uri ?: Uri.parse("content://media/external/audio/media/$id"),
                             dateAdded = 0L,
                         ),
                         120,
