@@ -160,7 +160,7 @@ private fun SleepOption(label: String, modifier: Modifier, selected: Boolean = f
         modifier
             .height(60.dp)
             .clip(shape)
-            .background(Color(0xFF2C2D38))
+            .background(Color(0xFF141414))
             .border(if (selected) 1.dp else 0.5.dp, if (selected) Accent else Color.White.copy(alpha = 0.10f), shape)
             .rippleClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -181,7 +181,7 @@ fun SleepTimerSheet(vm: AppVm, onClose: () -> Unit) {
         }
     }
     val left = (SleepTimer.endAt - now).coerceAtLeast(0L)
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF16161A), contentColor = Color.White) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color.Black, contentColor = Color.White) {
         Text(
             "Sleep timer",
             Modifier.padding(horizontal = 24.dp),
