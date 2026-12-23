@@ -3,6 +3,10 @@ package com.akirou.amusic
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.view.HapticFeedbackConstants
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -99,12 +103,21 @@ object IslandPref {
 private class Bars(ctx: Context, tint: Int, private val playing: Boolean) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint }
     private val speeds = floatArrayOf(7.3f, 9.7f, 6.1f, 8.5f)
+    private val shown = FloatArray(4) { 0.25f }
 
     override fun onDraw(canvas: Canvas) {
         val w = width / 7f
         val t = (SystemClock.uptimeMillis() % 1_000_000) / 1000f
+        // follow the music; fall back to a gentle wave if there are no readings
+        val live = if (playing) AudioLevels.now() else null
         for (i in 0..3) {
-            val h = height * if (playing) 0.25f + 0.75f * abs(sin(t * speeds[i] + i)) else 0.25f
+            val target = when {
+                !playing -> 0.25f
+                live != null -> 0.2f + 0.8f * live[i]
+                else -> 0.25f + 0.75f * abs(sin(t * speeds[i] + i))
+            }
+            shown[i] += (target - shown[i]) * if (target > shown[i]) 0.5f else 0.2f
+            val h = height * shown[i]
             canvas.drawRoundRect(i * 2 * w, (height - h) / 2, i * 2 * w + w, (height + h) / 2, w / 2, w / 2, paint)
         }
         if (playing) postInvalidateOnAnimation()
@@ -292,7 +305,22 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     private var drawn = "" // what is on screen, so unrelated player events don't rebuild the views
     private var body: FrameLayout? = null // the black shape that morphs inside it
     private var morph: ValueAnimator? = null
-    private var shownExpanded = false
+    private var shownMode = 0 // 0 small, 1 charging, 2 expanded
+    private var charge: Int? = null // battery %, for a few seconds after plugging in
+    private var dismissed: String? = null // swiped away until the next song
+    private val uncharge = Runnable {
+        charge = null
+        update()
+    }
+    private val power = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            charge = ctx.getSystemService(BatteryManager::class.java)
+                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            main.removeCallbacks(uncharge)
+            main.postDelayed(uncharge, 3000)
+            update()
+        }
+    }
     private var corners = 0f to 0f // top, bottom radius on screen
     private var fade = 1f // content alpha while morphing
     private val velocity = FloatArray(10) // of the morph springs
@@ -314,6 +342,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
 
     init {
         player.addListener(listener)
+        ctx.registerReceiver(power, IntentFilter(Intent.ACTION_POWER_CONNECTED))
         IslandPref.onChange = { main.post { update() } }
         update()
     }
@@ -321,6 +350,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     fun release() {
         IslandPref.onChange = null
         player.removeListener(listener)
+        runCatching { ctx.unregisterReceiver(power) }
+        main.removeCallbacks(uncharge)
         main.removeCallbacks(collapse)
         scope.cancel()
         hide()
@@ -369,8 +400,10 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             host = next
             wm = next.getSystemService(WindowManager::class.java)
         }
+        if (!player.playWhenReady) dismissed = null // pausing and playing again brings it back
         val wanted = IslandPref.enabled(ctx) && (IslandService.instance != null || Settings.canDrawOverlays(ctx)) &&
-            (IslandPref.preview || expanded || (player.playWhenReady && player.mediaItemCount > 0))
+            (IslandPref.preview || expanded || charge != null ||
+                (player.playWhenReady && player.mediaItemCount > 0 && dismissed != player.currentMediaItem?.mediaId))
         if (!wanted) {
             hide()
             return
@@ -378,7 +411,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         loadArt()
         val meta = player.mediaMetadata
         val state = listOf(
-            expanded, player.currentMediaItem?.mediaId, meta.title, meta.artist, System.identityHashCode(art),
+            expanded, charge, player.currentMediaItem?.mediaId, meta.title, meta.artist, System.identityHashCode(art),
             player.playWhenReady, player.isPlaying, player.shuffleModeEnabled, player.repeatMode,
             IslandPref.shape(ctx), IslandPref.width(ctx), IslandPref.height(ctx), IslandPref.round(ctx),
             IslandPref.maxWidth(ctx), IslandPref.x(ctx), IslandPref.y(ctx), ctx.resources.displayMetrics.widthPixels,
@@ -389,12 +422,14 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         val screen = screenWidth()
         val width = when {
             expanded -> minOf(screen * IslandPref.maxWidth(ctx) / 100, screen - flare * 2)
+            charge != null -> dp(IslandPref.width(ctx) + 90).coerceAtMost(screen - flare * 2)
             IslandPref.shape(ctx) == IslandPref.DROP -> dp(44)
             else -> dp(IslandPref.width(ctx))
         }
         // content is laid out at its final size, so nothing reflows while the shape morphs
         val content = LinearLayout(ctx)
-        if (expanded) fillExpanded(content) else fillCollapsed(content)
+        val mode = if (expanded) 2 else if (charge != null) 1 else 0
+        if (expanded) fillExpanded(content) else if (charge != null) fillCharging(content) else fillCollapsed(content)
         content.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             if (!expanded && IslandPref.shape(ctx) != IslandPref.DROP) {
@@ -420,17 +455,29 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                     newBox.translationX = offsetX(width + flare * 2).toFloat()
                     newBox.translationY = topGap().toFloat()
                     val pad = View(ctx)
-                    pad.setOnTouchListener { _, e -> forward(e) }
+                    pad.setOnTouchListener { _, e ->
+                        if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                            close()
+                            true
+                        } else {
+                            forward(e)
+                        }
+                    }
                     wm.addView(pad, params(width + flare * 2, height))
                     touch = pad
                 } else {
+                    newWindow.setOnTouchListener { _, e ->
+                        val outside = e.actionMasked == MotionEvent.ACTION_OUTSIDE
+                        if (outside) close()
+                        outside
+                    }
                     wm.addView(newWindow, params(width + flare * 2, WindowManager.LayoutParams.WRAP_CONTENT))
                 }
                 root = newWindow
                 body = newBox
                 newBox.pivotX = (width + flare * 2) / 2f
                 newBox.pivotY = 0f
-                shownExpanded = expanded
+                shownMode = mode
                 fade = 1f
                 newBox.alpha = 0f
                 newBox.scaleX = 0f
@@ -454,12 +501,12 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             return
         }
         // where the cover is now, before the old views go
-        val from = if (expanded != shownExpanded) coverSpot(box) else null
+        val from = if (mode != shownMode) coverSpot(box) else null
         box.removeAllViews()
         content.alpha = fade
         box.addView(content, FrameLayout.LayoutParams(width, height, top))
-        if (expanded != shownExpanded) {
-            shownExpanded = expanded
+        if (mode != shownMode) {
+            shownMode = mode
             morphTo(window, box, width + flare * 2, height, from = from)
         } else if (morph == null) {
             settle(window, box, width + flare * 2, height)
@@ -481,7 +528,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
     }
 
     private fun canvasParams() = params(WindowManager.LayoutParams.MATCH_PARENT, dp(440)).apply {
-        flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        flags = (flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()) or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         // the canvas stays put; the island moves inside it
         x = 0
         y = 0
@@ -690,6 +737,8 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         p.x = if (width > 0) offsetX(width) else 0
         p.y = topGap()
+        // while open, hear about taps elsewhere so they can close it
+        if (expanded) p.flags = p.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         if (Build.VERSION.SDK_INT >= 28) {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
@@ -755,21 +804,84 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
             view.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
             view.addView(Bars(ctx, tint(), player.isPlaying), LinearLayout.LayoutParams(dp(18), dp(14)))
         }
+        // tap to open; hold to swell and open; swipe sideways to skip, up to put it away
         view.setOnClickListener {
             expanded = true
             update()
             keepOpen()
         }
-        // swipe left for the next song, right for the previous one
         var downX = 0f
+        var downY = 0f
+        var held = false
+        val open = Runnable {
+            body?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(300)?.start()
+            view.performClick()
+        }
+        val peek = Runnable {
+            held = true
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            body?.let {
+                it.pivotX = it.width / 2f
+                it.animate().scaleX(1.1f).scaleY(1.1f).setDuration(200).setInterpolator(OvershootInterpolator(2f)).start()
+            }
+            main.postDelayed(open, 220)
+        }
         view.setOnTouchListener { v, e ->
-            if (e.action == MotionEvent.ACTION_DOWN) downX = e.rawX
-            if (e.action == MotionEvent.ACTION_UP) {
-                val dx = e.rawX - downX
-                if (abs(dx) < dp(30)) v.performClick() else if (dx < 0) player.seekToNext() else player.seekToPrevious()
+            val dx = e.rawX - downX
+            val dy = e.rawY - downY
+            val base = if (touch != null) topGap().toFloat() else 0f
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    held = false
+                    main.postDelayed(peek, 350)
+                }
+                MotionEvent.ACTION_MOVE -> if (!held) {
+                    if (abs(dx) > dp(10) || abs(dy) > dp(10)) main.removeCallbacks(peek)
+                    if (morph == null) body?.translationY = base + minOf(dy, 0f) * 0.5f
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    main.removeCallbacks(peek)
+                    if (!held && e.actionMasked == MotionEvent.ACTION_UP) {
+                        if (dy < -dp(24) && abs(dy) > abs(dx)) {
+                            dismissed = player.currentMediaItem?.mediaId
+                            charge = null
+                            update()
+                        } else {
+                            body?.let { jelly(it, base) }
+                            if (abs(dx) >= dp(30)) {
+                                if (dx < 0) player.seekToNext() else player.seekToPrevious()
+                            } else if (abs(dy) < dp(10)) {
+                                v.performClick()
+                            }
+                        }
+                    } else if (!held) {
+                        body?.let { jelly(it, base) }
+                    }
+                }
             }
             true
         }
+    }
+
+    private fun jelly(box: View, base: Float) {
+        box.animate().translationY(base).scaleX(1f).scaleY(1f).setDuration(320)
+            .setInterpolator(OvershootInterpolator(2f)).start()
+    }
+
+    private fun close() {
+        if (!expanded) return
+        main.removeCallbacks(collapse)
+        collapse.run()
+    }
+
+    private fun fillCharging(view: LinearLayout) {
+        view.orientation = LinearLayout.HORIZONTAL
+        view.gravity = Gravity.CENTER_VERTICAL
+        view.setPadding(dp(16), 0, dp(16), 0)
+        view.addView(label("\u26A1 Charging", 13f, Color.WHITE), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        view.addView(label("$charge%", 13f, 0xFF4CD964.toInt()).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
     }
 
     private fun keepOpen() {
@@ -782,10 +894,38 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         // start below the status bar, with room to breathe at the bottom
         val clear = dp(IslandPref.statusBarDp(ctx)) - topGap() + dp(10)
         view.setPadding(dp(20), maxOf(dp(20), clear), dp(20), dp(22))
-        // tap the background or swipe up to close
-        view.setOnClickListener {
-            main.removeCallbacks(collapse)
-            collapse.run()
+        // tap the background or swipe up to close; it follows the finger and wobbles back
+        view.setOnClickListener { close() }
+        var downY = 0f
+        view.setOnTouchListener { v, e ->
+            val dy = e.rawY - downY
+            val base = if (touch != null) topGap().toFloat() else 0f
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downY = e.rawY
+                    keepOpen()
+                }
+                MotionEvent.ACTION_MOVE -> body?.let {
+                    if (morph == null) {
+                        val pull = minOf(dy, 0f) * 0.4f
+                        it.pivotX = it.width / 2f
+                        it.translationY = base + pull
+                        it.scaleX = 1f + pull / dp(1500)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val up = e.actionMasked == MotionEvent.ACTION_UP
+                    if (up && dy < -dp(50)) {
+                        body?.animate()?.scaleX(1f)?.setDuration(200)?.start()
+                        if (touch == null) body?.animate()?.translationY(0f)
+                        close()
+                    } else {
+                        body?.let { jelly(it, base) }
+                        if (up && abs(dy) < dp(10)) v.performClick()
+                    }
+                }
+            }
+            true
         }
 
         val top = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
