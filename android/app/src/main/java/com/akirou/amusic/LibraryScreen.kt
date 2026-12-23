@@ -142,6 +142,8 @@ fun LibraryScreen(
     val artists = if (filter == "playlists") emptyList() else Cloud.following.values.reversed().filter { q.isEmpty() || it.name.lowercase().contains(q) }
 
     Column(Modifier.fillMaxSize()) {
+        Box(contentAlignment = Alignment.Center) {
+        Text("Your Library", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -162,12 +164,7 @@ fun LibraryScreen(
                     Icon(Icons.Rounded.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 }
             }
-            Text(
-                "Your Library",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f).padding(start = 12.dp),
-            )
+            Spacer(Modifier.weight(1f))
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                 Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "Search library")
             }
@@ -179,6 +176,7 @@ fun LibraryScreen(
                     AppMenuItem("Import from Spotify", { plusMenu = false; importingSpotify = true })
                 }
             }
+        }
         }
         if (searching) {
             CompactSearchField(query, { query = it }, "Search your library")
