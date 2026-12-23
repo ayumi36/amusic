@@ -1,20 +1,30 @@
 package com.akirou.amusic
 
+import android.animation.ValueAnimator
 import android.content.Context
-import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.util.LruCache
+import android.util.Size
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -26,23 +36,42 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Two cards over whatever is on screen (a game, say): the playing cover with its bars, and a
- * search below. Tap a song to play it now, or + to play it next. Tapping outside, back, or
- * the top card closes it.
+ * The expanded island split in two: its top stays as it was, and the lower part drips off and
+ * becomes the queue (tap to play, "−" to remove, drag the handle to reorder). "+" turns the
+ * queue's header into a search pill. Tapping outside or back closes it.
  */
 class IslandSearch(private val ctx: Context, private val player: Player) {
-    private var window: View? = null
+    /** Where the expanded island was, in pixels, so the split starts exactly on top of it. */
+    class Frame(
+        val width: Int, val x: Int, val y: Int,
+        val topRadius: Float, val radius: Float,
+        val topPad: Int, val topHeight: Int, val bottomHeight: Int,
+    )
+
+    private var window: LiquidBox? = null
     private var manager: WindowManager? = null
+    private var params: WindowManager.LayoutParams? = null
     private var header: LinearLayout? = null
+    private var bar: LinearLayout? = null
+    private var list: LinearLayout? = null
+    private var scroll: ScrollView? = null
     private var scope = MainScope()
     private var job: Job? = null
+    private var anim: ValueAnimator? = null
+    private var searching = false
+    private var dragging = false
+    private var shown = "" // the queue on screen, so unrelated player events don't rebuild it
+    private val covers = LruCache<String, android.graphics.Bitmap>(80)
+    private var listHeight = 0
     var onClose: (() -> Unit)? = null
     val isOpen get() = window != null
 
@@ -53,8 +82,6 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         cornerRadius = dp(radius).toFloat()
     }
 
-    private fun card() = round(0xFF000000.toInt(), 28).apply { setStroke(dp(1), 0x22FFFFFF) }
-
     private fun text(value: CharSequence, size: Float, color: Int) = TextView(ctx).apply {
         text = value
         textSize = size
@@ -63,72 +90,366 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    /** Fills the top card with the playing song's cover and bars. */
-    fun now(cover: View, bars: View) {
+    private fun chip(value: String, name: String, action: () -> Unit) = text(value, 20f, Color.WHITE).apply {
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        background = round(0xFF222222.toInt(), 18)
+        contentDescription = name
+        setOnClickListener { action() }
+    }
+
+    /** The island's own top row, so the upper card looks exactly as before. */
+    fun now(row: View) {
         val top = header ?: return
         top.removeAllViews()
-        top.addView(cover)
-        top.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-        top.addView(bars, LinearLayout.LayoutParams(dp(24), dp(20)).apply { marginEnd = dp(6) })
+        top.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
     fun dismiss() {
+        anim?.cancel()
+        anim = null
         scope.cancel()
         val view = window ?: return
         window = null
         header = null
+        bar = null
+        list = null
+        scroll = null
+        dragging = false
+        searching = false
         ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
         runCatching { manager?.removeView(view) }
         onClose?.invoke()
     }
 
     /** [host] is the accessibility service when it is on, so the panel can sit over everything. */
-    fun show(host: Context) {
+    fun show(host: Context, frame: Frame) {
         dismiss()
         scope = MainScope()
+        shown = ""
         val metrics = ctx.resources.displayMetrics
-        val landscape = metrics.widthPixels > metrics.heightPixels
-        val results = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(host).apply {
-            addView(results)
-            visibility = View.GONE
+        // whatever room is left under the top card, without going behind the keyboard
+        listHeight = minOf(dp(232), maxOf(dp(96), metrics.heightPixels * 6 / 10 - frame.topHeight - dp(80)))
+
+        val box = LiquidBox(host, frame)
+        val top = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), frame.topPad, dp(20), 0)
+        }
+        val head = LinearLayout(host).apply { gravity = Gravity.CENTER_VERTICAL }
+        val rows = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+        val scroller = ScrollView(host).apply {
+            addView(rows)
             isVerticalScrollBarEnabled = false
         }
-        val status = text("Tap a song to play, + to play next", 12f, 0xFF888888.toInt()).apply {
-            maxLines = 3
-            setPadding(dp(10), dp(10), dp(10), dp(4))
+        val panel = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            clipToPadding = true
+            alpha = 1f
         }
-        val field = EditText(host).apply {
+        panel.addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
+        panel.addView(scroller, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, listHeight))
+        box.addView(top, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, frame.topHeight))
+        box.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, frame.bottomHeight))
+
+        val p = WindowManager.LayoutParams(
+            frame.width,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (host is IslandService) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            // no focus until searching, so the game keeps it; touches outside still reach the game
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = frame.x
+            y = frame.y
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        val wm = host.getSystemService(WindowManager::class.java)
+        runCatching {
+            wm.addView(box, p)
+            window = box
+            manager = wm
+            params = p
+            header = top
+            bar = head
+            list = rows
+            scroll = scroller
+            showQueue()
+            drip(box, panel, frame)
+        }
+    }
+
+    private fun drip(box: LiquidBox, panel: LinearLayout, frame: Frame) {
+        val full = dp(10) * 2 + dp(44) + listHeight
+        fun part(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
+        fun smooth(t: Float) = t * t * (3 - 2 * t)
+        fun frameAt(t: Float) {
+            box.progress = t
+            // stretches a bit past, then springs back
+            val pull = part(t, 0f, 0.8f)
+            val spring = smooth(pull) + 0.35f * kotlin.math.sin(pull * Math.PI.toFloat()) * pull
+            panel.layoutParams = (panel.layoutParams as LinearLayout.LayoutParams).apply {
+                topMargin = (dp(10) * spring).toInt()
+                height = (frame.bottomHeight + (full - frame.bottomHeight) * smooth(part(t, 0.25f, 1f))).toInt()
+            }
+            panel.alpha = part(t, 0.5f, 0.95f)
+            box.invalidate()
+        }
+        frameAt(0f)
+        anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 620L
+            interpolator = LinearInterpolator()
+            addUpdateListener { frameAt(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    /** Redraws the queue if it changed. */
+    fun refresh() {
+        if (window != null && !searching && !dragging) fillQueue()
+    }
+
+    private fun showQueue() {
+        val head = bar ?: return
+        val view = window ?: return
+        searching = false
+        job?.cancel()
+        ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
+        setFocusable(false)
+        header?.visibility = View.VISIBLE
+        head.removeAllViews()
+        head.addView(
+            text("Queue", 15f, Color.WHITE).apply {
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(dp(8), 0, 0, 0)
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        head.addView(chip("+", "Add songs") { showSearch() }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        shown = ""
+        fillQueue()
+    }
+
+    private fun setFocusable(on: Boolean) {
+        val p = params ?: return
+        val view = window ?: return
+        p.flags = if (on) p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        else p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        runCatching { manager?.updateViewLayout(view, p) }
+    }
+
+    private fun art(item: MediaItem?, url: String = ""): ImageView {
+        val image = ImageView(ctx).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = round(0xFF1C1C1E.toInt(), 10)
+            clipToOutline = true
+        }
+        val key = item?.mediaId ?: url
+        covers.get(key)?.let {
+            image.setImageBitmap(it)
+            return image
+        }
+        val meta = item?.mediaMetadata
+        val uri = meta?.artworkUri ?: url.takeIf { it.isNotEmpty() }?.let { Uri.parse(it) }
+        scope.launch {
+            val loaded = runCatching {
+                val data = meta?.artworkData
+                val id = item?.mediaId?.toLongOrNull()
+                when {
+                    data != null -> BitmapFactory.decodeByteArray(data, 0, data.size)
+                    uri?.scheme?.startsWith("http") == true -> Covers.fromUrl(ctx, uri.toString(), 120)
+                    id != null -> Covers.load(
+                        ctx,
+                        Song(
+                            id = id,
+                            title = meta?.title?.toString().orEmpty(),
+                            artist = meta?.artist?.toString().orEmpty(),
+                            album = meta?.albumTitle?.toString().orEmpty(),
+                            albumId = -1L,
+                            durationMs = 0L,
+                            uri = item.localConfiguration?.uri ?: Uri.parse("content://media/external/audio/media/$id"),
+                            dateAdded = 0L,
+                        ),
+                        120,
+                    )
+                    uri == null -> null
+                    else -> withContext(Dispatchers.IO) { ctx.contentResolver.loadThumbnail(uri, Size(120, 120), null) }
+                }
+            }.getOrNull()
+            if (loaded != null) {
+                covers.put(key, loaded)
+                image.setImageBitmap(loaded)
+            }
+        }
+        return image
+    }
+
+    private fun names(title: CharSequence, subtitle: CharSequence, color: Int) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(text(title, 14f, color))
+        addView(text(subtitle, 12f, 0xFF999999.toInt()))
+    }
+
+    private fun row(cover: View, names: View) = LinearLayout(ctx).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(6), 0, 0, 0)
+        addView(cover, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
+        addView(names, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
+    private fun fillQueue() {
+        val rows = list ?: return
+        val count = player.mediaItemCount
+        val current = player.currentMediaItemIndex
+        // a long library queue would be too many views: start just before the current song
+        val first = maxOf(0, current - 2)
+        val last = minOf(count, first + 60)
+        val state = (first until last).joinToString("|") { player.getMediaItemAt(it).mediaId } + "@$current/$count"
+        if (state == shown) return
+        shown = state
+        rows.removeAllViews()
+        if (count == 0) {
+            rows.addView(text("Queue is empty. Tap + to add songs.", 13f, 0xFF888888.toInt()).apply { setPadding(dp(8), dp(12), 0, 0) })
+            return
+        }
+        for (i in first until last) {
+            val item = player.getMediaItemAt(i)
+            val meta = item.mediaMetadata
+            val row = row(
+                art(item),
+                names(
+                    meta.title ?: "Unknown",
+                    meta.artist?.toString()?.removeSuffix(" - Topic") ?: "",
+                    if (i == current) 0xFFB794F6.toInt() else Color.WHITE,
+                ),
+            )
+            row.setOnClickListener {
+                player.seekTo(i, 0L)
+                player.play()
+            }
+            row.addView(
+                chip("−", "Remove") {
+                    player.removeMediaItem(i)
+                    refresh()
+                },
+                LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) },
+            )
+            val handle = text("≡", 22f, 0xFF999999.toInt()).apply {
+                gravity = Gravity.CENTER
+                contentDescription = "Drag to reorder"
+            }
+            drag(handle, row, rows, i - first, first)
+            row.addView(handle, LinearLayout.LayoutParams(dp(40), dp(52)))
+            rows.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
+        }
+    }
+
+    /** Pull a row up or down by its handle; the others make way. */
+    private fun drag(handle: View, row: View, rows: LinearLayout, at: Int, first: Int) {
+        var downY = 0f
+        var downScroll = 0
+        var to = at
+        handle.setOnTouchListener { v, e ->
+            val scroller = scroll ?: return@setOnTouchListener false
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragging = true
+                    downY = e.rawY
+                    downScroll = scroller.scrollY
+                    to = at
+                    v.parent.requestDisallowInterceptTouchEvent(true)
+                    row.translationZ = dp(4).toFloat()
+                    row.background = round(0xFF222222.toInt(), 14)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val spot = IntArray(2)
+                    scroller.getLocationOnScreen(spot)
+                    if (e.rawY < spot[1] + dp(30)) scroller.scrollBy(0, -dp(8))
+                    if (e.rawY > spot[1] + scroller.height - dp(30)) scroller.scrollBy(0, dp(8))
+                    val height = row.height.coerceAtLeast(1)
+                    val dy = (e.rawY - downY + scroller.scrollY - downScroll)
+                        .coerceIn((-at * height).toFloat(), ((rows.childCount - 1 - at) * height).toFloat())
+                    row.translationY = dy
+                    val next = at + Math.round(dy / height)
+                    if (next != to) {
+                        to = next
+                        for (j in 0 until rows.childCount) {
+                            if (j == at) continue
+                            val shift = when {
+                                j in (at + 1)..to -> -height
+                                j in to until at -> height
+                                else -> 0
+                            }
+                            rows.getChildAt(j).animate().translationY(shift.toFloat()).setDuration(140).start()
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    val from = first + at
+                    val dest = first + to
+                    if (e.actionMasked == MotionEvent.ACTION_UP && from != dest && from < player.mediaItemCount && dest < player.mediaItemCount) {
+                        player.moveMediaItem(from, dest)
+                    }
+                    shown = "" // puts every row back in its place
+                    rows.post { refresh() }
+                }
+            }
+            true
+        }
+    }
+
+    private fun showSearch() {
+        val head = bar ?: return
+        val rows = list ?: return
+        searching = true
+        setFocusable(true)
+        val metrics = ctx.resources.displayMetrics
+        // landscape has no room for the top card and the keyboard together
+        if (metrics.widthPixels > metrics.heightPixels) header?.visibility = View.INVISIBLE
+        rows.removeAllViews()
+        head.removeAllViews()
+        val field = EditText(head.context).apply {
             hint = "Search songs"
             setTextColor(Color.WHITE)
             setHintTextColor(0xFF888888.toInt())
-            textSize = 15f
+            textSize = 14f
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT
             // no full screen keyboard in landscape games
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            background = round(0xFF1C1C1E.toInt(), 22)
-            setPadding(dp(16), dp(11), dp(16), dp(11))
-            setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
-            compoundDrawableTintList = ColorStateList.valueOf(0xFF888888.toInt())
-            compoundDrawablePadding = dp(8)
+            background = round(0xFF1C1C1E.toInt(), 20)
+            setPadding(dp(16), 0, dp(16), 0)
         }
+        head.addView(field, LinearLayout.LayoutParams(0, dp(40), 1f))
+        head.addView(chip("×", "Back to queue") { showQueue() }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(8) })
 
-        fun clear() {
-            results.removeAllViews()
-            scroll.visibility = View.GONE
+        fun note(value: String) {
+            rows.removeAllViews()
+            rows.addView(text(value, 13f, 0xFF888888.toInt()).apply {
+                maxLines = 3
+                setPadding(dp(8), dp(12), dp(8), 0)
+            })
         }
 
         fun search(query: String, wait: Long) {
             job?.cancel()
             if (query.isBlank()) {
-                clear()
-                status.text = "Tap a song to play, + to play next"
+                rows.removeAllViews()
                 return
             }
             job = scope.launch {
                 delay(wait)
-                status.text = "Searching…"
+                note("Searching…")
                 var error = ""
                 val found = try {
                     NewPipeResolver.searchSongs(query)
@@ -138,57 +459,30 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                     error = "${e.javaClass.simpleName} ${e.message.orEmpty().take(120)}"
                     null
                 }
-                clear()
-                status.text = when {
-                    found == null -> "Could not search: $error"
-                    found.isEmpty() -> "Nothing found"
-                    else -> "Tap a song to play, + to play next"
-                }
-                found.orEmpty().take(15).forEach { r ->
+                if (found == null) return@launch note("Could not search: $error")
+                if (found.isEmpty()) return@launch note("Nothing found")
+                rows.removeAllViews()
+                found.take(15).forEach { r ->
+                    val names = names(r.title, r.subtitle, Color.WHITE)
                     fun add(now: Boolean) {
-                        status.text = "Loading ${r.title}…"
+                        val status = names.getChildAt(1) as TextView
+                        status.text = "Loading…"
                         // not tied to the search job, so typing again does not drop the pick
                         scope.launch {
                             val song = runCatching { NewPipeResolver.resolveAudio(r.key, r.subtitle) }.getOrNull()
                             if (song == null) {
-                                status.text = "Could not load ${r.title}"
+                                status.text = "Could not load"
                                 return@launch
                             }
                             queue(song, now)
-                            status.text = if (now) "Playing ${song.title}" else "Playing next: ${song.title}"
+                            status.text = if (now) "Playing now" else "Added: plays next"
                         }
                     }
-                    val row = LinearLayout(host).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(6), dp(6), dp(2), dp(6))
-                        setOnClickListener { add(true) }
-                    }
-                    val art = ImageView(host).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        background = round(0xFF1C1C1E.toInt(), 10)
-                        clipToOutline = true
-                    }
-                    if (r.art.isNotEmpty()) {
-                        scope.launch {
-                            runCatching { Covers.fromUrl(ctx, r.art, 120) }.getOrNull()?.let { art.setImageBitmap(it) }
-                        }
-                    }
-                    row.addView(art, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
-                    val names = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
-                    names.addView(text(r.title, 14f, Color.WHITE))
-                    names.addView(text(r.subtitle, 12f, 0xFF999999.toInt()))
-                    row.addView(names, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    val plus = text("+", 20f, Color.WHITE).apply {
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        background = round(0xFF222222.toInt(), 18)
-                        contentDescription = "Play next"
-                        setOnClickListener { add(false) }
-                    }
-                    row.addView(plus, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(8) })
-                    results.addView(row)
+                    val row = row(art(null, r.art), names)
+                    row.setOnClickListener { add(true) }
+                    row.addView(chip("+", "Play next") { add(false) }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) })
+                    rows.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
                 }
-                if (results.childCount > 0) scroll.visibility = View.VISIBLE
             }
         }
 
@@ -202,68 +496,84 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
             ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
             true
         }
-
-        val panel = object : LinearLayout(host) {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    dismiss()
-                    return true
-                }
-                return super.dispatchKeyEvent(event)
-            }
-        }.apply {
-            orientation = LinearLayout.VERTICAL
-            setOnTouchListener { _, e ->
-                val outside = e.actionMasked == MotionEvent.ACTION_OUTSIDE
-                if (outside) dismiss()
-                outside
-            }
-        }
-        val top = LinearLayout(host).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = card()
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            minimumHeight = dp(64)
-            setOnClickListener { dismiss() }
-        }
-        val body = LinearLayout(host).apply {
-            orientation = LinearLayout.VERTICAL
-            background = card()
-            setPadding(dp(12), dp(12), dp(12), dp(8))
-        }
-        body.addView(field)
-        body.addView(status)
-        // short enough to stay clear of the keyboard, in landscape too
-        val tall = if (landscape) metrics.heightPixels / 5 else minOf(dp(280), metrics.heightPixels * 3 / 10)
-        body.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, tall))
-        panel.addView(top)
-        panel.addView(
-            body,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) },
-        )
-
-        val params = WindowManager.LayoutParams(
-            minOf(metrics.widthPixels - dp(24), dp(420)),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            if (host is IslandService) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            // focusable for the keyboard; touches outside still reach the game
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(8)
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-        }
-        val wm = host.getSystemService(WindowManager::class.java)
-        runCatching {
-            wm.addView(panel, params)
-            window = panel
-            header = top
-            manager = wm
+        field.postDelayed({
             field.requestFocus()
-            field.postDelayed({
-                ctx.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
-            }, 200)
+            ctx.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+        }, 150)
+    }
+
+    /** Draws both black shapes and the liquid neck that joins them while they pull apart. */
+    private inner class LiquidBox(host: Context, private val frame: Frame) : LinearLayout(host) {
+        var progress = 0f
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+        private val path = Path()
+        private val rect = RectF()
+
+        init {
+            orientation = VERTICAL
+            setWillNotDraw(false)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            if (childCount < 2) return
+            val top = getChildAt(0)
+            val low = getChildAt(1)
+            val w = width.toFloat()
+            val y1 = top.bottom.toFloat()
+            val y2 = low.top.toFloat()
+            // the facing corners are square while joined and round off as the drop forms
+            val joint = frame.radius * (progress / 0.5f).coerceAtMost(1f)
+
+            fun slab(t: Float, b: Float, upper: Float, lower: Float) {
+                path.reset()
+                rect.set(0f, t, w, b)
+                path.addRoundRect(rect, floatArrayOf(upper, upper, upper, upper, lower, lower, lower, lower), Path.Direction.CW)
+                canvas.drawPath(path, paint)
+            }
+            if (header?.visibility != View.INVISIBLE) slab(0f, y1, frame.topRadius, joint)
+            slab(y2, low.bottom.toFloat(), joint, frame.radius)
+
+            val mid = (y1 + y2) / 2
+            val cx = w / 2
+            if (progress < 0.6f) {
+                val half = cx * (1f - progress / 0.6f) + dp(6)
+                val waist = half * (1f - progress)
+                path.reset()
+                path.moveTo(cx - half, y1 - 1)
+                path.quadTo(cx - waist * 0.4f, mid, cx - half, y2 + 1)
+                path.lineTo(cx + half, y2 + 1)
+                path.quadTo(cx + waist * 0.4f, mid, cx + half, y1 - 1)
+                path.close()
+                canvas.drawPath(path, paint)
+            } else if (progress < 0.85f) {
+                // the neck has snapped: both tips pull back in
+                val left = 1f - (progress - 0.6f) / 0.25f
+                val tip = (y2 - y1) * 0.6f * left
+                val half = dp(22).toFloat()
+                for ((edge, dir) in listOf(y1 to 1f, y2 to -1f)) {
+                    path.reset()
+                    path.moveTo(cx - half, edge - dir)
+                    path.quadTo(cx, edge + tip * dir * 2, cx + half, edge - dir)
+                    path.close()
+                    canvas.drawPath(path, paint)
+                }
+            }
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                if (searching) showQueue() else dismiss()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                dismiss()
+                return true
+            }
+            return super.onTouchEvent(event)
         }
     }
 
@@ -276,7 +586,7 @@ class IslandSearch(private val ctx: Context, private val player: Player) {
                     .setTitle(song.title)
                     .setArtist(song.artist)
                     .setAlbumTitle(song.album)
-                    .setArtworkUri(if (song.art.isNotEmpty()) android.net.Uri.parse(song.art) else null)
+                    .setArtworkUri(if (song.art.isNotEmpty()) Uri.parse(song.art) else null)
                     .setDurationMs(song.durationMs.takeIf { it > 0L })
                     .setExtras(Bundle().apply { putString("vid", song.vid) })
                     .build(),
