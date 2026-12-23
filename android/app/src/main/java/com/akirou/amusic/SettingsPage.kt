@@ -426,7 +426,15 @@ private fun CustomisePage(onBack: () -> Unit) {
     var height by remember { mutableStateOf(IslandPref.height(ctx)) }
     var round by remember { mutableStateOf(IslandPref.round(ctx)) }
     var maxWidth by remember { mutableStateOf(IslandPref.maxWidth(ctx)) }
+    var edges by remember { mutableStateOf(IslandPref.edges(ctx)) }
     fun save(key: String, v: Int) = IslandPref.set(ctx, key, v)
+    fun matchEdges(value: Boolean) {
+        edges = value
+        save("edges", if (value) 1 else 0)
+        maxWidth = IslandPref.maxWidth(ctx)
+    }
+    // the slider stops where the island meets the screen edge
+    val room = remember(width, y) { IslandPref.room(ctx) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
         PageHeader("Customise", onBack)
@@ -434,10 +442,13 @@ private fun CustomisePage(onBack: () -> Unit) {
             Adjust("Width", width, 80..260, " dp") { width = it; save("width", it) }
             Adjust("Height", height, 28..56, " dp") { height = it; save("height", it) }
             Adjust("Expanded corner rounding", round, 0..200, "%") { round = it; save("round", it) }
-            Adjust("Expanded width", maxWidth, 70..100, "%") { maxWidth = it; save("maxw", it) }
+            SettingRow("Expand to island edges", { matchEdges(!edges) }, Icons.Outlined.Layers, "As wide as the island can travel") {
+                SpinSwitch(edges, "Expand to island edges") { matchEdges(it) }
+            }
+            if (!edges) Adjust("Expanded width", maxWidth, 70..100, "%") { maxWidth = it; save("maxw", it) }
         }
         Section("Position") {
-            Adjust("Left / right", x, -200..200, " dp") { x = it; save("x", it) }
+            Adjust("Left / right", x.coerceIn(-room, room), -room..room, " dp") { x = it; save("x", it) }
             Adjust("From top", y, 0..120, " dp") { y = it; save("y", it) }
         }
         Text(
@@ -454,6 +465,7 @@ private fun CustomisePage(onBack: () -> Unit) {
                     y = 0
                     round = IslandPref.round(ctx)
                     maxWidth = IslandPref.maxWidth(ctx)
+                    edges = false
                 }
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             fontWeight = FontWeight.SemiBold,
