@@ -117,23 +117,8 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Box {
                     HeroButton(Icons.Rounded.MoreVert, "More") { menu = true }
-                    DropdownMenu(
-                        expanded = menu,
-                        onDismissRequest = { menu = false },
-                        shape = RoundedCornerShape(18.dp),
-                        containerColor = Color.Transparent,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier
-                            .background(GlassFill, RoundedCornerShape(18.dp))
-                            .border(1.dp, GlassRim, RoundedCornerShape(18.dp)),
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Change photo", color = Color.White, fontSize = 14.sp) },
-                            onClick = { menu = false; pick() },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            modifier = Modifier.height(34.dp), // compact (default is 48dp)
-                        )
+                    AppMenu(menu, { menu = false }) {
+                        AppMenuItem("Change photo", { menu = false; pick() })
                     }
                 }
             }
