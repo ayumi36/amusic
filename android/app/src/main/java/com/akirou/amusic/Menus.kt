@@ -40,7 +40,12 @@ fun AppMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
-        containerColor = if (color == Color.Unspecified) MaterialTheme.colorScheme.surfaceVariant else color,
+        containerColor = when {
+            color != Color.Unspecified -> color
+            isDarkUi() -> Color.Black
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        },
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
         tonalElevation = 0.dp,
         shadowElevation = 12.dp,
         content = content,
