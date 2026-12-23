@@ -347,7 +347,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         box.pivotX = box.width / 2f
         box.pivotY = 0f
         box.animate().alpha(0f).scaleX(0.3f).scaleY(0.3f).setDuration(260)
-            .setInterpolator(android.view.animation.AnticipateInterpolator(2f)).withEndAction(remove).start()
+            .setInterpolator(android.view.animation.AnticipateInterpolator(1f)).withEndAction(remove).start()
     }
 
     private fun update() {
@@ -431,7 +431,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                 newBox.scaleX = 0f
                 newBox.scaleY = 0f
                 newBox.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
-                    .setInterpolator(OvershootInterpolator(2f)).start()
+                    .setInterpolator(OvershootInterpolator(1f)).start()
                 if (!expanded) {
                     // pops in as a circle, then stretches into the island
                     val dot = height
@@ -535,11 +535,12 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
         val toY = topGap().toFloat()
         fade = 0f
         box.getChildAt(0)?.alpha = 0f
-        // a damped spring: springier when it grows, calmer when it closes
+        // a well damped spring: eases in from rest and overshoots only a few percent
         val grows = width >= fromWidth
-        val damping = if (grows) 6.5f else 8f
-        val swing = if (grows) 10f else 8f
-        fun spring(t: Float) = if (t >= 1f) 1f else 1f - kotlin.math.exp(-damping * t) * kotlin.math.cos(swing * t)
+        val damping = 9f
+        val swing = if (grows) 8f else 6.5f
+        fun spring(t: Float) = if (t >= 1f) 1f else
+            1f - kotlin.math.exp(-damping * t) * (kotlin.math.cos(swing * t) + damping / swing * sin(swing * t))
         fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
         val animator = ValueAnimator.ofFloat(0f, 1f)
         animator.duration = if (grows) 620L else 500L
@@ -723,7 +724,7 @@ class FloatingIsland(private val ctx: Context, private val player: Player) {
                 val scale = if (e.actionMasked == MotionEvent.ACTION_DOWN) 0.85f else 1f
                 if (e.actionMasked != MotionEvent.ACTION_MOVE) {
                     v.animate().scaleX(scale).scaleY(scale).setDuration(if (scale < 1f) 90 else 320)
-                        .setInterpolator(OvershootInterpolator(4f)).start()
+                        .setInterpolator(OvershootInterpolator(1.5f)).start()
                 }
                 false
             }
