@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Refresh
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -337,6 +338,16 @@ fun PlaylistScreen(vm: AppVm, id: String, onBack: () -> Unit) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                 CompactMenu(expanded = menu, onDismiss = { menu = false }) {
                     CompactMenuItem(Icons.Rounded.Share, "Share playlist") { menu = false; share() }
+                    if (shared && !member) {
+                        CompactMenuItem(Icons.Rounded.Refresh, "Reset code") {
+                            menu = false
+                            scope.launch {
+                                val msg = if (SharedPlaylists.resetCode(p.id)) "Code reset. Share the playlist to send the new one"
+                                else "Could not reset, check your internet"
+                                android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
                     CompactMenuItem(Icons.Rounded.Edit, "Rename") { menu = false; renaming = true }
                     CompactMenuItem(Icons.Rounded.DeleteOutline, removeLabel) { menu = false; deleting = true }
                 }
