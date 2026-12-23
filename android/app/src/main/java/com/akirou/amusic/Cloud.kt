@@ -142,7 +142,7 @@ object Cloud {
                 mapOf(
                     "taste" to mapOf(
                         id to mapOf(
-                            "name" to name,
+                            "name" to e.optString("n"),
                             "plays" to FieldValue.increment(1L),
                             "ts" to FieldValue.serverTimestamp(),
                         ),
